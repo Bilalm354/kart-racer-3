@@ -72,6 +72,35 @@ async function keyboardDrift() {
   await browser.close();
 }
 
+// Real phone flow, no autopilot: the kart must accelerate on its own,
+// and dragging on the left half must steer it.
+async function phoneDrive() {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await browser.newContext({ ...devices['iPhone 13 landscape'] });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`phone-drive: ${e.message}`));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)');
+  await page.tap('[data-action="race"]');
+  await page.waitForTimeout(5000);
+  const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), yaw: g.kart.yaw, steer: g.kart.steer }; });
+  const moving = await k();
+  console.log('phone-drive: after countdown', moving);
+  if (moving.speed < 10) errors.push(`phone-drive: kart did not accelerate on its own (speed ${moving.speed.toFixed(1)})`);
+  // drag right on the steering zone with a real touch pointer
+  const cdp = await ctx.newCDPSession(page);
+  const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 300, id: 1 }] });
+  await touch('touchStart', 150);
+  for (let x = 160; x <= 230; x += 10) await touch('touchMove', x);
+  await page.waitForTimeout(300);
+  const steering = await k();
+  await touch('touchEnd', 230);
+  console.log('phone-drive: steering', steering);
+  if (steering.steer < 0.3) errors.push('phone-drive: dragging right did not steer right');
+  await browser.close();
+}
+
+await phoneDrive();
 await keyboardDrift();
 await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
 await run('phone-landscape', { ...devices['iPhone 13 landscape'] }, { fullRace: false });

@@ -10,13 +10,19 @@ export class Input {
   private touchSteer = 0;
   private touchDrift = false;
   private touchBrake = false;
-  touchActive = false;
+  /**
+   * True when the player is using the touch controls: the kart then
+   * accelerates on its own. Starts on for phones/tablets, and follows whichever
+   * input was used last (touch-screen laptops can use either).
+   */
+  touchActive = isPrimaryTouch();
   onPause: (() => void) | null = null;
   onRestart: (() => void) | null = null;
 
   constructor() {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
+      this.touchActive = false;
       if (e.code === 'Space') e.preventDefault();
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (!e.repeat) this.onPause?.();
@@ -30,6 +36,9 @@ export class Input {
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') this.touchActive = true;
+    });
   }
 
   read(): KartInput {
@@ -43,8 +52,8 @@ export class Input {
 
     if (this.touchActive) {
       return {
-        throttle: this.touchBrake ? 0 : 1,
-        brake: this.touchBrake ? 1 : 0,
+        throttle: this.touchBrake || keyBrake ? 0 : 1,
+        brake: this.touchBrake || keyBrake ? 1 : 0,
         steer: Math.abs(this.touchSteer) > Math.abs(keySteer) ? this.touchSteer : keySteer,
         drift: this.touchDrift || keyDrift,
       };
@@ -116,6 +125,11 @@ export class Input {
     holdButton(driftBtn, (v) => (this.touchDrift = v));
     holdButton(brakeBtn, (v) => (this.touchBrake = v));
   }
+}
+
+/** A phone or tablet, where touch is the main way to play. */
+export function isPrimaryTouch(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
 }
 
 export function isTouchDevice(): boolean {
