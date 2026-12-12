@@ -61,7 +61,8 @@ export class ParticleSystem {
           vColor = color;
           vAlpha = alpha;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = size * scale / -mv.z;
+          // cap the size so particles right in front of the camera don't fill the screen
+          gl_PointSize = min(size * scale / -mv.z, scale * 0.05);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `

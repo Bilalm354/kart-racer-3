@@ -339,7 +339,10 @@ export class Game {
     };
     try {
       await this.leaderboard.submit(this.def.id, entry);
-      this.ui.setSubmitStatus(`Saved to the ${this.leaderboard.label.toLowerCase()} leaderboard`, true);
+      this.ui.setSubmitStatus(
+        this.leaderboard.kind === 'supabase' ? 'Saved to the global leaderboard' : 'Saved on this device',
+        true,
+      );
     } catch {
       this.ui.setSubmitStatus('Could not save that time');
     }
