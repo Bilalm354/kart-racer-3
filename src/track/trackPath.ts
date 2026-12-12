@@ -34,7 +34,7 @@ export class TrackPath {
   constructor(def: TrackDef, spacing = 1.5) {
     this.def = def;
     const curve = new CatmullRomCurve3(
-      def.points.map(([x, z]) => new Vector3(x, 0, z)),
+      def.points.map(([x, z]) => new Vector3(x * (def.scale ?? 1), 0, z * (def.scale ?? 1))),
       true,
       'centripetal',
     );
@@ -121,7 +121,7 @@ export class TrackPath {
       }
     };
     if (hint !== undefined && hint >= 0) {
-      const window = 40;
+      const window = 60;
       for (let i = hint - window; i <= hint + window; i++) scan(i);
       // If we ended up far from the line (teleport/respawn), fall back to a full scan.
       if (bestD > 30 * 30) for (let i = 0; i < n; i++) scan(i);

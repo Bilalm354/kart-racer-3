@@ -14,6 +14,8 @@ export interface TrackDef {
   name: string;
   /** control points [x, z] of a closed Catmull-Rom loop, in metres */
   points: [number, number][];
+  /** multiplies the control points, to resize a layout without redrawing it */
+  scale?: number;
   /** road width in metres */
   width: number;
   /** grass run-off between the road edge and the barrier, in metres */
@@ -38,13 +40,16 @@ export const MEADOW_LOOP: TrackDef = {
     [122, 132], [104, 172], [45, 185], [-15, 168], [-60, 135], [-115, 152], [-165, 122],
     [-180, 58], [-156, -5], [-122, -82],
   ],
-  width: 14,
-  verge: 4.5,
+  // Wide and forgiving; the layout is scaled up so corners stay open enough
+  // for the barriers at this width (see the min-radius test).
+  scale: 1.25,
+  width: 20,
+  verge: 4,
   laps: 3,
   startAt: 0.02,
   boostPads: [
-    { at: 0.1, lateral: -3 },
-    { at: 0.47, lateral: 3 },
+    { at: 0.1, lateral: -4 },
+    { at: 0.47, lateral: 4 },
     { at: 0.8, lateral: 0 },
   ],
   palette: {

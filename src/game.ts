@@ -101,7 +101,7 @@ export class Game {
     // World
     this.path = new TrackPath(def);
     this.startS = def.startAt * this.path.length;
-    this.scene.fog = new Fog(def.palette.horizon, 160, 620);
+    this.scene.fog = new Fog(def.palette.horizon, 180, 720);
     this.scene.background = new Color(def.palette.horizon);
 
     const hemi = new HemisphereLight(0xdff3ff, 0x5c8a3a, 1.9);
