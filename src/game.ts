@@ -252,7 +252,7 @@ export class Game {
     });
 
     const link = document.querySelector<HTMLAnchorElement>('#source-link');
-    if (link) link.href = 'https://github.com/Bilalm354/kart-racer-v2';
+    if (link) link.href = 'https://github.com/Bilalm354/kart-racer-3';
 
     ui.setTitlePb(this.pb.totalMs);
   }
