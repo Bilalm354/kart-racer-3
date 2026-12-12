@@ -1,0 +1,123 @@
+import type { KartInput } from '../sim/kartPhysics';
+
+/**
+ * Keyboard (WASD + Space) and on-screen touch controls, merged into one
+ * KartInput. On touch screens the kart accelerates on its own, so a phone
+ * player only has to steer, drift and brake.
+ */
+export class Input {
+  private keys = new Set<string>();
+  private touchSteer = 0;
+  private touchDrift = false;
+  private touchBrake = false;
+  touchActive = false;
+  onPause: (() => void) | null = null;
+  onRestart: (() => void) | null = null;
+
+  constructor() {
+    window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.code === 'Space') e.preventDefault();
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        if (!e.repeat) this.onPause?.();
+        return;
+      }
+      if (e.code === 'KeyR' && !e.repeat) {
+        this.onRestart?.();
+        return;
+      }
+      this.keys.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.keys.clear());
+  }
+
+  read(): KartInput {
+    const k = this.keys;
+    const left = k.has('KeyA');
+    const right = k.has('KeyD');
+    const keySteer = (right ? 1 : 0) - (left ? 1 : 0);
+    const keyThrottle = k.has('KeyW') ? 1 : 0;
+    const keyBrake = k.has('KeyS') ? 1 : 0;
+    const keyDrift = k.has('Space') || k.has('ShiftLeft') || k.has('ShiftRight');
+
+    if (this.touchActive) {
+      return {
+        throttle: this.touchBrake ? 0 : 1,
+        brake: this.touchBrake ? 1 : 0,
+        steer: Math.abs(this.touchSteer) > Math.abs(keySteer) ? this.touchSteer : keySteer,
+        drift: this.touchDrift || keyDrift,
+      };
+    }
+    return { throttle: keyThrottle, brake: keyBrake, steer: keySteer, drift: keyDrift };
+  }
+
+  clear() {
+    this.keys.clear();
+    this.touchSteer = 0;
+    this.touchDrift = false;
+    this.touchBrake = false;
+  }
+
+  /** Wire up the on-screen controls in #touch. */
+  attachTouch(root: HTMLElement) {
+    const stick = root.querySelector<HTMLElement>('.stick')!;
+    const knob = root.querySelector<HTMLElement>('.stick-knob')!;
+    const steerZone = root.querySelector<HTMLElement>('.steer-zone')!;
+    const driftBtn = root.querySelector<HTMLElement>('[data-touch="drift"]')!;
+    const brakeBtn = root.querySelector<HTMLElement>('[data-touch="brake"]')!;
+    const RANGE = 55;
+
+    let steerPointer: number | null = null;
+    let originX = 0;
+    steerZone.addEventListener('pointerdown', (e) => {
+      if (steerPointer !== null) return;
+      steerPointer = e.pointerId;
+      steerZone.setPointerCapture(e.pointerId);
+      originX = e.clientX;
+      const rect = steerZone.getBoundingClientRect();
+      stick.style.left = `${e.clientX - rect.left}px`;
+      stick.style.top = `${e.clientY - rect.top}px`;
+      stick.classList.add('active');
+      knob.style.transform = 'translate(-50%, -50%)';
+    });
+    steerZone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== steerPointer) return;
+      const dx = Math.max(-RANGE, Math.min(RANGE, e.clientX - originX));
+      // a small dead zone, then a slightly curved response for fine control
+      const raw = dx / RANGE;
+      const dead = Math.abs(raw) < 0.08 ? 0 : raw;
+      this.touchSteer = Math.sign(dead) * Math.pow(Math.abs(dead), 1.3);
+      knob.style.transform = `translate(calc(-50% + ${dx}px), -50%)`;
+    });
+    const endSteer = (e: PointerEvent) => {
+      if (e.pointerId !== steerPointer) return;
+      steerPointer = null;
+      this.touchSteer = 0;
+      stick.classList.remove('active');
+      knob.style.transform = 'translate(-50%, -50%)';
+    };
+    steerZone.addEventListener('pointerup', endSteer);
+    steerZone.addEventListener('pointercancel', endSteer);
+
+    const holdButton = (el: HTMLElement, set: (v: boolean) => void) => {
+      el.addEventListener('pointerdown', (e) => {
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('pressed');
+        set(true);
+      });
+      const up = () => {
+        el.classList.remove('pressed');
+        set(false);
+      };
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+    };
+    holdButton(driftBtn, (v) => (this.touchDrift = v));
+    holdButton(brakeBtn, (v) => (this.touchBrake = v));
+  }
+}
+
+export function isTouchDevice(): boolean {
+  return window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+}

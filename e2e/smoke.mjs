@@ -1,0 +1,84 @@
+// Drives the built game in headless Chromium: title screen, a race with the
+// autopilot (?bot), and the results screen. Fails on console errors.
+// Usage: npm run build && node e2e/smoke.mjs [baseUrl]
+import { chromium, devices } from 'playwright';
+import { mkdirSync } from 'node:fs';
+
+const base = process.argv[2] ?? 'http://localhost:4173/';
+const out = new URL('./screenshots/', import.meta.url).pathname;
+mkdirSync(out, { recursive: true });
+const errors = [];
+
+async function run(name, contextOptions, { fullRace }) {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await browser.newContext(contextOptions);
+  const page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  await page.goto(`${base}?test&bot`);
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${out}${name}-title.png` });
+  await page.click('[data-action="race"]');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}${name}-countdown.png` });
+  await page.waitForTimeout(6000);
+  await page.screenshot({ path: `${out}${name}-racing.png` });
+  // grab a frame mid-drift for a look at the sparks
+  await page.waitForFunction(() => window.__game.kart.driftLevel >= 1, null, { timeout: 30000 }).catch(() => {});
+  await page.screenshot({ path: `${out}${name}-drift.png` });
+  const state = await page.evaluate(() => {
+    const g = window.__game;
+    return { phase: g.race?.phase, lap: g.race?.lap, s: g.proj.s, speed: Math.hypot(g.kart.vx, g.kart.vz) };
+  });
+  console.log(name, state);
+  if (fullRace) {
+    await page.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
+    await page.waitForTimeout(600);
+    await page.fill('#name-input', 'Bot');
+    await page.click('#submit-form button');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${out}${name}-results.png` });
+    const res = await page.evaluate(() => window.__game.lastResult);
+    console.log(name, 'result', res);
+  }
+  await browser.close();
+}
+
+async function keyboardDrift() {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on('pageerror', (e) => errors.push(`keyboard: ${e.message}`));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)');
+  await page.click('[data-action="race"]');
+  await page.waitForTimeout(3300);
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(2500);
+  const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), drift: g.kart.driftDir, level: g.kart.driftLevel, boost: g.kart.boostTime }; });
+  console.log('keyboard: after throttle', await k());
+  await page.keyboard.down('KeyA');
+  await page.keyboard.down('Space');
+  await page.waitForTimeout(250);
+  const mid = await k();
+  console.log('keyboard: drifting', mid);
+  await page.keyboard.up('Space');
+  await page.keyboard.up('KeyA');
+  if (mid.speed < 20 || mid.drift === 0) errors.push('keyboard: W + A + Space did not start a drift');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  if (!(await page.isVisible('#pause'))) errors.push('keyboard: Esc did not pause');
+  await page.screenshot({ path: `${out}keyboard-paused.png` });
+  await browser.close();
+}
+
+await keyboardDrift();
+await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
+await run('phone-landscape', { ...devices['iPhone 13 landscape'] }, { fullRace: false });
+await run('phone-portrait', { ...devices['iPhone 13'] }, { fullRace: false });
+
+if (errors.length) {
+  console.error('Console errors:\n' + errors.join('\n'));
+  process.exit(1);
+}
+console.log('ok');

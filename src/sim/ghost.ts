@@ -1,0 +1,69 @@
+/**
+ * Records a lap as a list of poses so it can be replayed as a translucent
+ * "ghost" to race against. Samples every few simulation steps and
+ * interpolates on playback, which keeps a saved lap down to a few KB.
+ */
+export interface GhostPose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  drift: number;
+}
+
+export interface GhostLap {
+  lapMs: number;
+  /** seconds between samples */
+  interval: number;
+  /** flattened [x, y, z, yaw, drift, ...], rounded */
+  data: number[];
+}
+
+const FIELDS = 5;
+
+export class GhostRecorder {
+  private data: number[] = [];
+  private elapsed = 0;
+  constructor(readonly interval = 1 / 20) {}
+
+  reset() {
+    this.data = [];
+    this.elapsed = 0;
+  }
+
+  /** call every simulation step with the time since the lap started */
+  record(lapTime: number, p: GhostPose) {
+    if (lapTime + 1e-9 < this.elapsed) return;
+    this.elapsed += this.interval;
+    const r = (v: number, k = 100) => Math.round(v * k) / k;
+    this.data.push(r(p.x), r(p.y), r(p.z), r(p.yaw, 1000), p.drift);
+  }
+
+  finish(lapMs: number): GhostLap {
+    return { lapMs, interval: this.interval, data: this.data };
+  }
+}
+
+export function samplesIn(g: GhostLap): number {
+  return Math.floor(g.data.length / FIELDS);
+}
+
+/** Pose at `t` seconds into the lap (holds the last pose after the end). */
+export function ghostPoseAt(g: GhostLap, t: number, out: GhostPose): GhostPose {
+  const n = samplesIn(g);
+  if (n === 0) return out;
+  const f = Math.max(0, t / g.interval);
+  const i0 = Math.min(n - 1, Math.floor(f));
+  const i1 = Math.min(n - 1, i0 + 1);
+  const a = (f - Math.floor(f)) * (i1 > i0 ? 1 : 0);
+  const d = g.data;
+  const at = (i: number, k: number) => d[i * FIELDS + k]!;
+  out.x = at(i0, 0) + (at(i1, 0) - at(i0, 0)) * a;
+  out.y = at(i0, 1) + (at(i1, 1) - at(i0, 1)) * a;
+  out.z = at(i0, 2) + (at(i1, 2) - at(i0, 2)) * a;
+  let dy = at(i1, 3) - at(i0, 3);
+  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  out.yaw = at(i0, 3) + dy * a;
+  out.drift = at(i0, 4);
+  return out;
+}
