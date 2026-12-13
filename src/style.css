@@ -259,17 +259,17 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   touch-action: pan-y;
 }
 .panel h2 { margin: 0 0 12px; font-size: 2rem; font-weight: 900; font-style: italic; }
-.panel h2 small { font-size: 0.9rem; font-style: normal; color: var(--ink-2); opacity: 0.7; }
+.panel h2 small { font-size: 0.9rem; font-style: normal; color: var(--ink-2); }
 .panel h3 { margin: 16px 0 4px; }
 .panel ul { text-align: left; line-height: 2; padding-left: 1.2em; }
 .panel p { line-height: 1.5; }
-.spark { font-weight: 900; padding: 0 0.3em; border-radius: 6px; color: #fff; }
+.spark { font-weight: 900; padding: 0 0.3em; border-radius: 6px; color: var(--ink); }
 .spark.blue { background: var(--blue); }
 .spark.orange { background: var(--orange); }
 .spark.purple { background: var(--purple); }
 
 .result-total { font-size: 2.6rem; font-weight: 900; font-variant-numeric: tabular-nums; }
-.badge { display: inline-block; background: var(--red); color: #fff; padding: 4px 12px; border-radius: 999px; font-weight: 900; margin: 6px 0; animation: pop 0.5s ease; }
+.badge { display: inline-block; background: #d62f2f; color: #fff; padding: 4px 12px; border-radius: 999px; font-weight: 900; margin: 6px 0; animation: pop 0.5s ease; }
 @keyframes pop { 0% { transform: scale(0.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
 .laps { list-style: none; padding: 0; margin: 10px 0; font-variant-numeric: tabular-nums; font-weight: 700; }
 .laps li.best { color: #b5179e; font-weight: 900; }
@@ -479,6 +479,19 @@ body.is-touch #hint { display: none !important; }
   .hud-bottom { bottom: calc(150px + var(--safe-bottom)); }
   body:not(.is-touch) .hud-bottom { bottom: calc(18px + var(--safe-bottom)); }
 }
-@media (prefers-reduced-motion: reduce) {
-  #callout.pop { animation: none; }
+/* Reduced motion (the system setting, or the menu toggle): no bouncing,
+   spinning or flashing UI. The camera calms down in chaseCamera.ts. */
+body.reduce-motion *,
+body.reduce-motion *::before,
+body.reduce-motion *::after {
+  animation-duration: 0.001s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001s !important;
+}
+body.reduce-motion #boost-vignette { display: none; }
+/* callouts still need to show for their full time: fade, don't zoom */
+body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !important; }
+@keyframes callout-fade {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
 }

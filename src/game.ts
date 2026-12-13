@@ -26,7 +26,7 @@ import { buildTrack, type BuiltTrack } from './track/buildTrack';
 import { TrackPath } from './track/trackPath';
 import type { TrackDef } from './track/tracks';
 import type { WallSegment } from './track/walls';
-import { $, UI } from './ui/ui';
+import { $, UI, wireRadioGroup } from './ui/ui';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
 
 const STEP = 1 / 60;
@@ -189,6 +189,19 @@ export class Game {
     this.setupAttract();
   }
 
+  /** The player's choice, or the system's "reduce motion" setting until they make one. */
+  private get reducedMotion(): boolean {
+    return this.settings.reduceMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /** Reduced motion: no camera shake, a calmer field of view, no boost vignette or bouncy UI. */
+  private applyMotion() {
+    const on = this.reducedMotion;
+    this.chase.reduceMotion = on;
+    this.ui.setReducedMotion(on);
+    this.ui.setToggle('motion', on);
+  }
+
   private applyQuality() {
     const dpr = window.devicePixelRatio || 1;
     const q = this.settings.quality;
@@ -281,6 +294,27 @@ export class Game {
     on('[data-action="menu"]', () => this.toTitle());
     on('[data-action="fullscreen"]', () => toggleFullscreen());
     $('#pause-btn').addEventListener('click', () => this.setPaused(true));
+    // Escape closes the info dialogs (in a race it pauses and resumes, see input.ts)
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const top = ui.topDialog();
+      if (top === 'how' || top === 'leaderboard') ui.overlay(top, false);
+    });
+    for (const sel of ['.segmented', '.track-picker', '.kart-picker']) wireRadioGroup($(sel));
+
+    // Installable app: Chrome/Android offer a prompt we can trigger from the menu.
+    let installPrompt: (Event & { prompt(): Promise<unknown> }) | null = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      installPrompt = e as typeof installPrompt;
+      $('[data-action="install"]').classList.remove('hidden');
+    });
+    on('[data-action="install"]', (el) => {
+      void installPrompt?.prompt();
+      installPrompt = null;
+      el.classList.add('hidden');
+    });
+    window.addEventListener('appinstalled', () => $('[data-action="install"]').classList.add('hidden'));
 
     // Full screen where the browser allows it (not iPhone Safari).
     const fsOk = fullscreenSupported();
@@ -299,7 +333,8 @@ export class Game {
     const qualityLabel = () => `Quality: ${this.settings.quality}`;
     ui.setToggle('muted', !this.settings.muted);
     ui.setToggle('ghost', this.settings.ghost);
-    ui.setToggle('quality', true, qualityLabel());
+    ui.setToggle('quality', null, qualityLabel());
+    this.applyMotion();
     this.sound.muted = this.settings.muted;
     on('[data-toggle="muted"]', () => {
       this.settings.muted = !this.settings.muted;
@@ -315,10 +350,17 @@ export class Game {
     on('[data-toggle="quality"]', () => {
       const order: Settings['quality'][] = ['auto', 'high', 'low'];
       this.settings.quality = order[(order.indexOf(this.settings.quality) + 1) % order.length]!;
-      ui.setToggle('quality', true, qualityLabel());
+      ui.setToggle('quality', null, qualityLabel());
       saveSettings(this.settings);
       this.applyQuality();
     });
+    on('[data-toggle="motion"]', () => {
+      this.settings.reduceMotion = !this.reducedMotion;
+      saveSettings(this.settings);
+      this.applyMotion();
+    });
+    // follow the system setting live, until the player picks one in the menu
+    matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => this.applyMotion());
 
     ui.buildKartPicker(this.settings.kartColor, (i) => {
       this.sound.unlock();
@@ -389,6 +431,8 @@ export class Game {
   }
 
   private startRace(mode: GameMode) {
+    // don't leave focus on a menu button that is about to hide
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.sound.unlock();
     this.gameMode = mode;
     this.screen = 'race';

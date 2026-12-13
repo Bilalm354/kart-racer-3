@@ -28,11 +28,18 @@ async function main() {
     await game.prepare();
     game.start();
     game.showTitle();
+    registerServiceWorker();
   } catch (err) {
     console.error(err);
     ui.setLoadingText('Something went wrong while loading. Try refreshing the page.');
     document.querySelector('.spinner')?.remove();
   }
+}
+
+/** Offline play and "install app" (public/sw.js). Production builds only: dev has no stable assets to cache. */
+function registerServiceWorker() {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('/sw.js').catch((e: unknown) => console.info('No offline mode:', e));
 }
 
 void main();

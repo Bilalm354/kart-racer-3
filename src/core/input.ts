@@ -29,7 +29,6 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
       this.touchActive = false;
-      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (!e.repeat) this.onPause?.();
         return;
@@ -38,6 +37,11 @@ export class Input {
         this.onRestart?.();
         return;
       }
+      // A focused menu control keeps Space, Enter and the arrow keys (press a
+      // button, move through a radio group). The HUD's pause button doesn't:
+      // in a race those keys drive.
+      if (MENU_KEYS.test(e.code) && onMenuControl(e.target)) return;
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); // no page scrolling
       if (!e.repeat && (e.code === 'KeyW' || e.code === 'ArrowUp')) this.onAccelPress?.();
       this.keys.add(e.code);
     });
@@ -144,4 +148,13 @@ export function isPrimaryTouch(): boolean {
 
 export function isTouchDevice(): boolean {
   return window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+}
+
+const MENU_KEYS = /^(Space|Enter|NumpadEnter|Arrow\w+)$/;
+
+/** A visible button, radio or link outside the race HUD. */
+function onMenuControl(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const control = target.closest<HTMLElement>('button, [role="radio"], a');
+  return !!control && !control.closest('#hud, #touch') && control.offsetParent !== null;
 }

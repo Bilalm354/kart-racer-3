@@ -19,6 +19,7 @@ npx tsx scripts/race-lab.ts    # 4-kart races per difficulty: who wins, gaps (ca
 npx tsx scripts/gen-track-rules.ts   # after changing a track: regenerate src/shared/trackRules.ts
 npx tsx scripts/verify-replay.ts sub.json   # re-simulate a score submission as the server does
 node scripts/og-image.mjs [track] [ms]   # re-render public/og.png from a running preview
+node scripts/pwa-icons.mjs     # re-render the app icons in public/ from favicon.svg
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on pushes to main and on PRs. Run all four before committing.
@@ -27,7 +28,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on pushes t
 - In cloud sessions Playwright and Chromium are installed globally, but ESM `import 'playwright'` won't find them. Once per session: `ln -sf "$(npm root -g)/playwright" node_modules/playwright`.
 - Build, then start `npx vite preview --port 4173 --strictPort` as a background task (a plain `&` gets killed with the shell; background tasks also time out, so restart it if e2e reports `ERR_CONNECTION_REFUSED`).
 - `npm run e2e`, or `FULL=1 npm run e2e` to also race 3 laps with the autopilot (about 2 minutes).
-- It checks a phone driving with no autopilot, a keyboard rocket start, drift and pause, then desktop and two phone sizes. With `FULL=1` the Time Trial's submission is answered by `scripts/verify-replay.ts`, so a replay recorded in Chromium must verify in Node. Screenshots go to `e2e/screenshots/` (gitignored); only look at the ones you need, since images are expensive.
+- It checks a phone driving with no autopilot, a keyboard rocket start, drift and pause, then desktop and two phone sizes. It runs axe-core on every menu screen (serious or critical issues fail), drives the menus by keyboard, checks reduced motion, asks Chrome if the app is installable and reloads it offline. With `FULL=1` the Time Trial's submission is answered by `scripts/verify-replay.ts`, so a replay recorded in Chromium must verify in Node. Screenshots go to `e2e/screenshots/` (gitignored); only look at the ones you need, since images are expensive.
 
 URL flags: `?test` exposes `window.__game`; `?bot` lets the autopilot drive the race.
 
@@ -58,6 +59,8 @@ input (core/input.ts) / autopilot (sim/autopilot.ts, follows track/racingLine.ts
 - **Performance matters on phones:** `InstancedMesh` for repeated objects, pooled particles (`render/effects.ts`), pixel ratio capped and auto-lowered (`watchPerformance`), bundle ~155 KB gzipped. Ask before adding a runtime dependency.
 - **Touch:** on touch the kart auto-accelerates (`Input.touchActive`, on for `pointer: coarse` and after any touch). Left half drag = steer; DRIFT and BRAKE buttons. Anything new must be playable with touch alone.
 - No UI framework: HUD and menus are plain DOM in `index.html` + `ui/ui.ts` + `src/style.css`.
+- **Accessibility:** modals are `role="dialog"` and open through `ui.overlay()` / `ui.show()`, which move focus in, make the rest of `#app` inert and give focus back on close. Option groups are `role="radio"` buttons wired with `wireRadioGroup()` (arrow keys, roving tabindex). A new screen or control must pass the axe scan in e2e. Motion effects must respect `body.reduce-motion` / `ChaseCamera.reduceMotion` (system setting unless the player toggles it).
+- **PWA:** `public/manifest.webmanifest`, icons from `node scripts/pwa-icons.mjs` (rerun if `favicon.svg` changes), and `public/sw.js` (hand-written, registered in production builds only). It never caches `/api/`. It finds the assets to cache from the `/assets/...` URLs in `index.html`, so keep the game to static imports or teach it about new chunks. Bump `CACHE` in `sw.js` only if its cache layout changes; normal deploys update themselves.
 - TS is strict with `noUncheckedIndexedAccess`; array reads need `!` or a check.
 
 ## Tests that guard the game feel

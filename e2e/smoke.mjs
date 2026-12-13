@@ -4,6 +4,22 @@
 import { chromium, devices } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
+const GL_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
+/** axe-core accessibility scan of what's on screen; serious and critical issues fail the run. */
+async function axeScan(page, label) {
+  if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ path: axePath });
+  const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }));
+  for (const v of violations) {
+    const where = v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ');
+    const line = `${label}: [${v.impact}] ${v.id}: ${v.help} (${where})`;
+    if (v.impact === 'serious' || v.impact === 'critical') errors.push(`a11y ${line}`);
+    else console.log('a11y note', line);
+  }
+}
 
 const base = process.argv[2] ?? 'http://localhost:4173/';
 const out = new URL('./screenshots/', import.meta.url).pathname;
@@ -59,6 +75,7 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
     });
     console.log(name, 'result', res);
     if (mode === 'timetrial' && !(res?.replayBytes > 100)) errors.push(`${name}: no input replay recorded`);
+    await axeScan(page, `${name} results`);
   }
   await browser.close();
 }
@@ -141,6 +158,97 @@ async function phoneDrive() {
   await browser.close();
 }
 
+/** Menus work from the keyboard alone, dialogs manage focus, and axe finds nothing serious. */
+async function keyboardAndA11y() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on('pageerror', (e) => errors.push(`a11y: ${e.message}`));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)');
+  await axeScan(page, 'title');
+  const fail = (msg) => errors.push(`keyboard: ${msg}`);
+  const focused = () => page.evaluate(() => {
+    const a = document.activeElement;
+    return a ? (a.dataset.action ?? a.dataset.difficulty ?? a.dataset.track ?? a.getAttribute('aria-label') ?? a.id ?? a.tagName) : null;
+  });
+
+  // radio group: one Tab stop, arrows change the choice
+  await page.focus('[data-difficulty][aria-checked="true"]');
+  const before = await focused();
+  await page.keyboard.press('ArrowRight');
+  const after = await page.evaluate(() => document.querySelector('[data-difficulty][aria-checked="true"]')?.dataset.difficulty);
+  if (after === before || (await focused()) !== after) fail(`ArrowRight in Difficulty went ${before} -> ${after}`);
+  const tabStops = await page.$$eval('.segmented [role="radio"]', (r) => r.filter((b) => b.tabIndex === 0).length);
+  if (tabStops !== 1) fail(`Difficulty has ${tabStops} Tab stops, expected 1`);
+  await page.keyboard.press('ArrowLeft');
+
+  // Space presses a focused button; the dialog takes focus, the title behind it goes inert
+  await page.focus('[data-action="how"]');
+  await page.keyboard.press('Space');
+  if (await page.isHidden('#how')) fail('Space on "How to play" did not open it');
+  if ((await focused()) !== 'close') fail(`focus in How to play is on ${await focused()}, expected its button`);
+  if (!(await page.evaluate(() => document.querySelector('#title').inert))) fail('title is not inert behind a dialog');
+  await axeScan(page, 'how to play');
+  await page.keyboard.press('Escape');
+  if (await page.isVisible('#how')) fail('Escape did not close How to play');
+  if ((await focused()) !== 'how') fail(`focus went to ${await focused()} after closing, expected the How to play button`);
+
+  await page.focus('[data-action="leaderboard"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#lb-list li');
+  await axeScan(page, 'leaderboard');
+  await page.keyboard.press('Escape');
+
+  // start a time trial from the keyboard and pause it
+  await page.focus('[data-action="timetrial"]');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 10000 }).catch(() => fail('Space on Time Trial did not start a race'));
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(800);
+  const speed = await page.evaluate(() => Math.hypot(window.__game.kart.vx, window.__game.kart.vz));
+  await page.keyboard.up('KeyW');
+  if (speed < 3) fail(`W did not drive after starting from the keyboard (speed ${speed.toFixed(1)})`);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#pause:not(.hidden)', { timeout: 3000 }).catch(() => fail('Escape did not pause the race'));
+  if ((await focused()) !== 'resume') fail(`pause menu focus is on ${await focused()}, expected Resume`);
+  await axeScan(page, 'pause');
+  await browser.close();
+
+  // the system's reduce-motion setting is honoured
+  const calm = await chromium.launch({ args: GL_ARGS });
+  const ctx = await calm.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
+  const p2 = await ctx.newPage();
+  await p2.goto(`${base}?test`);
+  await p2.waitForSelector('#title:not(.hidden)');
+  const motion = await p2.evaluate(() => ({ cls: document.body.classList.contains('reduce-motion'), chip: document.querySelector('[data-toggle="motion"]').getAttribute('aria-pressed') }));
+  if (!motion.cls || motion.chip !== 'true') fail(`reduced motion not applied: ${JSON.stringify(motion)}`);
+  await calm.close();
+}
+
+/** Chrome considers it installable, and it loads offline once visited. */
+async function pwa() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`pwa: ${e.message}`));
+  await page.goto(base);
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const cdp = await ctx.newCDPSession(page);
+  const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+  if (installabilityErrors.length) errors.push(`pwa: not installable: ${JSON.stringify(installabilityErrors)}`);
+  const manifest = await cdp.send('Page.getAppManifest');
+  if (manifest.errors?.length) errors.push(`pwa: manifest errors: ${JSON.stringify(manifest.errors)}`);
+  await ctx.setOffline(true);
+  await page.reload();
+  const offline = await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 }).then(() => true, () => false);
+  if (!offline) errors.push('pwa: the game did not load offline');
+  console.log('pwa', { installable: installabilityErrors.length === 0, offline });
+  await browser.close();
+}
+
+await keyboardAndA11y();
+await pwa();
 await phoneDrive();
 await keyboardDrift();
 await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });

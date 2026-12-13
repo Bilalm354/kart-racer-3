@@ -9,6 +9,36 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'results' | 'none';
 
 const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'results'];
+const DIALOGS: ScreenId[] = ['how', 'leaderboard', 'pause', 'results'];
+const KART_COLOR_NAMES = ['Red', 'Blue', 'Green', 'Purple'];
+
+/**
+ * ARIA radio group keyboard support: arrow keys (and Home/End) move the
+ * choice and focus, and only the chosen option is in the Tab order.
+ */
+export function wireRadioGroup(root: HTMLElement) {
+  root.addEventListener('keydown', (e) => {
+    const radios = [...root.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const i = radios.indexOf(e.target as HTMLElement);
+    if (i < 0) return;
+    const n = radios.length;
+    const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const target = radios[(next + n) % n]!;
+    target.click();
+    target.focus();
+  });
+  // after the option's own click handler has updated aria-checked
+  root.addEventListener('click', () => syncRovingTabindex(root));
+  syncRovingTabindex(root);
+}
+
+export function syncRovingTabindex(root: HTMLElement) {
+  const radios = [...root.querySelectorAll<HTMLElement>('[role="radio"]')];
+  const checked = radios.find((r) => r.getAttribute('aria-checked') === 'true') ?? radios[0];
+  for (const r of radios) r.tabIndex = r === checked ? 0 : -1;
+}
 
 /** Thin layer over the DOM in index.html: screens, HUD and callouts. */
 export class UI {
@@ -20,14 +50,62 @@ export class UI {
   readonly touch = $('#touch');
   readonly hint = $('#hint');
 
+  /** element that had focus before each open dialog, to give it back on close */
+  private returnFocus = new Map<ScreenId, HTMLElement | null>();
+
   show(id: ScreenId) {
+    const wasOpen = SCREENS.filter((s) => !$(`#${s}`).classList.contains('hidden'));
     for (const s of SCREENS) $(`#${s}`).classList.toggle('hidden', s !== id);
     document.body.classList.toggle('on-title', id === 'title');
+    for (const s of wasOpen) if (s !== id) this.returnFocus.delete(s);
+    this.syncInert();
+    if (DIALOGS.includes(id)) this.focusDialog(id);
+    else if (id === 'title' && !wasOpen.includes('loading') && !document.body.classList.contains('is-touch')) {
+      // back from a race, keyboard users land on the main menu instead of <body>
+      // (not on first load: a focus ring there would greet every mouse user)
+      if (!(document.activeElement instanceof HTMLElement) || document.activeElement === document.body) {
+        $('#title [data-action="race"]').focus({ preventScroll: true });
+      }
+    }
   }
 
   /** Show a modal on top of whatever screen is current. */
   overlay(id: ScreenId, visible: boolean) {
-    $(`#${id}`).classList.toggle('hidden', !visible);
+    const el = $(`#${id}`);
+    const wasVisible = !el.classList.contains('hidden');
+    el.classList.toggle('hidden', !visible);
+    this.syncInert();
+    if (visible && !wasVisible) {
+      this.returnFocus.set(id, document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      this.focusDialog(id);
+    } else if (!visible && wasVisible) {
+      const back = this.returnFocus.get(id);
+      this.returnFocus.delete(id);
+      if (back?.isConnected && back.offsetParent !== null) back.focus({ preventScroll: true });
+    }
+  }
+
+  /** The open dialog on top, if any. */
+  topDialog(): ScreenId | null {
+    return [...DIALOGS].reverse().find((d) => !$(`#${d}`).classList.contains('hidden')) ?? null;
+  }
+
+  /** While a dialog is open, everything behind it is inert: no focus, no clicks, hidden from screen readers. */
+  private syncInert() {
+    const top = this.topDialog();
+    for (const child of $('#app').children) {
+      (child as HTMLElement).inert = top !== null && child.id !== top;
+    }
+  }
+
+  private focusDialog(id: ScreenId) {
+    const el = $(`#${id}`);
+    const first = el.querySelector<HTMLElement>('.btn.primary:not(.hidden), .btn:not(.hidden)');
+    first?.focus({ preventScroll: true });
+  }
+
+  setReducedMotion(on: boolean) {
+    document.body.classList.toggle('reduce-motion', on);
   }
 
   setLoadingText(t: string) {
@@ -155,15 +233,18 @@ export class UI {
     document.querySelectorAll<HTMLElement>('[data-difficulty]').forEach((b) =>
       b.setAttribute('aria-checked', String(b.dataset.difficulty === d)),
     );
+    syncRovingTabindex($('.segmented'));
   }
 
   setTitlePb(ms: number | null) {
     $('#title-pb').textContent = formatTime(ms);
   }
 
-  setToggle(name: string, pressed: boolean, label?: string) {
+  /** pressed = null for a button that cycles through values rather than switching on and off */
+  setToggle(name: string, pressed: boolean | null, label?: string) {
     const el = $(`[data-toggle="${name}"]`);
-    el.setAttribute('aria-pressed', String(pressed));
+    if (pressed === null) el.removeAttribute('aria-pressed');
+    else el.setAttribute('aria-pressed', String(pressed));
     if (label) el.textContent = label;
   }
 
@@ -174,7 +255,7 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'swatch';
       b.setAttribute('role', 'radio');
-      b.setAttribute('aria-label', `Kart colour ${i + 1}`);
+      b.setAttribute('aria-label', `${KART_COLOR_NAMES[i] ?? `Colour ${i + 1}`} kart`);
       b.setAttribute('aria-checked', String(i === selected));
       b.style.background = hex(c.body);
       b.addEventListener('click', () => {
@@ -183,6 +264,7 @@ export class UI {
       });
       root.appendChild(b);
     });
+    syncRovingTabindex(root);
   }
 
   /** Track cards with a mini-map drawn from each track's own data. */
@@ -204,6 +286,7 @@ export class UI {
       });
       root.appendChild(b);
     });
+    syncRovingTabindex(root);
   }
 
   renderLeaderboard(listSel: string, entries: ScoreEntry[], highlight?: { name: string; totalMs: number }) {

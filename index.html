@@ -20,10 +20,14 @@
     <meta name="twitter:image" content="https://kart-racer-3.vercel.app/og.png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Kart Racer" />
     <title>Kart Racer 3</title>
   </head>
   <body>
-    <div id="app">
+    <main id="app">
       <canvas id="scene" aria-label="Race view"></canvas>
       <div id="boost-vignette"></div>
 
@@ -101,6 +105,8 @@
                 <button class="chip" data-toggle="muted" aria-pressed="false">Sound</button>
                 <button class="chip" data-toggle="ghost" aria-pressed="true">Ghost</button>
                 <button class="chip" data-toggle="quality">Quality: auto</button>
+                <button class="chip" data-toggle="motion" aria-pressed="false">Reduce motion</button>
+                <button class="chip hidden" data-action="install">Install app</button>
                 <button class="chip fs-btn" data-action="fullscreen">Full screen</button>
               </div>
               <p class="pb">Time trial best: <strong id="title-pb">--:--.---</strong></p>
@@ -110,9 +116,9 @@
         <a class="credit" href="https://github.com/" id="source-link" target="_blank" rel="noopener">Made with three.js · view source</a>
       </div>
 
-      <div id="how" class="screen modal hidden">
+      <div id="how" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="how-title">
         <div class="panel">
-          <h2>How to play</h2>
+          <h2 id="how-title">How to play</h2>
           <p class="touch-only">Your kart drives itself. Drag anywhere on the left side to steer. Hold <b>DRIFT</b> while turning, then let go to boost. <b>BRAKE</b> slows you down. Tap the screen right on <b>GO!</b> for a rocket start.</p>
           <ul class="desktop-only">
             <li><kbd>W</kbd> accelerate &nbsp; <kbd>S</kbd> brake / reverse</li>
@@ -129,17 +135,17 @@
         </div>
       </div>
 
-      <div id="leaderboard" class="screen modal hidden">
+      <div id="leaderboard" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title">
         <div class="panel">
-          <h2>Leaderboard <small id="lb-source"></small></h2>
+          <h2 id="leaderboard-title">Leaderboard <small id="lb-source"></small></h2>
           <ol id="lb-list" class="lb"></ol>
           <button class="btn primary" data-action="close">Close</button>
         </div>
       </div>
 
-      <div id="pause" class="screen modal hidden">
+      <div id="pause" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
         <div class="panel">
-          <h2>Paused</h2>
+          <h2 id="pause-title">Paused</h2>
           <div class="menu">
             <button class="btn primary" data-action="resume">Resume</button>
             <button class="btn" data-action="restart">Restart</button>
@@ -148,7 +154,7 @@
         </div>
       </div>
 
-      <div id="results" class="screen modal hidden">
+      <div id="results" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="results-title">
         <div class="panel">
           <h2 id="results-title">Finished!</h2>
           <div id="results-podium" class="podium hidden" aria-hidden="true"></div>
@@ -169,7 +175,7 @@
         </div>
       </div>
 
-    </div>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

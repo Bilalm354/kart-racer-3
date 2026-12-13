@@ -62,7 +62,7 @@ For that to work, a race recorded on an iPhone has to replay the same in Node, t
 
 **AI rivals on the same physics as you.** Each rival runs a pure-pursuit autopilot along the racing line. It plans braking from the curvature ahead and decides when to drift and when to release. Rivals have their own line (one cuts corners, one runs wide), wander and pace. Difficulty is a small table of speed, pace, drift skill and rocket-start odds (`sim/rivals.ts`), and light rubber-banding applies only on Easy.
 
-**Tests that encode game feel.** 108 unit tests, many of which are design rules rather than code checks:
+**Tests that encode game feel.** 109 unit tests, many of which are design rules rather than code checks:
 
 | Rule | Where |
 |------|-------|
@@ -83,7 +83,7 @@ For that to work, a race recorded on an iPhone has to replay the same in Node, t
 - an iPhone in portrait and in landscape;
 - a Pixel 7 in portrait.
 
-It checks real touch steering with no autopilot, a keyboard rocket start, drift, pause, kart counts and both tracks. With `FULL=1` it also races three laps to the podium and submits a Time Trial with its replay, which the server-side verifier has to accept. It fails on any console error. This caught bugs no unit test could, such as a phone kart that wouldn't accelerate.
+It checks real touch steering with no autopilot, a keyboard rocket start, drift, pause, kart counts and both tracks. It also checks accessibility and the installable app (below). With `FULL=1` it also races three laps to the podium and submits a Time Trial with its replay, which the server-side verifier has to accept. It fails on any console error. This caught bugs no unit test could, such as a phone kart that wouldn't accelerate.
 
 **A small, careful backend.**
 - `api/scores.ts` is the only code that talks to the database.
@@ -100,6 +100,20 @@ It checks real touch steering with no autopilot, a keyboard rocket start, drift,
 Lighthouse (mobile): Accessibility 100, Best Practices 100, SEO 100, First Contentful Paint 1.7 s, CLS 0. The Performance score is limited by "blocking time" from the live 3D title screen, which the headless test machine renders on the CPU; measure on a real device.
 
 **Built with AI assistance.** I developed this with [Claude Code](https://claude.com/claude-code) as a pair programmer, working in phases: brief, implement, test, look at the screenshots, ship. I set the design goals and acceptance criteria ("two hairpins", "Easy must be beatable by a novice", "replays must be bit-exact"). Claude wrote most of the code and the tests that hold it to those goals, and every change went through lint, typecheck, unit tests, the phone E2E run and a look at the screenshots before deploying. `CLAUDE.md` is the project brief that keeps new sessions consistent.
+
+**Accessible menus.** Every screen is scanned with [axe-core](https://github.com/dequelabs/axe-core) in the E2E run, and any serious or critical issue fails it. The scan covers the title, How to play, the leaderboard, the pause menu and the results. The E2E run also drives the menus from the keyboard alone:
+- the Difficulty, Track and Kart groups are ARIA radio groups (one Tab stop, arrow keys to choose);
+- dialogs take focus when they open, make the screen behind them inert, close with <kbd>Esc</kbd>, and give focus back to the button that opened them;
+- a race starts, drives and pauses with no mouse.
+
+**Reduced motion.** The game follows the system's *reduce motion* setting, and a menu toggle overrides it. With it on there's no camera shake, the field of view barely changes with speed, the boost vignette is off, and UI animations stop. Callouts fade instead of zooming, so they still show for their full time. Drift charge never depends on colour alone: the HUD meter fills one, two or three bars.
+
+**Installable, and plays offline.** A web manifest with generated icons (`scripts/pwa-icons.mjs` renders them from `favicon.svg`, including a maskable one for Android) and a small hand-written service worker (`public/sw.js`). Since the whole game is one HTML file, one script and one stylesheet, caching those is enough to play offline:
+- the page is network-first, so a new deploy shows up on the next visit;
+- hashed `/assets/` files are cache-first, and ones an older deploy used are deleted;
+- `/api/` is never cached, and offline scores stay on the device.
+
+The E2E run asks Chrome whether the game is installable (`Page.getInstallabilityErrors`), then reloads it with the network off.
 
 ## Project layout
 
@@ -151,7 +165,7 @@ Only Time Trial times are submitted. The track limits the server checks are gene
 
 - **Online multiplayer.** The same sim on a server (authoritative, 60 Hz), with clients sending inputs and interpolating, as the ghost and replay already do.
 - **More tracks** from the piece-based format, maybe a simple in-browser track editor that shares a track as a URL.
-- **Items and hazards**, gamepad support, an installable PWA for offline play.
+- **Items and hazards**, gamepad support.
 
 ## Deploy
 

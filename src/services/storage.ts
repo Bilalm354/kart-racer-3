@@ -31,6 +31,8 @@ export interface Settings {
   kartColor: number;
   difficulty: Difficulty;
   trackId: string;
+  /** undefined = follow the system's reduced-motion setting */
+  reduceMotion?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
