@@ -68,38 +68,42 @@ async function keyboardDrift() {
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
   await page.click('[data-action="timetrial"]');
-  // rocket start: press W right as the countdown ends
+  // rocket start: press Up right as the countdown ends
   await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
-  await page.keyboard.down('KeyW');
+  await page.keyboard.down('ArrowUp');
   await page.waitForTimeout(400);
   const rocket = await page.evaluate(() => window.__game.kart.boostTime);
   console.log('keyboard: rocket start boost left', rocket);
-  if (!(rocket > 0)) errors.push('keyboard: pressing W on GO did not give a start boost');
+  if (!(rocket > 0)) errors.push('keyboard: pressing Up on GO did not give a start boost');
   await page.waitForTimeout(2100);
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), drift: g.kart.driftDir, level: g.kart.driftLevel, boost: g.kart.boostTime }; });
   console.log('keyboard: after throttle', await k());
-  await page.keyboard.down('KeyA');
+  await page.keyboard.down('ArrowLeft');
   await page.keyboard.down('Space');
   await page.waitForTimeout(250);
   const mid = await k();
   console.log('keyboard: drifting', mid);
   await page.keyboard.up('Space');
-  await page.keyboard.up('KeyA');
-  if (mid.speed < 20 || mid.drift === 0) errors.push('keyboard: W + A + Space did not start a drift');
-  // a stored boost fires with E; holding C looks back
+  await page.keyboard.up('ArrowLeft');
+  if (mid.speed < 20 || mid.drift === 0) errors.push('keyboard: Up + Left + Space did not start a drift');
+  // the key guide stays on screen during the race
+  if (!(await page.isVisible('#hint'))) errors.push('keyboard: key guide not shown during the race');
+  // a stored boost fires with Shift; holding A looks back
   await page.waitForTimeout(1500);
   await page.evaluate(() => { window.__game.player.items = 2; });
-  await page.keyboard.press('KeyE');
+  await page.keyboard.press('ShiftLeft');
   await page.waitForTimeout(100);
   const item = await page.evaluate(() => ({ items: window.__game.player.items, boost: window.__game.kart.boostTime }));
-  console.log('keyboard: after E', item);
-  if (item.items !== 1 || !(item.boost > 0)) errors.push('keyboard: E did not fire a stored boost');
-  await page.keyboard.down('KeyC');
+  console.log('keyboard: after Shift', item);
+  if (item.items !== 1 || !(item.boost > 0)) errors.push('keyboard: Shift did not fire a stored boost');
+  await page.keyboard.down('KeyA');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}keyboard-lookback.png` });
   const back = await page.evaluate(() => window.__game.chase.lookBack);
-  await page.keyboard.up('KeyC');
-  if (!back) errors.push('keyboard: holding C did not look back');
+  const steerOnA = await page.evaluate(() => window.__game.input.read().steer);
+  await page.keyboard.up('KeyA');
+  if (!back) errors.push('keyboard: holding A did not look back');
+  if (steerOnA !== 0) errors.push('keyboard: A still steers (WASD should be gone)');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   if (!(await page.isVisible('#pause'))) errors.push('keyboard: Esc did not pause');

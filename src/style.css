@@ -331,16 +331,30 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .speed { font-size: 2.6rem; font-weight: 900; font-style: italic; line-height: 1; }
 .speed small { font-size: 0.4em; margin-left: 4px; font-style: normal; }
 .drift-meter { display: flex; gap: 4px; justify-content: center; margin-top: 6px; }
-.hud-items { display: flex; gap: 6px; justify-content: center; margin-top: 7px; }
-.hud-items i { width: 14px; height: 14px; border-radius: 4px; transform: rotate(45deg); }
-.hud-items[data-count='1'] i:nth-child(-n + 1), .hud-items[data-count='2'] i:nth-child(-n + 2), .hud-items[data-count='3'] i { background: conic-gradient(#ff5a5f, #ffe14d, #4cd97b, #4ab3ff, #b57bff, #ff5a5f); }
-body.is-touch .hud-items { display: none; }
+/* Stored boosts: three diamonds that light up rainbow, under the speedometer */
+.hud-items { display: flex; gap: 9px; justify-content: center; align-items: center; margin-top: 8px; }
+.hud-items .label { font-size: 0.7rem; font-weight: 900; font-style: normal; letter-spacing: 0.06em; margin-right: 3px; opacity: 0.9; }
+.hud-items i { width: 15px; height: 15px; border-radius: 4px; transform: rotate(45deg); background: rgba(255, 255, 255, 0.25); border: 2px solid rgba(255, 255, 255, 0.6); box-shadow: 0 2px 0 var(--ink); }
+.hud-items[data-count='1'] i:nth-of-type(-n + 1), .hud-items[data-count='2'] i:nth-of-type(-n + 2), .hud-items[data-count='3'] i { background: conic-gradient(#ff5a5f, #ffe14d, #4cd97b, #4ab3ff, #b57bff, #ff5a5f); border-color: #fff; }
+/* Active boost: a rainbow bar that drains as the boost runs out */
+.boost-meter { width: 132px; height: 8px; margin: 7px auto 0; border-radius: 4px; background: rgba(31, 42, 68, 0.45); overflow: hidden; opacity: 0; transition: opacity 0.2s; }
+.boost-meter.on { opacity: 1; }
+#boost-fill { height: 100%; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #ff5a5f, #ffb020, #ffe14d, #4cd97b, #4ab3ff, #b57bff); }
+
+/* Race strip: every kart's progress through the whole race, laps marked */
+.race-strip { position: absolute; top: calc(14px + var(--safe-top)); left: 50%; transform: translateX(-50%); width: min(360px, 44vw); }
+.strip-track { position: relative; height: 8px; border-radius: 4px; background: rgba(31, 42, 68, 0.4); box-shadow: 0 2px 0 rgba(31, 42, 68, 0.35); }
+#strip-laps i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.7); border-radius: 1px; }
+#strip-dots i { position: absolute; top: 50%; left: 0; width: 13px; height: 13px; border-radius: 50%; transform: translate(-50%, -50%); border: 2px solid var(--ink); }
+#strip-dots i.you { width: 19px; height: 19px; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink); }
+/* gaps to the kart just ahead and just behind, under the position */
+.hud-gaps { display: grid; gap: 3px; justify-items: end; font-size: 0.85rem; }
+.hud-gaps .gap { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 8px; background: rgba(31, 42, 68, 0.45); }
+.hud-gaps .gap::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--kart); border: 2px solid var(--ink); }
 .drift-meter i { width: 26px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.3); box-shadow: 0 2px 0 var(--ink); transition: background 0.1s; }
 .drift-meter.l1 i:nth-child(-n + 1) { background: var(--blue); }
 .drift-meter.l2 i:nth-child(-n + 2) { background: var(--orange); }
 .drift-meter.l3 i { background: var(--purple); }
-.progress { position: absolute; top: calc(8px + var(--safe-top)); left: 50%; transform: translateX(-50%); width: min(260px, 40vw); height: 8px; border-radius: 4px; background: rgba(31, 42, 68, 0.35); overflow: hidden; }
-#hud-progress { height: 100%; width: 0; background: var(--sun); }
 
 #callout {
   position: absolute;
@@ -397,25 +411,24 @@ body.is-touch .hud-items { display: none; }
 }
 #toast.show { opacity: 1; }
 
+/* Keyboard guide: stays in the bottom-left corner for the whole race. */
 #hint {
   position: absolute;
-  bottom: calc(96px + var(--safe-bottom));
-  left: 50%;
-  transform: translateX(-50%);
+  left: calc(14px + var(--safe-left));
+  bottom: calc(14px + var(--safe-bottom));
   z-index: 11;
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-  justify-content: center;
-  width: max-content;
-  max-width: 92vw;
-  padding: 8px 16px;
+  display: grid;
+  gap: 5px;
+  padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(31, 42, 68, 0.6);
+  background: rgba(31, 42, 68, 0.5);
   font-weight: 800;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
   pointer-events: none;
 }
+#hint .keys { display: inline-flex; gap: 3px; min-width: 4.6em; }
+#hint .keys.r { min-width: 0; margin-left: 10px; margin-right: 4px; }
+#hint kbd { min-width: 1.7em; text-align: center; }
 
 #boost-vignette {
   position: absolute;
@@ -525,8 +538,9 @@ body.is-touch .hud-items { display: none; }
 .touch-btn.item.empty { filter: grayscale(1) brightness(0.9); opacity: 0.55; }
 .touch-btn.item.gain, .hud-items.gain { animation: pop 0.45s ease; }
 .pips { display: flex; gap: 4px; }
-.pips i, .hud-items i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
-[data-count='1'] i:nth-child(-n + 1), [data-count='2'] i:nth-child(-n + 2), [data-count='3'] i { background: #fff; }
+.pips i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+.pips[data-count='1'] i:nth-child(-n + 1), .pips[data-count='2'] i:nth-child(-n + 2), .pips[data-count='3'] i,
+.item[data-count='1'] .pips i:nth-child(-n + 1), .item[data-count='2'] .pips i:nth-child(-n + 2), .item[data-count='3'] .pips i { background: #fff; }
 .touch-btn.pressed { transform: translateY(4px); box-shadow: 0 2px 0 #d69e00; filter: brightness(0.95); }
 
 
@@ -535,6 +549,8 @@ body.is-touch .hud-items { display: none; }
 }
 /* Narrow portrait: LOOK BACK sits above BOOST, clear of the speedometer. */
 @media (orientation: portrait) {
+  /* the top row is full (lap times, buttons): the strip goes under the lap times */
+  .race-strip { top: calc(132px + var(--safe-top)); left: calc(20px + var(--safe-left)); transform: none; width: 52vw; }
   .touch-btn.tiny { position: absolute; right: 23px; bottom: calc(100% + 12px); }
 }
 

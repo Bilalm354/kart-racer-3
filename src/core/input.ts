@@ -12,7 +12,24 @@ export const STICK_SIZES: Record<StickSize, { size: number; range: number }> = {
 };
 
 /**
- * Keyboard (WASD + Space) and on-screen touch controls, merged into one
+ * Keyboard controls. Right hand on the arrows drives; the left hand rests
+ * on the home row for everything else (Space under the thumb).
+ */
+export const KEYS = {
+  accel: ['ArrowUp'],
+  brake: ['ArrowDown'],
+  left: ['ArrowLeft'],
+  right: ['ArrowRight'],
+  drift: ['Space'],
+  // Shift is the usual nitro key in PC racers; D is the home-row spare
+  boost: ['ShiftLeft', 'ShiftRight', 'KeyD'],
+  lookBack: ['KeyA'],
+} as const;
+
+const held = (keys: Set<string>, codes: readonly string[]) => codes.some((c) => keys.has(c));
+
+/**
+ * Keyboard (arrows + Space + home row) and on-screen touch controls, merged into one
  * KartInput. On touch screens the kart accelerates on its own, so a phone
  * player only has to steer, drift and brake.
  */
@@ -56,7 +73,7 @@ export class Input {
         this.onRestart?.();
         return;
       }
-      if (!e.repeat && (e.code === 'KeyW' || e.code === 'ArrowUp')) this.onAccelPress?.();
+      if (!e.repeat && (KEYS.accel as readonly string[]).includes(e.code)) this.onAccelPress?.();
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -71,13 +88,11 @@ export class Input {
 
   read(): KartInput {
     const k = this.keys;
-    const left = k.has('KeyA') || k.has('ArrowLeft');
-    const right = k.has('KeyD') || k.has('ArrowRight');
-    const keySteer = (right ? 1 : 0) - (left ? 1 : 0);
-    const keyThrottle = k.has('KeyW') || k.has('ArrowUp') ? 1 : 0;
-    const keyBrake = k.has('KeyS') || k.has('ArrowDown') ? 1 : 0;
-    const keyDrift = k.has('Space') || k.has('ShiftLeft') || k.has('ShiftRight');
-    const keyItem = k.has('KeyE') || k.has('Enter');
+    const keySteer = (held(k, KEYS.right) ? 1 : 0) - (held(k, KEYS.left) ? 1 : 0);
+    const keyThrottle = held(k, KEYS.accel) ? 1 : 0;
+    const keyBrake = held(k, KEYS.brake) ? 1 : 0;
+    const keyDrift = held(k, KEYS.drift);
+    const keyItem = held(k, KEYS.boost);
 
     if (this.touchActive) {
       const dpad = (this.dpadRight ? 1 : 0) - (this.dpadLeft ? 1 : 0);
@@ -93,9 +108,9 @@ export class Input {
     return { throttle: keyThrottle, brake: keyBrake, steer: keySteer, drift: keyDrift, item: keyItem };
   }
 
-  /** Held to look behind (C on a keyboard, LOOK on touch). View only: not part of the race input. */
+  /** Held to look behind (A on a keyboard, LOOK BACK on touch). View only: not part of the race input. */
   get lookBack(): boolean {
-    return this.touchLook || this.keys.has('KeyC');
+    return this.touchLook || held(this.keys, KEYS.lookBack);
   }
 
   clear() {

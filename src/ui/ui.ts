@@ -10,6 +10,13 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 
 export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'settings' | 'results' | 'none';
 
+export interface GapInfo {
+  name: string;
+  color: number;
+  /** seconds */
+  s: number;
+}
+
 const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'settings', 'results'];
 
 const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
@@ -22,7 +29,7 @@ const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
 export class UI {
   private calloutTimer = 0;
   private toastTimer = 0;
-  private lastHud = { lap: '', time: '', lapTime: '', speed: '', best: '', drift: -1, progress: '' };
+  private lastHud = { lap: '', time: '', lapTime: '', speed: '', best: '', drift: -1 };
 
   readonly hud = $('#hud');
   readonly touch = $('#touch');
@@ -54,13 +61,74 @@ export class UI {
     el.classList.toggle('hidden', !text);
   }
 
+  private hintShown: boolean | null = null;
   showHint(v: boolean) {
+    if (v === this.hintShown) return;
+    this.hintShown = v;
     this.hint.classList.toggle('hidden', !v);
+  }
+
+  private lastBoost = -1;
+  /** Active boost left, 0..1: a bar under the speedometer that drains. */
+  setBoost(frac: number) {
+    const f = Math.round(frac * 100);
+    if (f === this.lastBoost) return;
+    this.lastBoost = f;
+    $('#boost-meter').classList.toggle('on', f > 0);
+    $('#boost-fill').style.transform = `scaleX(${f / 100})`;
+  }
+
+  private stripDots: HTMLElement[] = [];
+  private stripFracs: string[] = [];
+  /** One dot per kart on the race strip, plus a tick for each lap line. */
+  setupStrip(karts: { color: number; you: boolean }[], laps: number) {
+    const dots = $('#strip-dots');
+    dots.innerHTML = '';
+    this.stripDots = karts.map((k) => {
+      const d = document.createElement('i');
+      d.className = k.you ? 'you' : '';
+      d.style.background = hex(KART_COLORS[k.color]?.body ?? 0xffffff);
+      dots.appendChild(d);
+      return d;
+    });
+    // draw the player on top
+    for (const d of this.stripDots) if (d.classList.contains('you')) dots.appendChild(d);
+    this.stripFracs = karts.map(() => '');
+    const ticks = $('#strip-laps');
+    ticks.innerHTML = '';
+    for (let i = 1; i < laps; i++) {
+      const t = document.createElement('i');
+      t.style.left = `${(i / laps) * 100}%`;
+      ticks.appendChild(t);
+    }
+    this.setGaps(null, null);
+  }
+
+  updateStrip(fracs: number[]) {
+    fracs.forEach((f, i) => {
+      const v = `${(f * 100).toFixed(1)}%`;
+      if (this.stripFracs[i] === v) return;
+      this.stripFracs[i] = v;
+      this.stripDots[i]!.style.left = v;
+    });
+  }
+
+  /** "Pip 0.8s" ahead and behind (race mode); null hides a line. */
+  setGaps(ahead: GapInfo | null, behind: GapInfo | null) {
+    const show = (sel: string, g: GapInfo | null, arrow: string) => {
+      const el = $(sel);
+      el.classList.toggle('hidden', !g);
+      if (!g) return;
+      el.style.setProperty('--kart', hex(KART_COLORS[g.color]?.body ?? 0xffffff));
+      el.textContent = `${arrow} ${g.name} ${g.s.toFixed(1)}s`;
+    };
+    show('#hud-gaps .ahead', ahead, '▲');
+    show('#hud-gaps .behind', behind, '▼');
   }
 
   updateHud(d: {
     lap: number; laps: number; raceMs: number; lapMs: number; speedKmh: number;
-    bestLapMs: number | null; driftLevel: number; progress: number;
+    bestLapMs: number | null; driftLevel: number;
   }) {
     const set = (key: keyof typeof this.lastHud, sel: string, value: string) => {
       if (this.lastHud[key] !== value) {
@@ -78,11 +146,6 @@ export class UI {
       this.lastHud.drift = d.driftLevel;
       const meter = $('.drift-meter');
       meter.className = `drift-meter${d.driftLevel > 0 ? ` l${d.driftLevel}` : ''}`;
-    }
-    const p = `${(d.progress * 100).toFixed(1)}%`;
-    if (this.lastHud.progress !== p) {
-      this.lastHud.progress = p;
-      $('#hud-progress').style.width = p;
     }
   }
 
@@ -135,6 +198,7 @@ export class UI {
   /** Race mode shows your position; time trial shows your best lap. */
   setHudMode(race: boolean, count: number) {
     $('#hud-pos-wrap').classList.toggle('hidden', !race);
+    $('#hud-gaps').classList.toggle('hidden', !race);
     $('#hud-best-wrap').classList.toggle('hidden', race);
     $('#hud-count').textContent = String(count);
   }

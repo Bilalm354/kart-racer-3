@@ -197,7 +197,7 @@ export class RaceSim {
       r.itemHeld = !!input.item;
       if (itemPressed && r.items > 0 && r.finishTime === null) {
         r.items--;
-        k.boostTime = Math.min(ITEM_RULES.maxStack, Math.max(0, k.boostTime) + ITEM_RULES.boost);
+        addBoost(k, Math.min(ITEM_RULES.maxStack, Math.max(0, k.boostTime) + ITEM_RULES.boost));
         events.push({ racer: r.index, kind: 'item', e: 'use' });
         events.push({ racer: r.index, kind: 'kart', e: { type: 'boost', source: 'item', duration: ITEM_RULES.boost } });
       }

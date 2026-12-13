@@ -29,6 +29,7 @@ import type { WallSegment } from './track/walls';
 import { $, UI } from './ui/ui';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
 import { TRACK_RULES } from './shared/trackRules';
+import { ITEM_RULES } from './sim/items';
 import { STICK_SIZES, type SteerMode, type StickSize } from './core/input';
 
 const STEP = 1 / 60;
@@ -99,7 +100,7 @@ export class Game {
   private time = 0;
   private wrongWay = 0;
   private itemHintShown = false;
-  private hintTimer = 0;
+  private stripTimer = 0;
   private finishTimer = 0;
   private celebrate = 0;
   private resultsShown = false;
@@ -464,9 +465,10 @@ export class Game {
     this.ui.resetPlace();
     this.ui.boostVignette(false);
     this.ui.warn(null);
-    this.ui.startHint(this.touch ? 'Tap the screen on GO! for a boost' : 'Press W just as GO! appears for a boost');
-    this.hintTimer = this.touch ? 0 : 7;
-    this.ui.showHint(this.hintTimer > 0);
+    this.ui.startHint(this.touch ? 'Tap the screen on GO! for a boost' : 'Press ↑ just as GO! appears for a boost');
+    this.ui.showHint(!this.input.touchActive);
+    this.ui.setupStrip(this.sim.racers.map((r) => ({ color: r.spec.color, you: r === this.sim.player })), this.world.def.laps);
+    this.stripTimer = 0;
     document.body.classList.remove('winner');
   }
 
@@ -590,7 +592,7 @@ export class Game {
           // the first box of a session: say how to use it
           if (!this.itemHintShown) {
             this.itemHintShown = true;
-            this.ui.toast(this.input.touchActive ? 'Boost stored! Tap BOOST to use it' : 'Boost stored! Press E to use it', 2200);
+            this.ui.toast(this.input.touchActive ? 'Boost stored! Tap BOOST to use it' : 'Boost stored! Press Shift to use it', 2200);
           }
         }
         break;
@@ -694,6 +696,8 @@ export class Game {
         this.ui.warn(null);
         this.chase.orbit = 0.25;
         window.clearTimeout(this.finishTimer);
+        this.ui.showHint(false);
+        this.ui.setBoost(0);
         this.finishTimer = window.setTimeout(() => {
           if (this.screen !== 'finished') return;
           this.ui.setRacing(false, this.touch);
@@ -777,18 +781,38 @@ export class Game {
         speedKmh: (forwardSpeed(k) >= 0 ? horizontalSpeed(k) : 0) * 3.6,
         bestLapMs: this.pb.bestLapMs,
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
-        progress: r.phase === 'countdown' ? 0 : r.progress(p.proj.s),
       });
       if (this.gameMode === 'race') this.ui.setPlace(p.place);
       this.ui.setItems(p.items);
       this.ui.boostVignette(k.boostPower > 0.3);
-      if (this.hintTimer > 0 && r.phase === 'racing' && dt > 0) {
-        this.hintTimer -= dt;
-        if (this.hintTimer <= 0) this.ui.showHint(false);
-      }
+      // the key guide stays up on keyboards (and goes if they switch to touch)
+      this.ui.showHint(!this.input.touchActive);
+      this.ui.setBoost(k.boostTime > 0 ? Math.min(1, k.boostTime / ITEM_RULES.maxStack) : 0);
+      this.updateStrip(dt);
     }
 
     this.renderer.render(this.scene, this.chase.camera);
+  }
+
+  /**
+   * The strip along the top: every kart's progress through the whole race,
+   * and the time gap to the kart just ahead and just behind.
+   */
+  private updateStrip(dt: number) {
+    const sim = this.sim;
+    const total = sim.path.length * this.world.def.laps;
+    const p = this.player;
+    this.ui.updateStrip(sim.racers.map((r) => Math.max(0, Math.min(1, sim.progress(r) / total))));
+    this.stripTimer -= dt;
+    if (this.stripTimer > 0 || this.gameMode !== 'race') return;
+    this.stripTimer = 0.25; // gaps update a few times a second so they're readable
+    const order = sim.standings();
+    const i = order.indexOf(p);
+    // seconds at the player's current pace (at least a jog, so it never blows up)
+    const pace = Math.max(15, horizontalSpeed(p.kart));
+    const gap = (r: Racer | undefined) =>
+      r && p.race.phase === 'racing' ? { name: r.spec.name, color: r.spec.color, s: Math.abs(sim.progress(r) - sim.progress(p)) / pace } : null;
+    this.ui.setGaps(gap(order[i - 1]), gap(order[i + 1]));
   }
 
   private updateGhost(dt: number) {
