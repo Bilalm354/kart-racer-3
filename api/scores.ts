@@ -12,10 +12,13 @@ function neonDb(url: string): Db {
   const sql = neon(url);
   // Create the table the first time this function instance runs (idempotent).
   let ready: Promise<unknown> | null = null;
-  const ensure = () => (ready ??= Promise.all(SCHEMA_STATEMENTS.map((q) => sql.query(q))).catch((e) => {
-    ready = null;
-    throw e;
-  }));
+  const ensure = () =>
+    (ready ??= (async () => {
+      for (const q of SCHEMA_STATEMENTS) await sql.query(q); // in order: the indexes need the table
+    })().catch((e) => {
+      ready = null;
+      throw e;
+    }));
   return {
     async top(trackId, limit) {
       await ensure();
