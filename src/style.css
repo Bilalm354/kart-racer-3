@@ -63,6 +63,19 @@ kbd {
 }
 .logo span { color: #fff; margin-left: 0.15em; text-shadow: 0 4px 0 #c9d4e8, 0 8px 0 var(--ink), 0 12px 24px rgba(0, 0, 0, 0.25); }
 .logo.small { font-size: 44px; }
+h1.logo { margin: 0; }
+.logo b {
+  display: inline-block;
+  margin-left: 0.12em;
+  padding: 0 0.16em;
+  font-size: 0.8em;
+  color: var(--ink);
+  background: var(--sun);
+  border-radius: 0.14em;
+  text-shadow: none;
+  box-shadow: 0 0.05em 0 #e0a800, 0 0.09em 0 var(--ink), 0 0.14em 0.25em rgba(0, 0, 0, 0.25);
+  transform: rotate(8deg) translateY(-0.08em);
+}
 
 .btn {
   border: 0;
@@ -214,7 +227,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   padding: 8px 6px 6px;
   border: 3px solid rgba(255, 255, 255, 0.7);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--ground) 70%, #1f2a44);
+  background: color-mix(in srgb, var(--ground) 52%, #1f2a44);
   color: #fff;
   font-weight: 900;
   font-size: 0.85rem;

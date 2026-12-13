@@ -15,6 +15,9 @@ npm run build       # tsc + vite build -> dist/
 npx tsx scripts/track-lab.ts   # track numbers + SVG plan of each track in scripts/out/ (gitignored)
 npx tsx scripts/sim-lab.ts     # autopilot laps per track: lap times, drifts, boosts, worst line
 node scripts/svg-to-png.mjs scripts/out/<id>.svg   # view a track plan as PNG
+npx tsx scripts/race-lab.ts    # 4-kart races per difficulty: who wins, gaps (calibrating rivals)
+npx tsx scripts/gen-track-rules.ts   # after changing a track: regenerate src/shared/trackRules.ts
+node scripts/og-image.mjs [track] [ms]   # re-render public/og.png from a running preview
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on pushes to main and on PRs. Run all four before committing.
@@ -79,13 +82,14 @@ Add a test with any new mechanic. Add an e2e check for anything that only breaks
 - Leaderboard: `api/scores.ts` (Vercel function, GET/POST) → Neon via `DATABASE_URL`. The request logic lives in `src/shared/scoresApi.ts` against a `Db` interface (unit tested with a fake). Files under `src/shared/` and `api/` are loaded by Node as ES modules: relative imports there **must end in `.js`**, and they must not import three.js or the DOM. Track limits come from the generated `src/shared/trackRules.ts`; run `npx tsx scripts/gen-track-rules.ts` after changing a track (a test fails otherwise). Schema: `db/migrations/0001_scores.sql`. Without `DATABASE_URL`, GET answers `{configured:false}` and the game uses localStorage. `api/` is typechecked by `tsc -p api`.
 - Time Trial records an input replay (`sim/replay.ts`: RLE triples, inputs quantized before they reach the sim, so a re-run is bit-exact) and sends it with the score. Anything that changes the sim invalidates old replays; bump `Replay.v` if that matters.
 
-## Map of `src/game.ts` (largest file, ~700 lines)
+## Map of `src/game.ts` (largest file, ~880 lines)
 
-The constructor builds the renderer, lights, track, scenery, karts and collision world. Then:
-- `bindUi` / `showTitle` / `startRace` / `setPaused`: screen flow
-- `frame`: accumulator loop, calling `tick` (one sim step: input, start boost, kart, collision, race, ghost recording)
-- `onKartEvent` / `onRaceEvent`: sound, effects, HUD
-- `render`: interpolation, camera, ghost, effects
+`main.ts` builds `Game`, awaits `prepare()` (shader precompile), then `start()`. In `Game`:
+- `loadTrack` / `selectTrack`: world per track (path, mesh, scenery, walls, palette lighting, PB, ghost, attract race)
+- `bindUi` / `toTitle` / `startRace('race'|'timetrial')` / `setPaused`: screen flow. The title screen runs an attract `RaceSim` of 4 AI karts
+- `frame`: accumulator loop calling `tick`. One `RaceSim.step` for all karts, then ghost and replay recording (time trial only)
+- `onSimEvent`: sound, effects, HUD, callouts, results (`showRaceResults` refreshes as rivals finish)
+- `render`: interpolation of every kart, camera, ghost, effects
 - `watchPerformance`: auto quality
 
-Before a feature makes it much bigger (AI rivals will), first extract the screen flow or the per-kart update into their own modules, with no behaviour change.
+The race logic itself lives in `sim/raceSim.ts` (pure); keep game.ts as glue. If it grows much more, extract the screen flow into its own module first, with no behaviour change.

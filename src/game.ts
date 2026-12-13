@@ -352,6 +352,18 @@ export class Game {
 
   // ---------------------------------------------------------------- flow
 
+  /**
+   * Compile every shader before the first frame, in parallel where the
+   * browser supports it, instead of stalling the first render for it.
+   */
+  async prepare() {
+    try {
+      await this.renderer.compileAsync(this.scene, this.chase.camera);
+    } catch (e) {
+      console.info('Shader precompile skipped', e);
+    }
+  }
+
   showTitle() {
     this.toTitle();
   }

@@ -4,6 +4,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2500,
+    // the source is public; maps only download when devtools are open
+    sourcemap: true,
   },
   test: {
     include: ['tests/**/*.test.ts'],

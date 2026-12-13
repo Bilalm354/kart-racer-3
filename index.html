@@ -2,13 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1f2a44" />
-    <meta name="description" content="A playful low-poly kart racer that runs in your browser. Drift, boost and chase your ghost." />
-    <meta property="og:title" content="Kart Racer" />
-    <meta property="og:description" content="A playful low-poly kart racer built with three.js. Drift, boost and chase your ghost." />
+    <meta name="description" content="Kart Racer 3: a playful low-poly kart racer for phones and desktop. Drift, boost and race three rivals or your own ghost, right in the browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Kart Racer 3" />
+    <meta property="og:title" content="Kart Racer 3" />
+    <meta property="og:description" content="A playful low-poly kart racer that runs in your browser. Drift, boost and beat three rivals, on your phone or desktop." />
+    <meta property="og:url" content="https://kart-racer-3.vercel.app/" />
+    <meta property="og:image" content="https://kart-racer-3.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Four low-poly karts racing on a sunny track, with the Kart Racer 3 logo" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Kart Racer 3" />
+    <meta name="twitter:description" content="A playful low-poly kart racer that runs in your browser. Drift, boost and beat three rivals." />
+    <meta name="twitter:image" content="https://kart-racer-3.vercel.app/og.png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Kart Racer</title>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Kart Racer 3</title>
   </head>
   <body>
     <div id="app">
@@ -59,15 +71,15 @@
 
       <!-- Screens -->
       <div id="loading" class="screen">
-        <div class="logo small">KART<span>RACER</span></div>
+        <div class="logo small" aria-label="Kart Racer 3">KART<span>RACER</span><b>3</b></div>
         <div class="spinner"></div>
         <p id="loading-text">Warming up the engine…</p>
       </div>
 
       <div id="title" class="screen hidden">
         <div class="title-card">
-          <div class="logo">KART<span>RACER</span></div>
-          <p class="tagline">Drift. Boost. Beat your ghost.</p>
+          <h1 class="logo" aria-label="Kart Racer 3">KART<span>RACER</span><b>3</b></h1>
+          <p class="tagline">Drift. Boost. Beat the pack.</p>
           <div class="title-main">
             <div class="menu">
               <button class="btn primary" data-action="race">Race</button>

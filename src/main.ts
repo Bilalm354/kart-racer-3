@@ -21,8 +21,11 @@ async function main() {
     return;
   }
   try {
+    // let the loading screen paint before the heavy work starts
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
     const game = new Game(canvas, TRACKS);
+    await game.prepare();
     game.start();
     game.showTitle();
   } catch (err) {
