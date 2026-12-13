@@ -1,0 +1,19 @@
+import { TUNING } from '../sim/kartPhysics';
+import { TrackPath } from '../track/trackPath';
+import { TRACKS } from '../track/tracks';
+import type { TrackRule } from './scoreRules';
+
+/**
+ * The fastest a lap could possibly be: the whole lap at full boost speed,
+ * which nobody can hold. Anything quicker isn't a real time. 10% slack covers
+ * the first lap starting a little past the line.
+ */
+export function computeTrackRules(): Record<string, TrackRule> {
+  const out: Record<string, TrackRule> = {};
+  for (const def of TRACKS) {
+    const length = new TrackPath(def).length;
+    const minLapMs = Math.floor(((length / (TUNING.maxSpeed * TUNING.boostSpeedFactor)) * 1000 * 0.9) / 100) * 100;
+    out[def.id] = { laps: def.laps, minLapMs };
+  }
+  return out;
+}

@@ -5,20 +5,21 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p api && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p api",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
+    "@neondatabase/serverless": "^1.2.2",
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
     "@types/three": "^0.187.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",

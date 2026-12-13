@@ -35,7 +35,7 @@ Drifting is easy to start and hard to master. Hold a drift and the sparks change
 - **The simulation is pure TypeScript** (`src/sim`, `src/track`, `src/core/physics.ts`) with no rendering code. It's unit tested in Node, and it's the piece that would move to a server for multiplayer.
 - **Tracks are data** (`src/track/tracks.ts`): control points of a closed spline, plus width, boost pads and colours. The road, curbs, barriers and colliders are all built from that.
 - **Collision** is a small custom module instead of a physics engine. Rapier added ~1.2 MB gzipped of WebAssembly, too much for a game meant to open quickly on a phone. `CollisionWorld` is the seam if an engine is needed later (ramps, kart-to-kart contact).
-- **Leaderboard** goes through a `LeaderboardService` interface. It uses Supabase when configured and falls back to the browser's localStorage otherwise, or if the network fails.
+- **Leaderboard** goes through a `LeaderboardService` interface: a Vercel serverless function (`api/scores.ts`) in front of Neon Postgres, falling back to the browser's localStorage when there's no database or no network. The function is the only thing that touches the database. It validates names and per-track plausible lap times, and rate-limits by a salted IP hash. Each Time Trial score carries its input replay (~15 KB), and the deterministic sim reproduces the run exactly from it.
 - **Ghost laps** are recorded at 20 Hz and replayed with interpolation; a saved lap is a few KB in localStorage.
 - **Performance:** instanced meshes for trees and barriers, pooled particles, and automatic quality scaling (resolution, then shadows) if the frame rate drops.
 
@@ -61,12 +61,14 @@ Add `?test` to the URL to expose `window.__game` for debugging, and `?bot` to le
 
 ## Global leaderboard (optional)
 
-Without configuration, times are saved on the player's device. To share a leaderboard:
+Without a database, times are saved on the player's device. To share one leaderboard:
 
-1. Create a Supabase project and run `supabase/migrations/0001_race_times.sql` in its SQL editor.
-2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`) locally in `.env.local`, and in the Vercel project's environment variables.
+1. In Vercel, open the project → **Storage** → **Create Database** → **Neon** (Serverless Postgres) → pick a region near `iad1` → **Connect** to `kart-racer-3` for all environments. This adds `DATABASE_URL` to the project.
+2. Create the table: open the database in Neon (Storage → the database → **Open in Neon**) → **SQL Editor**, paste `db/migrations/0001_scores.sql`, and run it. Or: `psql "$DATABASE_URL" -f db/migrations/0001_scores.sql`.
+3. Optional: add `SCORES_IP_SALT` (any random string) under Settings → Environment Variables.
+4. Redeploy. `GET /api/scores?track=meadow-loop` should return `{"entries":[]}` instead of `{"configured":false,...}`.
 
-The anon key is public by design: the row-level security policies allow reading and inserting times, nothing else, and the table rejects implausible values. It is not cheat-proof; server-side verification of a replay would be the next step.
+Only Time Trial times are submitted. The track limits the server checks are generated from the track data (`npx tsx scripts/gen-track-rules.ts`, kept in sync by a test).
 
 ## Deploy
 

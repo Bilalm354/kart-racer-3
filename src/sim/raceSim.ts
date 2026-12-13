@@ -57,6 +57,9 @@ export type SimEvent =
   | { racer: number; kind: 'start'; e: StartResult }
   | { racer: number; kind: 'bump'; impact: number; withKart: boolean };
 
+/** Checkpoints per lap used by every race in the game (and replays). */
+export const RACE_CHECKPOINTS = 16;
+
 export interface RaceSimOptions {
   laps: number;
   checkpoints: number;

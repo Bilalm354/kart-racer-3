@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { computeTrackRules } from '../src/shared/computeTrackRules';
+import { cleanName, validateSubmission } from '../src/shared/scoreRules';
+import { handleScores, RATE_LIMITS, type Db, type ScoreRow } from '../src/shared/scoresApi';
+import { TRACK_RULES } from '../src/shared/trackRules';
+
+const good = { trackId: 'meadow-loop', name: 'Ada', totalMs: 104_850, lapTimes: [36_050, 34_400, 34_400] };
+
+describe('score rules', () => {
+  it('generated track table is up to date (run scripts/gen-track-rules.ts)', () => {
+    expect(TRACK_RULES).toEqual(computeTrackRules());
+  });
+
+  it('a real autopilot time is comfortably above the minimum lap', () => {
+    // sim-lab: drifting autopilot laps Meadow Loop in ~34 s
+    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeLessThan(30_000);
+    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeGreaterThan(20_000);
+  });
+
+  it('accepts a normal time trial', () => {
+    const v = validateSubmission(good);
+    expect(v.ok && v.value.bestLapMs).toBe(34_400);
+  });
+
+  it.each([
+    ['unknown track', { ...good, trackId: 'moon' }],
+    ['prototype key as track', { ...good, trackId: '__proto__' }],
+    ['empty name', { ...good, name: '   ' }],
+    ['markup in name', { ...good, name: '<b>hi</b>' }],
+    ['long name', { ...good, name: 'x'.repeat(17) }],
+    ['wrong lap count', { ...good, lapTimes: [36_050, 34_400], totalMs: 70_450 }],
+    ['impossible lap', { ...good, lapTimes: [1_000, 34_400, 34_400], totalMs: 69_800 }],
+    ['total ≠ sum of laps', { ...good, totalMs: 90_000 }],
+    ['fractional ms', { ...good, lapTimes: [36_050.5, 34_400, 34_400], totalMs: 104_850.5 }],
+    ['replay for another track', { ...good, replay: { track: 'dune-canyon', runs: [] } }],
+    ['huge replay', { ...good, replay: { track: 'meadow-loop', runs: Array(150_000).fill(1) } }],
+    ['not an object', [good]],
+  ])('rejects %s', (_, body) => {
+    expect(validateSubmission(body).ok).toBe(false);
+  });
+
+  it('cleans names', () => {
+    expect(cleanName('  Zoë   the_Great!! ')).toBe('Zoë the_Great');
+  });
+});
+
+class FakeDb implements Db {
+  rows: (ScoreRow & { trackId: string; ipHash: string; at: number })[] = [];
+  async top(trackId: string, limit: number) {
+    return this.rows.filter((r) => r.trackId === trackId).sort((a, b) => a.totalMs - b.totalMs).slice(0, limit);
+  }
+  async countSince(ipHash: string, since: Date) {
+    return this.rows.filter((r) => r.ipHash === ipHash && r.at > since.getTime()).length;
+  }
+  async insert(r: Parameters<Db['insert']>[0]) {
+    this.rows.push({ ...r, createdAt: new Date().toISOString(), at: Date.now() });
+  }
+}
+
+const post = (body: unknown, ip = '1.2.3.4') =>
+  new Request('https://x/api/scores', { method: 'POST', body: JSON.stringify(body), headers: { 'x-forwarded-for': ip } });
+
+describe('/api/scores handler', () => {
+  it('stores a valid time and lists it, never storing the raw IP', async () => {
+    const db = new FakeDb();
+    expect((await handleScores(post(good), db)).status).toBe(201);
+    expect(db.rows[0]!.ipHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(db.rows)).not.toContain('1.2.3.4');
+    const res = await handleScores(new Request('https://x/api/scores?track=meadow-loop'), db);
+    const { entries } = (await res.json()) as { entries: ScoreRow[] };
+    expect(entries.map((e) => e.name)).toEqual(['Ada']);
+  });
+
+  it('rejects implausible times with a reason', async () => {
+    const res = await handleScores(post({ ...good, totalMs: 1 }), new FakeDb());
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { error: string }).error).toMatch(/plausible/);
+  });
+
+  it('rate-limits by IP', async () => {
+    const db = new FakeDb();
+    const max = RATE_LIMITS[0]!.max;
+    for (let i = 0; i < max; i++) expect((await handleScores(post(good), db)).status).toBe(201);
+    expect((await handleScores(post(good), db)).status).toBe(429);
+    // someone else is unaffected
+    expect((await handleScores(post(good, '5.6.7.8'), db)).status).toBe(201);
+  });
+
+  it('without a database: listing says so quietly, posting answers 503', async () => {
+    const res = await handleScores(new Request('https://x/api/scores?track=meadow-loop'), null);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ configured: false });
+    expect((await handleScores(post(good), null)).status).toBe(503);
+  });
+
+  it('rejects bad JSON, unknown tracks and other methods', async () => {
+    const db = new FakeDb();
+    expect((await handleScores(new Request('https://x/api/scores', { method: 'POST', body: '{nope' }), db)).status).toBe(400);
+    expect((await handleScores(new Request('https://x/api/scores?track=moon'), db)).status).toBe(400);
+    expect((await handleScores(new Request('https://x/api/scores', { method: 'DELETE' }), db)).status).toBe(405);
+  });
+});

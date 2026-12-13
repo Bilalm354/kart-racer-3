@@ -48,9 +48,15 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
       await page.click('#submit-form button');
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${out}${name}-results-submitted.png` });
+      const status = await page.textContent('#submit-status');
+      if (!/Saved/.test(status ?? '')) errors.push(`${name}: submit said "${status}"`);
     }
-    const res = await page.evaluate(() => window.__game.lastResult);
+    const res = await page.evaluate(() => {
+      const r = window.__game.lastResult;
+      return r && { totalMs: r.totalMs, lapTimes: r.lapTimes, replayBytes: r.replay ? JSON.stringify(r.replay).length : 0 };
+    });
     console.log(name, 'result', res);
+    if (mode === 'timetrial' && !(res?.replayBytes > 100)) errors.push(`${name}: no input replay recorded`);
   }
   await browser.close();
 }

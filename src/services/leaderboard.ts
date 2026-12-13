@@ -1,4 +1,7 @@
+import { cleanName } from '../shared/scoreRules';
 import { load, save } from './storage';
+
+export { cleanName, NAME_MAX } from '../shared/scoreRules';
 
 export interface ScoreEntry {
   name: string;
@@ -7,24 +10,30 @@ export interface ScoreEntry {
   createdAt: string;
 }
 
+export interface ScoreSubmit {
+  name: string;
+  totalMs: number;
+  bestLapMs: number;
+  lapTimes: number[];
+  /** input replay (sim/replay.ts) so the server can keep proof of the run */
+  replay?: unknown;
+}
+
 /**
- * Where race times are kept. The game only talks to this interface, so the
- * backend can change (localStorage now, Supabase when configured, anything
+ * Where time-trial times are kept. The game only talks to this interface, so
+ * the backend can change (this device, the /api/scores function, anything
  * else later) without touching gameplay code.
  */
 export interface LeaderboardService {
-  readonly kind: 'local' | 'supabase';
+  readonly kind: 'local' | 'global';
   /** shown in the UI */
   readonly label: string;
   top(trackId: string, limit?: number): Promise<ScoreEntry[]>;
-  submit(trackId: string, entry: Omit<ScoreEntry, 'createdAt'>): Promise<void>;
+  submit(trackId: string, entry: ScoreSubmit): Promise<void>;
 }
 
-export const NAME_MAX = 16;
-
-export function cleanName(raw: string): string {
-  return raw.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, NAME_MAX);
-}
+/** The server refused this score (bad name, rate limit…): show the reason, keep using the server. */
+export class ScoreRejected extends Error {}
 
 /** Times below this can't be real for any track; a cheap sanity check. */
 export const MIN_PLAUSIBLE_MS = 10_000;
@@ -39,73 +48,52 @@ export class LocalLeaderboard implements LeaderboardService {
       .slice(0, limit);
   }
 
-  async submit(trackId: string, entry: Omit<ScoreEntry, 'createdAt'>): Promise<void> {
+  async submit(trackId: string, entry: ScoreSubmit): Promise<void> {
     const name = cleanName(entry.name);
     if (!name || entry.totalMs < MIN_PLAUSIBLE_MS) throw new Error('Invalid score');
     const all = load<ScoreEntry[]>(`lb:${trackId}`, []);
-    all.push({ ...entry, name, createdAt: new Date().toISOString() });
+    all.push({ name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, createdAt: new Date().toISOString() });
     all.sort((a, b) => a.totalMs - b.totalMs);
     save(`lb:${trackId}`, all.slice(0, 50));
   }
 }
 
-interface ScoreRow {
-  player_name: string;
-  total_ms: number;
-  best_lap_ms: number;
-  created_at: string;
-}
-
-/**
- * Global leaderboard on Supabase (table and policies in
- * supabase/migrations). Loaded lazily so players without it configured don't
- * download the client library.
- */
-export class SupabaseLeaderboard implements LeaderboardService {
-  readonly kind = 'supabase' as const;
+/** Global leaderboard through the /api/scores serverless function (api/scores.ts). */
+export class ApiLeaderboard implements LeaderboardService {
+  readonly kind = 'global' as const;
   readonly label = 'Global';
-  private client: Promise<import('@supabase/supabase-js').SupabaseClient>;
 
-  constructor(url: string, anonKey: string) {
-    this.client = import('@supabase/supabase-js').then(({ createClient }) =>
-      createClient(url, anonKey, { auth: { persistSession: false } }),
-    );
-  }
+  constructor(private readonly base = '/api/scores') {}
 
   async top(trackId: string, limit = 10): Promise<ScoreEntry[]> {
-    const db = await this.client;
-    const { data, error } = await db
-      .from('race_times')
-      .select('player_name,total_ms,best_lap_ms,created_at')
-      .eq('track_id', trackId)
-      .order('total_ms', { ascending: true })
-      .limit(limit);
-    if (error) throw error;
-    return (data as ScoreRow[]).map((r) => ({
-      name: r.player_name,
-      totalMs: r.total_ms,
-      bestLapMs: r.best_lap_ms,
-      createdAt: r.created_at,
-    }));
+    const res = await fetch(`${this.base}?track=${encodeURIComponent(trackId)}&limit=${limit}`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) throw new Error(`scores ${res.status}`);
+    const data = (await res.json()) as { entries: ScoreEntry[]; configured?: boolean };
+    if (data.configured === false) throw new Error('global leaderboard not set up');
+    if (!Array.isArray(data.entries)) throw new Error('bad scores response');
+    return data.entries;
   }
 
-  async submit(trackId: string, entry: Omit<ScoreEntry, 'createdAt'>): Promise<void> {
-    const name = cleanName(entry.name);
-    if (!name || entry.totalMs < MIN_PLAUSIBLE_MS) throw new Error('Invalid score');
-    const db = await this.client;
-    const { error } = await db.from('race_times').insert({
-      track_id: trackId,
-      player_name: name,
-      total_ms: Math.round(entry.totalMs),
-      best_lap_ms: Math.round(entry.bestLapMs),
+  async submit(trackId: string, entry: ScoreSubmit): Promise<void> {
+    const res = await fetch(this.base, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ trackId, ...entry, name: cleanName(entry.name) }),
+      signal: AbortSignal.timeout(8000),
     });
-    if (error) throw error;
+    if (res.ok) return;
+    const msg = await res.json().then((d: { error?: string }) => d.error, () => undefined);
+    if (res.status >= 400 && res.status < 500 && msg) throw new ScoreRejected(msg);
+    throw new Error(`scores ${res.status}`);
   }
 }
 
 /**
- * Uses Supabase when both env vars are set, otherwise this device only. If
- * the remote fails at runtime, falls back to local so the game never breaks.
+ * Uses the global leaderboard when the server answers, otherwise this device.
+ * If the server is missing or fails, falls back to local so the game never
+ * breaks (e.g. `npm run dev`, which has no /api, or no database configured).
  */
 export class FallbackLeaderboard implements LeaderboardService {
   readonly local = new LocalLeaderboard();
@@ -126,20 +114,21 @@ export class FallbackLeaderboard implements LeaderboardService {
       try {
         return await this.remote.top(trackId, limit);
       } catch (e) {
-        console.warn('Leaderboard unavailable, using this device', e);
+        console.info('Global leaderboard unavailable, using this device', e);
         this.failed = true;
       }
     }
     return this.local.top(trackId, limit);
   }
 
-  async submit(trackId: string, entry: Omit<ScoreEntry, 'createdAt'>): Promise<void> {
+  async submit(trackId: string, entry: ScoreSubmit): Promise<void> {
     await this.local.submit(trackId, entry);
     if (this.remote && !this.failed) {
       try {
         await this.remote.submit(trackId, entry);
       } catch (e) {
-        console.warn('Could not submit to global leaderboard', e);
+        if (e instanceof ScoreRejected) throw e;
+        console.info('Could not reach the global leaderboard', e);
         this.failed = true;
       }
     }
@@ -147,7 +136,6 @@ export class FallbackLeaderboard implements LeaderboardService {
 }
 
 export function createLeaderboard(): FallbackLeaderboard {
-  const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-  const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-  return new FallbackLeaderboard(url && key ? new SupabaseLeaderboard(url, key) : null);
+  const off = import.meta.env.VITE_LEADERBOARD === 'local';
+  return new FallbackLeaderboard(off ? null : new ApiLeaderboard());
 }

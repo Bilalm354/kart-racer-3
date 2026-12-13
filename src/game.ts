@@ -15,7 +15,8 @@ import type { RaceEvent } from './sim/race';
 import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSim';
 import { rivalSpecs, type Difficulty } from './sim/rivals';
 import type { StartResult } from './sim/startBoost';
-import { createLeaderboard, cleanName } from './services/leaderboard';
+import { createLeaderboard, cleanName, ScoreRejected } from './services/leaderboard';
+import { quantizeInput, ReplayRecorder, type Replay } from './sim/replay';
 import {
   load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
   type PersonalBest, type Settings,
@@ -25,10 +26,10 @@ import { TrackPath } from './track/trackPath';
 import type { TrackDef } from './track/tracks';
 import type { WallSegment } from './track/walls';
 import { $, UI } from './ui/ui';
+import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
-const CHECKPOINTS = 16;
 
 type Screen = 'title' | 'race' | 'finished';
 export type GameMode = 'race' | 'timetrial';
@@ -95,7 +96,9 @@ export class Game {
   private finishTimer = 0;
   private celebrate = 0;
   private resultsShown = false;
-  private lastResult: { totalMs: number; lapTimes: number[] } | null = null;
+  private lastResult: { totalMs: number; lapTimes: number[]; replay?: Replay } | null = null;
+  /** input replay of the current time trial, sent with the score */
+  private replay: ReplayRecorder | null = null;
   private frameTimes: number[] = [];
   private pixelRatio = 1;
 
@@ -249,7 +252,10 @@ export class Game {
       if (this.screen === 'race') this.startRace(this.gameMode);
     };
     this.input.onAccelPress = () => {
-      if (this.screen === 'race' && !this.paused && this.sim.player) this.sim.pressStart(this.sim.player);
+      if (this.screen === 'race' && !this.paused && this.sim.player) {
+        this.replay?.pressStart();
+        this.sim.pressStart(this.sim.player);
+      }
     };
 
     const on = (sel: string, fn: (el: HTMLElement) => void) =>
@@ -383,6 +389,7 @@ export class Game {
     const specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
     this.newSim(specs, { laps: this.world.def.laps, countdown: 3, rubberBand: mode === 'race' && difficulty === 'easy' });
     this.recorder.reset();
+    this.replay = mode === 'timetrial' ? new ReplayRecorder(this.world.def.id) : null;
     this.wrongWay = 0;
     this.chase.orbit = 0;
     this.chase.snap();
@@ -434,6 +441,8 @@ export class Game {
       name,
       totalMs: this.lastResult.totalMs,
       bestLapMs: Math.min(...this.lastResult.lapTimes),
+      lapTimes: this.lastResult.lapTimes,
+      replay: this.lastResult.replay,
     };
     try {
       await this.leaderboard.submit(id, entry);
@@ -441,8 +450,8 @@ export class Game {
         this.leaderboard.kind === 'local' ? 'Saved on this device' : 'Saved to the global leaderboard',
         true,
       );
-    } catch {
-      this.ui.setSubmitStatus('Could not save that time');
+    } catch (e) {
+      this.ui.setSubmitStatus(e instanceof ScoreRejected ? e.message : 'Could not save that time');
     }
     const top = await this.leaderboard.top(id, 8);
     this.ui.renderLeaderboard('#results-lb', top, entry);
@@ -478,7 +487,9 @@ export class Game {
 
   private tick(dt: number) {
     const humanDriving = this.screen === 'race' && !BOT && this.player.finishTime === null;
-    const events = this.sim.step(dt, humanDriving ? this.input.read() : null);
+    const recording = this.replay && this.screen === 'race' && this.player.finishTime === null;
+    const events = this.sim.step(dt, humanDriving ? quantizeInput(this.input.read()) : null);
+    if (recording) this.replay!.record(this.player.lastInput);
     if (this.screen !== 'title') {
       for (const e of events) this.onSimEvent(e);
       const p = this.player;
@@ -591,7 +602,8 @@ export class Game {
       case 'finish': {
         this.sound.finish();
         this.screen = 'finished';
-        this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes };
+        this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish() };
+        this.replay = null;
         const place = this.player.place;
         this.ui.callout(tt ? 'FINISH!' : place === 1 ? 'YOU WIN!' : `${UI.ordinal(place)}!`, 'big', 1600);
         if (!tt && place <= 3) this.celebrate = place === 1 ? 3 : 1.5;
