@@ -17,7 +17,10 @@ export class ChaseCamera {
   private initialised = false;
   /** 0 = chase, >0 = slow orbit for the title screen */
   orbit = 0;
+  /** held: look back over the kart at whoever is behind */
+  lookBack = false;
   private orbitAngle = 0;
+  private wasBack = false;
 
   constructor() {
     this.camera = new PerspectiveCamera(70, 1, 0.3, 1800);
@@ -55,6 +58,12 @@ export class ChaseCamera {
     const lookAhead = portrait ? 9 : 3;
     const lookHeight = portrait ? 0 : 1.1;
     let angle = this.yaw;
+    const back = this.lookBack && this.orbit === 0;
+    if (back) {
+      // swing round in front of the kart, looking back down the road
+      angle = this.yaw + Math.PI;
+      distance = portrait ? 6.6 : 5.6;
+    }
     if (this.orbit > 0) {
       this.orbitAngle += dt * this.orbit;
       angle = this.yaw + Math.PI * 0.75 + Math.sin(this.orbitAngle) * 0.9;
@@ -67,13 +76,18 @@ export class ChaseCamera {
       k.y + height,
       k.z - Math.cos(angle) * distance,
     );
-    const ahead = this.orbit > 0 ? 3 : lookAhead;
+    const ahead = this.orbit > 0 ? 3 : back ? -lookAhead - 4 : lookAhead;
     const lookTarget = new Vector3(
       k.x + Math.sin(this.yaw) * ahead,
       // on the title screen aim above the kart so it sits low in the frame, under the menu
       k.y + (this.orbit > 0 ? (portrait ? 5.5 : 3.4) : lookHeight),
       k.z + Math.cos(this.yaw) * ahead,
     );
+    // snap when the view flips, so it cuts rather than sweeping through the kart
+    if (back !== this.wasBack) {
+      this.wasBack = back;
+      this.initialised = false;
+    }
     if (!this.initialised) {
       this.pos.copy(target);
       this.look.copy(lookTarget);

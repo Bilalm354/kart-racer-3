@@ -86,6 +86,20 @@ async function keyboardDrift() {
   await page.keyboard.up('Space');
   await page.keyboard.up('KeyA');
   if (mid.speed < 20 || mid.drift === 0) errors.push('keyboard: W + A + Space did not start a drift');
+  // a stored boost fires with E; holding C looks back
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { window.__game.player.items = 2; });
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(100);
+  const item = await page.evaluate(() => ({ items: window.__game.player.items, boost: window.__game.kart.boostTime }));
+  console.log('keyboard: after E', item);
+  if (item.items !== 1 || !(item.boost > 0)) errors.push('keyboard: E did not fire a stored boost');
+  await page.keyboard.down('KeyC');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}keyboard-lookback.png` });
+  const back = await page.evaluate(() => window.__game.chase.lookBack);
+  await page.keyboard.up('KeyC');
+  if (!back) errors.push('keyboard: holding C did not look back');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   if (!(await page.isVisible('#pause'))) errors.push('keyboard: Esc did not pause');
@@ -121,7 +135,62 @@ async function phoneDrive() {
   await browser.close();
 }
 
+// Touch options: the faded ghost stick, arrow buttons, the mute button.
+async function phoneControls() {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await browser.newContext({ ...devices['iPhone 13 landscape'] });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`phone-controls: ${e.message}`));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)');
+  await page.tap('[data-action="race"]');
+  await page.waitForTimeout(1200);
+  const ghost = await page.evaluate(() => {
+    const el = document.querySelector('#touch .stick');
+    const r = el.getBoundingClientRect();
+    return { opacity: Number(getComputedStyle(el).opacity), x: r.left, y: r.top, w: r.width };
+  });
+  console.log('phone-controls: ghost stick', ghost);
+  if (!(ghost.opacity > 0.2 && ghost.opacity < 0.8)) errors.push(`phone-controls: ghost stick not faded-visible (opacity ${ghost.opacity})`);
+  if (!(ghost.y > 150 && ghost.x < 200)) errors.push('phone-controls: ghost stick is not resting bottom-left');
+  await page.screenshot({ path: `${out}phone-controls-ghost.png` });
+
+  // mute from the HUD
+  await page.tap('#hud [data-action="mute"]');
+  const muted = await page.evaluate(() => JSON.parse(localStorage.getItem('kart-racer:settings')).muted);
+  if (muted !== true) errors.push('phone-controls: HUD mute button did not mute');
+
+  // pause menu has the sound sliders, settings switch steering to arrows
+  await page.tap('#pause-btn');
+  await page.waitForTimeout(200);
+  const sliders = await page.locator('#pause [data-volume]').count();
+  if (sliders !== 3) errors.push(`phone-controls: pause menu shows ${sliders} volume sliders, expected 3`);
+  await page.tap('#pause [data-action="settings"]');
+  await page.tap('[data-steer-mode="dpad"]');
+  await page.tap('[data-stick-size="large"]');
+  await page.screenshot({ path: `${out}phone-controls-settings.png` });
+  await page.tap('#settings [data-action="close"]');
+  await page.tap('[data-action="resume"]');
+  await page.waitForTimeout(4000);
+  const dpadBox = await page.locator('[data-touch="right"]').boundingBox();
+  if (!dpadBox) errors.push('phone-controls: no right arrow button in arrows mode');
+  else {
+    const cdp = await ctx.newCDPSession(page);
+    const x = dpadBox.x + dpadBox.width / 2;
+    const y = dpadBox.y + dpadBox.height / 2;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 2 }] });
+    await page.waitForTimeout(300);
+    const steer = await page.evaluate(() => window.__game.kart.steer);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    console.log('phone-controls: arrow steer', steer);
+    if (steer < 0.3) errors.push('phone-controls: holding the right arrow did not steer right');
+  }
+  await page.screenshot({ path: `${out}phone-controls-dpad.png` });
+  await browser.close();
+}
+
 await phoneDrive();
+await phoneControls();
 await keyboardDrift();
 await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
 await run('desktop-tt', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1', mode: 'timetrial' });

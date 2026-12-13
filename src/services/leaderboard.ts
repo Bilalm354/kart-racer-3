@@ -11,6 +11,8 @@ export interface ScoreEntry {
 }
 
 export interface ScoreSubmit {
+  /** the track's ruleset fingerprint the time was set under */
+  ruleset: string;
   name: string;
   totalMs: number;
   bestLapMs: number;
@@ -28,7 +30,8 @@ export interface LeaderboardService {
   readonly kind: 'local' | 'global';
   /** shown in the UI */
   readonly label: string;
-  top(trackId: string, limit?: number): Promise<ScoreEntry[]>;
+  /** best times on a track under the given ruleset (sim/ruleset.ts) */
+  top(trackId: string, ruleset: string, limit?: number): Promise<ScoreEntry[]>;
   submit(trackId: string, entry: ScoreSubmit): Promise<void>;
 }
 
@@ -42,8 +45,8 @@ export class LocalLeaderboard implements LeaderboardService {
   readonly kind = 'local' as const;
   readonly label = 'This device';
 
-  async top(trackId: string, limit = 10): Promise<ScoreEntry[]> {
-    return load<ScoreEntry[]>(`lb:${trackId}`, [])
+  async top(trackId: string, ruleset: string, limit = 10): Promise<ScoreEntry[]> {
+    return load<ScoreEntry[]>(`lb:${trackId}:${ruleset}`, [])
       .sort((a, b) => a.totalMs - b.totalMs)
       .slice(0, limit);
   }
@@ -51,10 +54,11 @@ export class LocalLeaderboard implements LeaderboardService {
   async submit(trackId: string, entry: ScoreSubmit): Promise<void> {
     const name = cleanName(entry.name);
     if (!name || entry.totalMs < MIN_PLAUSIBLE_MS) throw new Error('Invalid score');
-    const all = load<ScoreEntry[]>(`lb:${trackId}`, []);
+    const key = `lb:${trackId}:${entry.ruleset}`;
+    const all = load<ScoreEntry[]>(key, []);
     all.push({ name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, createdAt: new Date().toISOString() });
     all.sort((a, b) => a.totalMs - b.totalMs);
-    save(`lb:${trackId}`, all.slice(0, 50));
+    save(key, all.slice(0, 50));
   }
 }
 
@@ -65,7 +69,8 @@ export class ApiLeaderboard implements LeaderboardService {
 
   constructor(private readonly base = '/api/scores') {}
 
-  async top(trackId: string, limit = 10): Promise<ScoreEntry[]> {
+  // the server lists its own current ruleset, which matches this build's
+  async top(trackId: string, _ruleset: string, limit = 10): Promise<ScoreEntry[]> {
     const res = await fetch(`${this.base}?track=${encodeURIComponent(trackId)}&limit=${limit}`, {
       signal: AbortSignal.timeout(6000),
     });
@@ -109,16 +114,16 @@ export class FallbackLeaderboard implements LeaderboardService {
     return this.remote && !this.failed ? this.remote.label : this.local.label;
   }
 
-  async top(trackId: string, limit = 10): Promise<ScoreEntry[]> {
+  async top(trackId: string, ruleset: string, limit = 10): Promise<ScoreEntry[]> {
     if (this.remote && !this.failed) {
       try {
-        return await this.remote.top(trackId, limit);
+        return await this.remote.top(trackId, ruleset, limit);
       } catch (e) {
         console.info('Global leaderboard unavailable, using this device', e);
         this.failed = true;
       }
     }
-    return this.local.top(trackId, limit);
+    return this.local.top(trackId, ruleset, limit);
   }
 
   async submit(trackId: string, entry: ScoreSubmit): Promise<void> {

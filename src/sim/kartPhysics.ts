@@ -21,6 +21,8 @@ export interface KartInput {
   steer: number;
   /** drift / hop button held */
   drift: boolean;
+  /** use-item button held (a fresh press fires a stored boost; see raceSim) */
+  item?: boolean;
 }
 
 export const NO_INPUT: Readonly<KartInput> = { throttle: 0, brake: 0, steer: 0, drift: false };
@@ -67,7 +69,7 @@ export type KartEvent =
   | { type: 'drift-start'; dir: -1 | 1 }
   | { type: 'drift-level'; level: DriftLevel }
   | { type: 'drift-end'; level: DriftLevel }
-  | { type: 'boost'; source: 'drift' | 'pad'; duration: number };
+  | { type: 'boost'; source: 'drift' | 'pad' | 'item'; duration: number };
 
 export const TUNING = {
   maxSpeed: 37.5,

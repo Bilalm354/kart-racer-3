@@ -1,0 +1,70 @@
+import { hashString, ITEM_RULES } from './items';
+import { forwardSpeed, TUNING, type KartInput } from './kartPhysics';
+import { RACE_CHECKPOINTS, RaceSim } from './raceSim';
+import { REPLAY_VERSION } from './replay';
+import { placePads } from '../track/pads';
+import { TrackPath } from '../track/trackPath';
+import type { TrackDef } from '../track/tracks';
+import { computeWalls } from '../track/walls';
+
+/**
+ * A short fingerprint of everything that decides a time trial on a track:
+ * the track's shape and pads, the handling numbers, the boost-box rules, and
+ * how the simulation actually behaves. Personal bests, ghosts and leaderboard
+ * entries are filed under it, so when any of that changes old times simply
+ * stop showing (they are kept, not deleted) instead of competing with times
+ * set under different rules.
+ *
+ * "How it behaves" comes from a probe: a short scripted drive whose result
+ * is hashed. Change the physics code, collisions or lap timing and the probe
+ * ends somewhere else, so the fingerprint changes even if no number did.
+ * It deliberately doesn't use the AI, so retuning rivals keeps the times.
+ *
+ * Computed by scripts/gen-track-rules.ts into src/shared/trackRules.ts (a
+ * test fails when that file is stale), so the game and the server agree
+ * without running the probe at load time.
+ */
+export function rulesetId(def: TrackDef): string {
+  // what drives the race, not how it looks (undefined fields drop out of JSON)
+  const shape = { ...def, name: undefined, palette: undefined, theme: undefined };
+  const config = JSON.stringify({ shape, TUNING, ITEM_RULES, RACE_CHECKPOINTS, REPLAY_VERSION });
+  return (hashString(`${config}|${probe(def)}`) >>> 0).toString(16).padStart(8, '0');
+}
+
+/** Drive a fixed, simple script round the track and describe where it ended up. */
+export function probe(def: TrackDef): string {
+  const path = new TrackPath(def);
+  const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'probe', color: 0, ai: null }], {
+    laps: def.laps,
+    checkpoints: RACE_CHECKPOINTS,
+    countdown: 1,
+  });
+  const you = sim.racers[0]!;
+  const dt = 1 / 60;
+  let items = 0;
+  let boosts = 0;
+  for (let i = 0; i < 60 * 75 && you.finishTime === null; i++) {
+    if (i === 55) sim.pressStart(you);
+    const k = you.kart;
+    // follow the centreline a little ahead: crude on purpose, it only has to be fixed
+    const ahead = path.frameAt(you.proj.s + 10);
+    const want = Math.atan2(ahead.x - k.x, ahead.z - k.z);
+    const err = Math.atan2(Math.sin(want - k.yaw), Math.cos(want - k.yaw));
+    const v = forwardSpeed(k);
+    const tight = Math.abs(path.frameAt(you.proj.s + 25).tx * ahead.tz - path.frameAt(you.proj.s + 25).tz * ahead.tx) > 0.25;
+    const input: KartInput = {
+      throttle: tight && v > 22 ? 0 : 1,
+      brake: tight && v > 26 ? 1 : 0,
+      steer: Math.max(-1, Math.min(1, -err * 2.5)),
+      drift: tight && Math.abs(err) > 0.05,
+      item: i % 240 < 2,
+    };
+    for (const e of sim.step(dt, input)) {
+      if (e.kind === 'item' && e.e === 'pickup') items++;
+      if (e.kind === 'kart' && e.e.type === 'boost') boosts++;
+    }
+  }
+  const k = you.kart;
+  const r = (n: number) => n.toFixed(4);
+  return [you.race.lapTimes.join(','), you.race.lap, r(k.x), r(k.z), r(k.yaw), r(k.vx), r(k.vz), items, boosts].join('|');
+}

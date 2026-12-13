@@ -3,12 +3,20 @@ import type { ScoreEntry } from '../services/leaderboard';
 import { KART_COLORS } from '../render/kartModel';
 import { TrackPath } from '../track/trackPath';
 import type { TrackDef } from '../track/tracks';
+import type { SoundGroup } from '../audio/sound';
+import type { SteerMode, StickSize } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'results' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'settings' | 'results' | 'none';
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'results'];
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'settings', 'results'];
+
+const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
+  { key: 'music', label: 'Music' },
+  { key: 'engine', label: 'Engine' },
+  { key: 'effects', label: 'Effects' },
+];
 
 /** Thin layer over the DOM in index.html: screens, HUD and callouts. */
 export class UI {
@@ -303,6 +311,80 @@ export class UI {
     $('#submit-status').textContent = '';
     $('#results-lb').innerHTML = '';
     this.show('results');
+  }
+
+  /**
+   * Volume sliders (Music / Engine / Effects) in every .sound-settings box
+   * (the pause menu and the settings panel), kept in step with each other.
+   */
+  buildSoundSettings(volumes: Record<SoundGroup, number>, onChange: (group: SoundGroup, v: number) => void) {
+    document.querySelectorAll<HTMLElement>('.sound-settings').forEach((root, n) => {
+      root.innerHTML = '';
+      for (const { key, label } of SOUND_GROUPS) {
+        const row = document.createElement('label');
+        row.className = 'slider-row';
+        const name = document.createElement('span');
+        name.textContent = label;
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.min = '0';
+        input.max = '100';
+        input.step = '5';
+        input.value = String(Math.round(volumes[key] * 100));
+        input.dataset.volume = key;
+        input.id = `vol-${key}-${n}`;
+        input.addEventListener('input', () => {
+          const v = Number(input.value) / 100;
+          document.querySelectorAll<HTMLInputElement>(`[data-volume="${key}"]`).forEach((o) => {
+            if (o !== input) o.value = input.value;
+          });
+          onChange(key, v);
+        });
+        row.append(name, input);
+        root.appendChild(row);
+      }
+    });
+  }
+
+  /** Every mute button (HUD, title, pause) shows the same state. */
+  setMuted(muted: boolean) {
+    document.querySelectorAll<HTMLElement>('[data-action="mute"]').forEach((el) => {
+      el.setAttribute('aria-pressed', String(muted));
+      el.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+      if (el.classList.contains('chip')) el.textContent = muted ? 'Sound off' : 'Sound on';
+    });
+    document.body.classList.toggle('muted', muted);
+  }
+
+  setSteerSettings(mode: SteerMode, size: StickSize) {
+    document.querySelectorAll<HTMLElement>('[data-steer-mode]').forEach((b) =>
+      b.setAttribute('aria-checked', String(b.dataset.steerMode === mode)),
+    );
+    document.querySelectorAll<HTMLElement>('[data-stick-size]').forEach((b) =>
+      b.setAttribute('aria-checked', String(b.dataset.stickSize === size)),
+    );
+    $('#steer-note').textContent = {
+      floating: 'Put your thumb anywhere on the left half: the stick appears under it.',
+      fixed: 'The stick stays in the bottom-left corner. Drag its knob.',
+      dpad: 'Two arrow buttons in the bottom-left: hold to turn.',
+    }[mode];
+  }
+
+  private lastItems = -1;
+  /** Stored boosts: pips under the speedo and on the touch BOOST button. */
+  setItems(n: number) {
+    if (n === this.lastItems) return;
+    const gained = n > this.lastItems && this.lastItems >= 0;
+    this.lastItems = n;
+    for (const el of [$('#hud-items'), $('[data-touch="item"]')]) {
+      el.dataset.count = String(n);
+      el.classList.toggle('empty', n === 0);
+      if (gained) {
+        el.classList.remove('gain');
+        void el.offsetWidth;
+        el.classList.add('gain');
+      }
+    }
   }
 
   setSubmitStatus(text: string, hideForm = false) {

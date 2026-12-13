@@ -123,6 +123,27 @@ h1.logo { margin: 0; }
 .icon-btn i { width: 5px; height: 16px; border-radius: 2px; background: #fff; }
 .icon-btn svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .hud-buttons { display: flex; gap: 8px; }
+.mute-btn .off, .mute-btn[aria-pressed='true'] .on { display: none; }
+.mute-btn[aria-pressed='true'] .off { display: inline; }
+
+/* Settings: sound sliders and touch steering */
+.sound-settings { display: grid; gap: 8px; margin: 10px auto 4px; max-width: 340px; }
+.slider-row { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: 10px; font-weight: 800; text-align: left; }
+.slider-row input[type='range'] { width: 100%; accent-color: var(--sun); height: 28px; }
+body.muted .slider-row input[type='range'] { opacity: 0.5; }
+#settings h3 { margin: 14px 0 6px; }
+#settings .segmented { margin: 0 auto; }
+#settings .btn.primary { margin-top: 16px; }
+#settings .panel { max-width: min(760px, 100%); }
+.settings-grid { display: grid; gap: 4px 28px; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .settings-grid { grid-template-columns: 1fr 1fr; align-items: start; }
+  #settings h3 { margin-top: 4px; }
+}
+.setting-note { font-size: 0.85rem; opacity: 0.8; margin: 6px 0 0; min-height: 1.2em; }
+#pause .menu-row { justify-content: center; margin-top: 6px; }
+.touch-only-inline, .desktop-only-inline { display: none; }
+body.is-touch .touch-only-inline, body:not(.is-touch) .desktop-only-inline { display: inline; }
 .hud-pos { font-size: 2.6rem; font-weight: 900; font-style: italic; line-height: 1; text-shadow: 0 3px 0 var(--ink); }
 .hud-pos sup { font-size: 0.45em; margin-left: 1px; }
 .hud-pos .of { font-size: 0.5em; opacity: 0.85; margin-left: 2px; }
@@ -310,6 +331,10 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .speed { font-size: 2.6rem; font-weight: 900; font-style: italic; line-height: 1; }
 .speed small { font-size: 0.4em; margin-left: 4px; font-style: normal; }
 .drift-meter { display: flex; gap: 4px; justify-content: center; margin-top: 6px; }
+.hud-items { display: flex; gap: 6px; justify-content: center; margin-top: 7px; }
+.hud-items i { width: 14px; height: 14px; border-radius: 4px; transform: rotate(45deg); }
+.hud-items[data-count='1'] i:nth-child(-n + 1), .hud-items[data-count='2'] i:nth-child(-n + 2), .hud-items[data-count='3'] i { background: conic-gradient(#ff5a5f, #ffe14d, #4cd97b, #4ab3ff, #b57bff, #ff5a5f); }
+body.is-touch .hud-items { display: none; }
 .drift-meter i { width: 26px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.3); box-shadow: 0 2px 0 var(--ink); transition: background 0.1s; }
 .drift-meter.l1 i:nth-child(-n + 1) { background: var(--blue); }
 .drift-meter.l2 i:nth-child(-n + 2) { background: var(--orange); }
@@ -406,18 +431,55 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 /* ---------- Touch controls ---------- */
 #touch { position: absolute; inset: 0; z-index: 11; pointer-events: none; }
 .steer-zone { position: absolute; left: 0; top: 30%; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
+#touch { --stick: 124px; }
 .steer-hint {
   position: absolute;
-  left: calc(28px + var(--safe-left));
-  bottom: calc(24px + var(--safe-bottom));
+  left: calc(22px + var(--safe-left));
+  bottom: calc(var(--stick) + 46px + var(--safe-bottom));
   font-weight: 800;
   font-size: 0.85rem;
-  opacity: 0.75;
+  opacity: 0.85;
   text-shadow: 0 2px 0 var(--ink);
+  transition: opacity 0.3s;
 }
-.stick { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); border: 3px solid rgba(255, 255, 255, 0.5); opacity: 0; transition: opacity 0.15s; }
-.stick.active { opacity: 1; }
-.stick-knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25); }
+#touch.used .steer-hint, #touch[data-steer='dpad'] .steer-hint { opacity: 0; }
+/* The stick rests bottom-left; a floating stick follows the thumb while held. */
+.stick {
+  position: absolute;
+  left: calc(var(--stick) / 2 + 26px + var(--safe-left));
+  top: calc(100% - var(--stick) / 2 - 30px - var(--safe-bottom));
+  width: var(--stick);
+  height: var(--stick);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  border: 3px solid rgba(255, 255, 255, 0.55);
+  opacity: 0.38;
+  transition: opacity 0.15s;
+}
+.stick.active, #touch[data-steer='fixed'] .stick { opacity: 1; }
+#touch[data-steer='fixed'] .stick:not(.active) { opacity: 0.8; }
+.stick-knob { position: absolute; left: 50%; top: 50%; width: 45%; height: 45%; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25); }
+/* until the first touch, the ghost stick's knob nudges side to side: "drag me" */
+#touch:not(.used) .stick:not(.active) .stick-knob { animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge {
+  0%, 100% { transform: translate(-50%, -50%); }
+  25% { transform: translate(-95%, -50%); }
+  75% { transform: translate(-5%, -50%); }
+}
+.dpad {
+  display: none;
+  position: absolute;
+  left: calc(18px + var(--safe-left));
+  bottom: calc(20px + var(--safe-bottom));
+  gap: 14px;
+  pointer-events: auto;
+}
+#touch[data-steer='dpad'] .dpad { display: flex; }
+#touch[data-steer='dpad'] .steer-zone { display: none; }
+.touch-btn.dpad-btn { width: calc(var(--stick) * 0.72); height: calc(var(--stick) * 0.72); border-radius: 22px; background: rgba(255, 255, 255, 0.88); box-shadow: 0 5px 0 #c9cfdb; display: flex; align-items: center; justify-content: center; }
+.dpad-btn svg { width: 50%; height: 50%; fill: none; stroke: var(--ink); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.touch-btn.dpad-btn.pressed { box-shadow: 0 1px 0 #c9cfdb; }
 .touch-buttons {
   position: absolute;
   right: calc(20px + var(--safe-right));
@@ -427,6 +489,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   gap: 14px;
   pointer-events: auto;
 }
+.touch-col { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .touch-btn {
   width: 104px;
   height: 104px;
@@ -438,13 +501,41 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   font-size: 1.05rem;
   box-shadow: 0 6px 0 #d69e00;
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .touch-btn.small { width: 74px; height: 74px; font-size: 0.8rem; background: #fff; box-shadow: 0 5px 0 #c9cfdb; margin-bottom: 40px; }
+.touch-btn.tiny { width: 58px; height: 58px; font-size: 0.62rem; line-height: 1.05; background: rgba(31, 42, 68, 0.6); color: #fff; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3); }
+.touch-btn.item {
+  width: 84px;
+  height: 84px;
+  font-size: 0.78rem;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  background: conic-gradient(from 30deg, #ff5a5f, #ffb020, #ffe14d, #4cd97b, #4ab3ff, #b57bff, #ff5a5f);
+  box-shadow: 0 5px 0 #8a5bd6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: filter 0.2s, opacity 0.2s;
+}
+.touch-btn.item.empty { filter: grayscale(1) brightness(0.9); opacity: 0.55; }
+.touch-btn.item.gain, .hud-items.gain { animation: pop 0.45s ease; }
+.pips { display: flex; gap: 4px; }
+.pips i, .hud-items i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+[data-count='1'] i:nth-child(-n + 1), [data-count='2'] i:nth-child(-n + 2), [data-count='3'] i { background: #fff; }
 .touch-btn.pressed { transform: translateY(4px); box-shadow: 0 2px 0 #d69e00; filter: brightness(0.95); }
 
 
 @media (orientation: portrait) and (pointer: coarse) {
   .credit { display: none; }
+}
+/* Narrow portrait: LOOK BACK sits above BOOST, clear of the speedometer. */
+@media (orientation: portrait) {
+  .touch-btn.tiny { position: absolute; right: 23px; bottom: calc(100% + 12px); }
 }
 
 .touch-only { display: none; }
@@ -471,6 +562,9 @@ body.is-touch #hint { display: none !important; }
   .result-total { font-size: 2rem; }
   .touch-btn { width: 88px; height: 88px; }
   .touch-btn.small { width: 64px; height: 64px; margin-bottom: 30px; }
+  .touch-btn.item { width: 70px; height: 70px; }
+  .touch-btn.tiny { width: 50px; height: 50px; }
+  .touch-col { gap: 10px; }
 }
 @media (max-width: 600px) {
   .hud-lap { font-size: 1.7rem; }

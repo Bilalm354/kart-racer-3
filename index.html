@@ -36,6 +36,7 @@
         </div>
         <div class="hud-top-right">
           <div class="hud-buttons">
+            <button class="icon-btn mute-btn" data-action="mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l6 6M22 9l-6 6"/></svg></button>
             <button class="icon-btn fs-btn" data-action="fullscreen" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
             <button class="icon-btn" id="pause-btn" aria-label="Pause"><i></i><i></i></button>
           </div>
@@ -45,6 +46,7 @@
         <div class="hud-bottom">
           <div class="speed"><span id="hud-speed">0</span><small>km/h</small></div>
           <div class="drift-meter" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="hud-items" id="hud-items" aria-label="Stored boosts"><i></i><i></i><i></i></div>
         </div>
         <div class="progress" aria-hidden="true"><div id="hud-progress"></div></div>
       </div>
@@ -54,18 +56,28 @@
       <div id="toast"></div>
       <div id="hint" class="hidden">
         <span><kbd>W</kbd> go</span><span><kbd>A</kbd><kbd>D</kbd> steer</span><span><kbd>S</kbd> brake</span>
-        <span><kbd>Space</kbd> hold in a turn to drift, release to boost</span><span><kbd>Esc</kbd> pause</span>
+        <span><kbd>Space</kbd> hold in a turn to drift, release to boost</span><span><kbd>E</kbd> use a boost</span><span><kbd>C</kbd> look back</span><span><kbd>Esc</kbd> pause</span>
       </div>
 
       <!-- Touch controls -->
-      <div id="touch" class="hidden">
+      <div id="touch" class="hidden" data-steer="floating">
         <div class="steer-zone">
           <div class="stick"><div class="stick-knob"></div></div>
           <div class="steer-hint">drag to steer</div>
         </div>
+        <div class="dpad">
+          <button data-touch="left" class="touch-btn dpad-btn" aria-label="Steer left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button data-touch="right" class="touch-btn dpad-btn" aria-label="Steer right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
         <div class="touch-buttons">
-          <button data-touch="brake" class="touch-btn small">BRAKE</button>
-          <button data-touch="drift" class="touch-btn">DRIFT</button>
+          <div class="touch-col">
+            <button data-touch="look" class="touch-btn tiny" aria-label="Look behind">LOOK<br>BACK</button>
+            <button data-touch="brake" class="touch-btn small">BRAKE</button>
+          </div>
+          <div class="touch-col">
+            <button data-touch="item" class="touch-btn item empty" aria-label="Use boost">BOOST<span class="pips" aria-hidden="true"><i></i><i></i><i></i></span></button>
+            <button data-touch="drift" class="touch-btn">DRIFT</button>
+          </div>
         </div>
       </div>
 
@@ -98,7 +110,8 @@
               <div class="track-picker" role="radiogroup" aria-label="Track"></div>
               <div class="kart-picker" role="radiogroup" aria-label="Kart colour"></div>
               <div class="toggles">
-                <button class="chip" data-toggle="muted" aria-pressed="false">Sound</button>
+                <button class="chip" data-action="mute" aria-pressed="false">Sound</button>
+                <button class="chip" data-action="settings">Settings</button>
                 <button class="chip" data-toggle="ghost" aria-pressed="true">Ghost</button>
                 <button class="chip" data-toggle="quality">Quality: auto</button>
                 <button class="chip fs-btn" data-action="fullscreen">Full screen</button>
@@ -113,17 +126,20 @@
       <div id="how" class="screen modal hidden">
         <div class="panel">
           <h2>How to play</h2>
-          <p class="touch-only">Your kart drives itself. Drag anywhere on the left side to steer. Hold <b>DRIFT</b> while turning, then let go to boost. <b>BRAKE</b> slows you down. Tap the screen right on <b>GO!</b> for a rocket start.</p>
+          <p class="touch-only">Your kart drives itself. Put your thumb anywhere on the left side and drag to steer (or pick a fixed stick or arrow buttons in Settings). Hold <b>DRIFT</b> while turning, then let go to boost. <b>BRAKE</b> slows you down, <b>LOOK BACK</b> shows who's behind you. Tap the screen right on <b>GO!</b> for a rocket start.</p>
           <ul class="desktop-only">
             <li><kbd>W</kbd> accelerate &nbsp; <kbd>S</kbd> brake / reverse</li>
             <li><kbd>A</kbd> <kbd>D</kbd> steer</li>
             <li><kbd>Space</kbd> hop and drift, hold it through a corner</li>
             <li><kbd>W</kbd> right on <b>GO!</b> for a rocket start (too early stalls)</li>
+            <li><kbd>E</kbd> use a stored boost &nbsp; <kbd>C</kbd> look behind</li>
             <li><kbd>Esc</kbd> pause &nbsp; <kbd>R</kbd> restart &nbsp; arrow keys work too</li>
           </ul>
           <h3>Drift boosts</h3>
           <p>The longer you hold a drift, the hotter the sparks: <span class="spark blue">blue</span> → <span class="spark orange">orange</span> → <span class="spark purple">purple</span>. Release to boost. Steering <i>into</i> the drift charges faster.</p>
           <p>Hairpins are too tight to take flat out: lift, brake, or drift round them. Hit the orange pads for a free boost.</p>
+          <h3>Boost boxes</h3>
+          <p>Grab the spinning boxes scattered round the track to store a boost (up to three). Fire one whenever you like with <b class="touch-only-inline">BOOST</b><b class="desktop-only-inline"><kbd>E</kbd></b>.</p>
           <p><b>Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best lap. Leaderboard times come from Time Trials.</p>
           <button class="btn primary" data-action="close">Got it</button>
         </div>
@@ -145,6 +161,38 @@
             <button class="btn" data-action="restart">Restart</button>
             <button class="btn" data-action="quit">Quit to menu</button>
           </div>
+          <div class="sound-settings"></div>
+          <div class="menu-row">
+            <button class="btn small" data-action="settings">Controls &amp; sound</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="settings" class="screen modal hidden">
+        <div class="panel">
+          <h2>Settings</h2>
+          <div class="settings-grid">
+          <section>
+          <h3>Sound</h3>
+          <div class="sound-settings"></div>
+          </section>
+          <section>
+          <h3>Touch steering</h3>
+          <div class="segmented" role="radiogroup" aria-label="Touch steering">
+            <button role="radio" data-steer-mode="floating">Floating stick</button>
+            <button role="radio" data-steer-mode="fixed">Fixed stick</button>
+            <button role="radio" data-steer-mode="dpad">Arrows</button>
+          </div>
+          <p class="setting-note" id="steer-note"></p>
+          <h3>Control size</h3>
+          <div class="segmented" role="radiogroup" aria-label="Control size">
+            <button role="radio" data-stick-size="small">Small</button>
+            <button role="radio" data-stick-size="medium">Medium</button>
+            <button role="radio" data-stick-size="large">Large</button>
+          </div>
+          </section>
+          </div>
+          <button class="btn primary" data-action="close">Done</button>
         </div>
       </div>
 

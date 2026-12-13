@@ -40,6 +40,8 @@ input (core/input.ts) / autopilot (sim/autopilot.ts, follows track/racingLine.ts
    -> core/physics.ts      collision: kart circle vs wall capsules (track/walls.ts), slides along walls
    -> sim/race.ts          countdown, ordered checkpoints, laps, timing
    -> sim/startBoost.ts    rocket start judged against GO
+   -> sim/items.ts         boost boxes (seeded layout per track), stored boosts (max 3), fired with the item button
+   -> sim/ruleset.ts       fingerprint of track + handling + sim behaviour; Time Trial times are filed under it
    -> game.ts              glue -> render/* (three.js), ui/ui.ts (DOM HUD), audio/sound.ts (Web Audio synth)
 ```
 
@@ -53,8 +55,10 @@ input (core/input.ts) / autopilot (sim/autopilot.ts, follows track/racingLine.ts
   Either becomes a closed centripetal Catmull-Rom spline. `TrackPath` samples it every ~1.5 m (position, tangent, distance `s`, signed curvature). `walls.ts` computes barrier segments (pulled in on the inside of tight bends so they never fold or reach the road). `buildTrack.ts` turns path and walls into three.js meshes ("ribbons" for road, lines and curbs; instanced barriers). `racingLine.ts` computes the fast line the autopilot follows. Nothing about tracks is stored; they are rebuilt on load.
 - **Axes:** Y up, yaw 0 faces +Z, forward = (sin yaw, 0, cos yaw), right = (-cos yaw, 0, sin yaw), positive steer = right = yaw decreasing. Positive curvature and positive `turn` = left. Sign mistakes here are the most common bug.
 - **Leaderboard** only through the `LeaderboardService` interface (`services/leaderboard.ts`), always with a localStorage fallback so the game never breaks. Settings, personal bests and ghost laps (20 Hz) are localStorage via `services/storage.ts`, keyed by track id.
-- **Performance matters on phones:** `InstancedMesh` for repeated objects, pooled particles (`render/effects.ts`), pixel ratio capped and auto-lowered (`watchPerformance`), bundle ~155 KB gzipped. Ask before adding a runtime dependency.
-- **Touch:** on touch the kart auto-accelerates (`Input.touchActive`, on for `pointer: coarse` and after any touch). Left half drag = steer; DRIFT and BRAKE buttons. Anything new must be playable with touch alone.
+- **Performance matters on phones:** `InstancedMesh` for repeated objects (barriers, boost boxes in `render/itemBoxes.ts`), pooled particles (`render/effects.ts`), pixel ratio capped and auto-lowered (`watchPerformance`), bundle ~168 KB gzipped. Ask before adding a runtime dependency.
+- **Touch:** on touch the kart auto-accelerates (`Input.touchActive`, on for `pointer: coarse` and after any touch). Steering is a setting (`Settings.steerMode`): `floating` stick on the left half (a faded "ghost" stick rests bottom-left until the first touch), `fixed` stick, or `dpad` arrow buttons; size small/medium/large. Right side: DRIFT, BRAKE, BOOST (fires a stored boost), LOOK BACK (camera only, not sim input). Desktop: E = boost, C = look back. Anything new must be playable with touch alone.
+- **Sound** (`audio/sound.ts`): three buses with their own volume (music, engine = motor + skid, effects) under a master that the mute toggles. Music is a synthesised loop per track theme (`audio/music.ts`). Mute buttons: HUD, pause menu, title; sliders in pause and Settings.
+- **Boost boxes:** groups of 5 scattered across the road on gentle stretches, the same layout every race on a track (seeded by track id). One box per group per kart (pickup cooldown), full karts drive through. Rivals line up with boxes and time their boosts by `itemSkill`; `RaceSim.driveLike` lets tests and lab scripts drive the player the same way. Pads and boxes are always both on, in every mode.
 - No UI framework: HUD and menus are plain DOM in `index.html` + `ui/ui.ts` + `src/style.css`.
 - TS is strict with `noUncheckedIndexedAccess`; array reads need `!` or a check.
 
@@ -71,6 +75,8 @@ Don't loosen these to get green; fix the tuning or the track instead.
   - drifting well beats never drifting by more than 2%
 - `tests/kartPhysics.test.ts`: acceleration eases in, boosts ramp in and taper out, drift radius suits hairpins and sweepers at any speed, grip steering at top speed is too wide for a hairpin, stall.
 - `tests/startBoost.test.ts`: rocket start grading; mashing doesn't help.
+- `tests/items.test.ts`: box layout (on road, off hairpins, spread across), pickup/respawn, one per group, max 3, hold fires once, fingerprint.
+- `tests/raceSim.test.ts`: Easy beatable without drifting, Hard beats a non-drifter, Hard within 2% of an expert (who uses boxes, via `driveLike`).
 
 Add a test with any new mechanic. Add an e2e check for anything that only breaks in a real browser: the phone auto-accelerate bug passed every unit test.
 
@@ -79,14 +85,15 @@ Add a test with any new mechanic. Add an e2e check for anything that only breaks
 - Repo `Bilalm354/kart-racer-3`, default branch `main`. Commit with the session's identity, never as the owner.
 - Vercel project `kart-racer-3` (team `bilal-and-haffi`) builds every push to `main` to production at https://kart-racer-3.vercel.app; other branches get preview URLs. `vercel.json`: Vite, `dist/`, immutable cache for `/assets/*`. After pushing, check the deployment reaches READY (Vercel MCP tools, if connected).
 - **Production (https://kart-racer-3.vercel.app) is public**, which is the owner's intent: it's the portfolio link, so keep it that way. Preview deployments stay behind Vercel login. The GitHub repo is public.
-- Leaderboard: `api/scores.ts` (Vercel function, GET/POST) → Neon via `DATABASE_URL`. The request logic lives in `src/shared/scoresApi.ts` against a `Db` interface (unit tested with a fake). Files under `src/shared/` and `api/` are loaded by Node as ES modules: relative imports there **must end in `.js`**, and they must not import three.js or the DOM. Track limits come from the generated `src/shared/trackRules.ts`; run `npx tsx scripts/gen-track-rules.ts` after changing a track (a test fails otherwise). Schema: `src/shared/schema.ts`, applied idempotently by the function on first use (`db/migrations/0001_scores.sql` is the same SQL, kept equal by a test). Without `DATABASE_URL`, GET answers `{configured:false}` and the game uses localStorage. `api/` is typechecked by `tsc -p api`.
-- Time Trial records an input replay (`sim/replay.ts`: RLE triples, inputs quantized before they reach the sim, so a re-run is bit-exact) and sends it with the score. Anything that changes the sim invalidates old replays; bump `Replay.v` if that matters.
+- Leaderboard: `api/scores.ts` (Vercel function, GET/POST) → Neon via `DATABASE_URL`. The request logic lives in `src/shared/scoresApi.ts` against a `Db` interface (unit tested with a fake). Files under `src/shared/` and `api/` are loaded by Node as ES modules: relative imports there **must end in `.js`**, and they must not import three.js or the DOM. Track limits come from the generated `src/shared/trackRules.ts`. Schema: `src/shared/schema.ts`, applied idempotently by the function on first use (`db/migrations/*.sql` in order are the same SQL, kept equal by a test). Without `DATABASE_URL`, GET answers `{configured:false}` and the game uses localStorage. `api/` is typechecked by `tsc -p api`.
+- **Ruleset fingerprint** (`sim/ruleset.ts`): a hash of the track shape and pads, `TUNING`, `ITEM_RULES`, and a scripted probe drive through the real sim, so a change to any of those (even code-only) changes it. It's generated into `trackRules.ts`. Personal bests, ghosts, local and global leaderboard rows are all keyed by it: when it changes, old times stop showing (still stored) and the server refuses submissions from an older build. **After any change to tracks, handling, items or sim code, run `npx tsx scripts/gen-track-rules.ts`** (a test fails until you do). That resets the Time Trial boards on purpose; AI-only changes don't.
+- Time Trial records an input replay (`sim/replay.ts`: RLE triples; buttons include the item button; inputs quantized before they reach the sim, so a re-run is bit-exact) with its ruleset, and sends it with the score.
 
-## Map of `src/game.ts` (largest file, ~880 lines)
+## Map of `src/game.ts` (largest file, ~970 lines)
 
 `main.ts` builds `Game`, awaits `prepare()` (shader precompile), then `start()`. In `Game`:
 - `loadTrack` / `selectTrack`: world per track (path, mesh, scenery, walls, palette lighting, PB, ghost, attract race)
-- `bindUi` / `toTitle` / `startRace('race'|'timetrial')` / `setPaused`: screen flow. The title screen runs an attract `RaceSim` of 4 AI karts
+- `bindUi` / `toTitle` / `startRace('race'|'timetrial')` / `setPaused`: screen flow, mute/volume/steering settings. The title screen runs an attract `RaceSim` of 4 AI karts
 - `frame`: accumulator loop calling `tick`. One `RaceSim.step` for all karts, then ghost and replay recording (time trial only)
 - `onSimEvent`: sound, effects, HUD, callouts, results (`showRaceResults` refreshes as rivals finish)
 - `render`: interpolation of every kart, camera, ghost, effects

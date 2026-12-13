@@ -11,16 +11,21 @@ import { computeWalls } from '../track/walls';
  * a submitted time can be checked by re-running it, instead of trusting
  * the number the browser sent.
  */
+/** Bump when the replay format changes. */
+export const REPLAY_VERSION = 2;
+
 export interface Replay {
-  v: 1;
+  v: typeof REPLAY_VERSION;
   track: string;
+  /** the track's ruleset fingerprint (sim/ruleset.ts) the run was made under */
+  ruleset: string;
   /** fixed steps per second the race was simulated at */
   hz: number;
   /** sim step at which accelerate was first pressed during the countdown (rocket start), or null */
   startPress: number | null;
   /**
    * Run-length encoded inputs, flattened as triples: steps, buttons, steer.
-   * buttons = throttle | brake << 1 | drift << 2; steer is in 1/50ths.
+   * buttons = throttle | brake << 1 | drift << 2 | item << 3; steer is in 1/50ths.
    * Worst case (analog touch steering changing every frame) is ~60 KB for 3 laps.
    */
   runs: number[];
@@ -35,6 +40,7 @@ export function quantizeInput(i: KartInput): KartInput {
     brake: i.brake > 0.5 ? 1 : 0,
     steer: Math.round(Math.max(-1, Math.min(1, i.steer)) * REPLAY_STEER_STEPS) / REPLAY_STEER_STEPS,
     drift: i.drift,
+    item: !!i.item,
   };
 }
 
@@ -43,7 +49,7 @@ export class ReplayRecorder {
   private steps = 0;
   private startPress: number | null = null;
 
-  constructor(private readonly track: string, private readonly hz = 60) {}
+  constructor(private readonly track: string, private readonly ruleset: string, private readonly hz = 60) {}
 
   /** Call before the step that will see the press. */
   pressStart() {
@@ -53,7 +59,7 @@ export class ReplayRecorder {
   /** Record the input used for one step (null = no input, e.g. the countdown). */
   record(i: KartInput | null) {
     const q = i ?? { throttle: 0, brake: 0, steer: 0, drift: false };
-    const buttons = (q.throttle > 0.5 ? 1 : 0) | (q.brake > 0.5 ? 2 : 0) | (q.drift ? 4 : 0);
+    const buttons = (q.throttle > 0.5 ? 1 : 0) | (q.brake > 0.5 ? 2 : 0) | (q.drift ? 4 : 0) | (q.item ? 8 : 0);
     const steer = Math.round(q.steer * REPLAY_STEER_STEPS);
     const n = this.runs.length;
     if (n > 0 && this.runs[n - 2] === buttons && this.runs[n - 1] === steer) this.runs[n - 3]!++;
@@ -62,7 +68,7 @@ export class ReplayRecorder {
   }
 
   finish(): Replay {
-    return { v: 1, track: this.track, hz: this.hz, startPress: this.startPress, runs: [...this.runs] };
+    return { v: REPLAY_VERSION, track: this.track, ruleset: this.ruleset, hz: this.hz, startPress: this.startPress, runs: [...this.runs] };
   }
 }
 
@@ -86,6 +92,7 @@ export function runReplay(def: TrackDef, replay: Replay, countdown = 3): { finis
       brake: (buttons >> 1) & 1,
       steer: runs[r + 2]! / REPLAY_STEER_STEPS,
       drift: (buttons & 4) !== 0,
+      item: (buttons & 8) !== 0,
     };
     for (let i = 0; i < count && you.finishTime === null; i++, step++) {
       if (step === replay.startPress) sim.pressStart(you);

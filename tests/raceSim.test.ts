@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autopilot, type AutopilotOptions } from '../src/sim/autopilot';
+import { type AutopilotOptions } from '../src/sim/autopilot';
 import { createKartState } from '../src/sim/kartPhysics';
 import { RaceSim, KART_CONTACT } from '../src/sim/raceSim';
 import { rivalSpecs, type Difficulty } from '../src/sim/rivals';
@@ -25,7 +25,8 @@ describe.each(TRACKS)('race against rivals on $name', (def) => {
     let maxLateral = 0;
     for (let i = 0; i < 60 * 300 && sim.racers.some((r) => r.finishTime === null); i++) {
       if (rocket && sim.sinceGo >= -0.05) sim.pressStart(you);
-      sim.step(1 / 60, autopilot(you.kart, path, you.proj.s, player));
+      // the scripted player goes for boost boxes and fires them like a good rival would
+      sim.step(1 / 60, sim.driveLike(you, { ...player, itemSkill: player.drift ? 1 : 0 }));
       for (const r of sim.racers) maxLateral = Math.max(maxLateral, Math.abs(r.proj.lateral));
     }
     return { sim, you, maxLateral };

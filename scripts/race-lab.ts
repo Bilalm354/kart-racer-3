@@ -4,7 +4,6 @@ import { TRACKS } from '../src/track/tracks';
 import { computeWalls } from '../src/track/walls';
 import { placePads } from '../src/track/pads';
 import { RaceSim, type AiProfile } from '../src/sim/raceSim';
-import { autopilot } from '../src/sim/autopilot';
 import { DIFFICULTIES, rivalSpecs } from '../src/sim/rivals';
 
 const players: Record<string, Partial<AiProfile> | null> = {
@@ -24,7 +23,7 @@ for (const def of TRACKS) {
       let bumps = 0;
       for (let i = 0; i < 60 * 300 && sim.racers.some((r) => r.finishTime === null); i++) {
         if (pname === 'expert' && sim.sinceGo >= -0.05) sim.pressStart(you);
-        const ev = sim.step(1 / 60, autopilot(you.kart, path, you.proj.s, style ?? {}));
+        const ev = sim.step(1 / 60, sim.driveLike(you, { ...(style ?? {}), itemSkill: style?.drift === false ? 0.3 : 1 }));
         bumps += ev.filter((e) => e.kind === 'bump' && e.withKart).length;
       }
       const order = sim.standings().map((r) => `${r.spec.name} ${r.finishTime?.toFixed(1)}`).join(' | ');

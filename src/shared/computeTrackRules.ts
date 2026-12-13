@@ -1,4 +1,5 @@
 import { TUNING } from '../sim/kartPhysics';
+import { rulesetId } from '../sim/ruleset';
 import { TrackPath } from '../track/trackPath';
 import { TRACKS } from '../track/tracks';
 import type { TrackRule } from './scoreRules';
@@ -13,7 +14,7 @@ export function computeTrackRules(): Record<string, TrackRule> {
   for (const def of TRACKS) {
     const length = new TrackPath(def).length;
     const minLapMs = Math.floor(((length / (TUNING.maxSpeed * TUNING.boostSpeedFactor)) * 1000 * 0.9) / 100) * 100;
-    out[def.id] = { laps: def.laps, minLapMs };
+    out[def.id] = { laps: def.laps, minLapMs, ruleset: rulesetId(def) };
   }
   return out;
 }

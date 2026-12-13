@@ -13,12 +13,12 @@ const RIVALS: { name: string; style: Partial<AiProfile> }[] = [
   { name: 'Bolt', style: { cornerCut: 0.8, lateralBias: -1.5, wander: 1.5, driftBelowRadius: 45 } },
 ];
 
-const LEVELS: Record<Difficulty, { speed: [number, number, number]; pace: number; drift: number; rocket: number }> = {
+const LEVELS: Record<Difficulty, { speed: [number, number, number]; pace: number; drift: number; rocket: number; items: number }> = {
   // a new player who keeps it on the road should beat these
-  easy: { speed: [0.87, 0.845, 0.86], pace: 0.86, drift: 0.4, rocket: 0 },
-  medium: { speed: [0.94, 0.91, 0.93], pace: 0.93, drift: 0.85, rocket: 0.35 },
+  easy: { speed: [0.87, 0.845, 0.86], pace: 0.86, drift: 0.4, rocket: 0, items: 0.2 },
+  medium: { speed: [0.94, 0.91, 0.93], pace: 0.93, drift: 0.85, rocket: 0.35, items: 0.6 },
   // need clean drifts and boosts to beat
-  hard: { speed: [0.985, 0.95, 0.98], pace: 0.99, drift: 1, rocket: 0.8 },
+  hard: { speed: [0.985, 0.95, 0.98], pace: 0.99, drift: 1, rocket: 0.8, items: 1 },
 };
 
 export function rivalSpecs(difficulty: Difficulty, colors: number[]): RacerSpec[] {
@@ -30,6 +30,7 @@ export function rivalSpecs(difficulty: Difficulty, colors: number[]): RacerSpec[
       speed: L.speed[i]!,
       pace: L.pace,
       rocketStart: L.rocket,
+      itemSkill: L.items,
       wander: r.style.wander ?? 1,
       cornerCut: r.style.cornerCut,
       lateralBias: r.style.lateralBias,
