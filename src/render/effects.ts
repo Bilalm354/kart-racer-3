@@ -131,7 +131,7 @@ export class SkidMarks {
   readonly mesh: InstancedMesh;
   private cursor = 0;
   private readonly dummy = new Object3D();
-  private last: ({ x: number; z: number } | null)[] = [null, null];
+  private last: ({ x: number; z: number } | null)[] = [];
 
   constructor(private readonly capacity = 700) {
     const geo = new PlaneGeometry(0.32, 1);
@@ -148,10 +148,13 @@ export class SkidMarks {
     this.mesh.renderOrder = 1;
   }
 
-  /** Call each frame for each rear wheel; pass null to lift the pen. */
-  add(wheel: 0 | 1, pos: { x: number; z: number } | null) {
-    const prev = this.last[wheel];
-    this.last[wheel] = pos;
+  /**
+   * Call each frame for each rear wheel (one channel per wheel per kart);
+   * pass null to lift the pen.
+   */
+  add(channel: number, pos: { x: number; z: number } | null) {
+    const prev = this.last[channel] ?? null;
+    this.last[channel] = pos ? { x: pos.x, z: pos.z } : null;
     if (!pos || !prev) return;
     const dx = pos.x - prev.x;
     const dz = pos.z - prev.z;
@@ -171,7 +174,7 @@ export class SkidMarks {
     this.dummy.updateMatrix();
     for (let i = 0; i < this.capacity; i++) this.mesh.setMatrixAt(i, this.dummy.matrix);
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.last = [null, null];
+    this.last = [];
   }
 }
 

@@ -33,11 +33,20 @@ export interface TrackDef {
   boostPads: BoostPadDef[];
   /** where the start line sits, 0..1 along the loop */
   startAt: number;
+  /** scenery set to build around the track */
+  theme?: 'meadow' | 'canyon';
   palette: {
     grass: number;
     road: number;
     sky: number;
     horizon: number;
+    /** optional lighting/effects overrides for a theme */
+    skyLight?: number;
+    groundLight?: number;
+    ambient?: number;
+    sun?: number;
+    sunIntensity?: number;
+    dust?: number;
   };
 }
 
@@ -79,4 +88,49 @@ export const MEADOW_LOOP: TrackDef = {
   },
 };
 
-export const TRACKS: TrackDef[] = [MEADOW_LOOP];
+export const DUNE_CANYON: TrackDef = {
+  id: 'dune-canyon',
+  name: 'Dune Canyon',
+  // Sunset desert: a chicane, a pair of switchback hairpins and a long run home.
+  layout: [
+    { straight: 220 },
+    { turn: 90, r: 40 },
+    { straight: 60 },
+    { turn: -30, r: 40 }, // chicane
+    { turn: 30, r: 40 },
+    { straight: 40 },
+    { turn: 180, r: 18 }, // switchback 1
+    { straight: 70 },
+    { turn: -180, r: 18 }, // switchback 2
+    { straight: 70 },
+    { turn: 90, r: 30 },
+    { straight: 158.72 },
+    { turn: 90, r: 50 },
+    { straight: 120 },
+    { turn: 90, r: 40 },
+  ],
+  width: 20,
+  verge: 4,
+  laps: 3,
+  startAt: 0.02,
+  boostPads: [
+    { at: 0.12, lateral: 3 },
+    { at: 0.62, lateral: -3 },
+    { at: 0.86, lateral: 0 },
+  ],
+  palette: {
+    grass: 0xe0b36c,
+    road: 0x5a4c48,
+    sky: 0x6a8fd8,
+    horizon: 0xffc58a,
+    skyLight: 0xffe2b8,
+    groundLight: 0xb07a45,
+    ambient: 1.7,
+    sun: 0xffc58a,
+    sunIntensity: 2.8,
+    dust: 0xd9a35f,
+  },
+  theme: 'canyon',
+};
+
+export const TRACKS: TrackDef[] = [MEADOW_LOOP, DUNE_CANYON];

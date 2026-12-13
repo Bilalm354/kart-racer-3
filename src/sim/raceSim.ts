@@ -1,0 +1,298 @@
+import { PhysicsWorld } from '../core/physics';
+import type { BoostPadSpot } from '../track/pads';
+import { onBoostPad } from '../track/pads';
+import type { TrackPath, Projection } from '../track/trackPath';
+import type { WallSegment } from '../track/walls';
+import { autopilot, type AutopilotOptions } from './autopilot';
+import {
+  addBoost, applyResolvedMovement, createKartState, NO_INPUT, stepKart,
+  type KartEvent, type KartInput, type KartState,
+} from './kartPhysics';
+import { Race, type RaceEvent } from './race';
+import { StartTimer, type StartResult } from './startBoost';
+
+/** Distance at which two karts touch (their circles overlap). */
+export const KART_CONTACT = 2.1;
+
+export interface AiProfile extends AutopilotOptions {
+  /** top-speed multiplier (1 = same kart as the player) */
+  speed: number;
+  /** chance of a perfect rocket start, 0..1 */
+  rocketStart: number;
+  /** how far the line wanders from side to side, metres */
+  wander: number;
+}
+
+export interface RacerSpec {
+  name: string;
+  color: number;
+  /** null = the player */
+  ai: AiProfile | null;
+}
+
+export interface Racer {
+  readonly index: number;
+  readonly spec: RacerSpec;
+  readonly kart: KartState;
+  /** pose at the previous step, for interpolated rendering */
+  readonly prev: { x: number; y: number; z: number; yaw: number };
+  proj: Projection;
+  readonly race: Race;
+  readonly world: PhysicsWorld;
+  readonly start: StartTimer;
+  lastInput: KartInput;
+  /** race time when they crossed the line on the final lap, seconds */
+  finishTime: number | null;
+  /** 1-based, kept up to date every step */
+  place: number;
+  /** speed multiplier applied this step (AI handicap / rubber band) */
+  speedScale: number;
+  /** seed for the AI's wandering line */
+  readonly seed: number;
+}
+
+export type SimEvent =
+  | { racer: number; kind: 'kart'; e: KartEvent }
+  | { racer: number; kind: 'race'; e: RaceEvent }
+  | { racer: number; kind: 'start'; e: StartResult }
+  | { racer: number; kind: 'bump'; impact: number; withKart: boolean };
+
+export interface RaceSimOptions {
+  laps: number;
+  checkpoints: number;
+  countdown: number;
+  /** distance behind the start line of the front row, metres */
+  gridBack?: number;
+  /** nudge the AI's speed toward the player's position (Easy) */
+  rubberBand?: boolean;
+}
+
+/**
+ * Every kart in a race, stepped together at a fixed rate: handling, walls,
+ * kart-to-kart contact, laps and the finishing order. No rendering, so it
+ * runs headless in tests (whole races in a fraction of a second) exactly as
+ * it does in the browser.
+ */
+export class RaceSim {
+  readonly racers: Racer[];
+  time = 0;
+  private readonly startS: number;
+
+  constructor(
+    readonly path: TrackPath,
+    walls: WallSegment[],
+    readonly pads: BoostPadSpot[],
+    specs: RacerSpec[],
+    readonly opts: RaceSimOptions,
+  ) {
+    this.startS = path.def.startAt * path.length;
+    this.racers = specs.map((spec, index) => ({
+      index,
+      spec,
+      kart: createKartState(),
+      prev: { x: 0, y: 0, z: 0, yaw: 0 },
+      proj: { s: 0, lateral: 0, index: 0 },
+      race: new Race({
+        laps: opts.laps,
+        trackLength: path.length,
+        startS: this.startS,
+        checkpointCount: opts.checkpoints,
+        countdownSeconds: opts.countdown,
+      }),
+      world: new PhysicsWorld(walls),
+      start: new StartTimer(),
+      lastInput: NO_INPUT,
+      finishTime: null,
+      place: index + 1,
+      speedScale: spec.ai?.speed ?? 1,
+      seed: index * 1.7 + 0.3,
+    }));
+    this.placeOnGrid();
+  }
+
+  get player(): Racer | undefined {
+    return this.racers.find((r) => !r.spec.ai);
+  }
+
+  /** A staggered two-wide grid behind the line. Racer 0 starts at the back. */
+  private placeOnGrid() {
+    const n = this.racers.length;
+    const back = this.opts.gridBack ?? 9;
+    const half = this.path.def.width / 2;
+    this.racers.forEach((r, i) => {
+      // index 0 is last on the grid; the rest fill in ahead of it
+      const row = n - 1 - i;
+      const s = this.path.wrap(this.startS - back - row * 7);
+      const side = n === 1 ? 0 : row % 2 === 0 ? -1 : 1;
+      const f = this.path.frameAt(s);
+      const lat = side * half * 0.4;
+      const x = f.x + f.rx * lat;
+      const z = f.z + f.rz * lat;
+      Object.assign(r.kart, createKartState(x, z, this.path.yawAt(s)));
+      r.world.teleport(x, 0, z);
+      r.proj = this.path.project(x, z);
+      this.snapshot(r);
+    });
+  }
+
+  private snapshot(r: Racer) {
+    r.prev.x = r.kart.x;
+    r.prev.y = r.kart.y;
+    r.prev.z = r.kart.z;
+    r.prev.yaw = r.kart.yaw;
+  }
+
+  /** Seconds relative to GO (negative during the countdown). */
+  get sinceGo(): number {
+    const race = this.racers[0]!.race;
+    return race.phase === 'countdown' ? -race.countdown : race.raceTime;
+  }
+
+  /** Record a press of accelerate for a rocket start. */
+  pressStart(racer: Racer) {
+    racer.start.press(this.sinceGo);
+  }
+
+  /**
+   * Advance one fixed step. `playerInput` drives the player (or null to let
+   * the autopilot drive them, e.g. on the title screen or after the finish).
+   */
+  step(dt: number, playerInput: KartInput | null): SimEvent[] {
+    const events: SimEvent[] = [];
+    const countdown = this.racers[0]!.race.phase === 'countdown';
+    this.time += dt;
+
+    for (const r of this.racers) {
+      this.snapshot(r);
+      if (r.spec.ai && countdown) this.aiStartPress(r);
+      const input = countdown
+        ? NO_INPUT
+        : r.spec.ai || !playerInput || r.finishTime !== null
+          ? this.aiInput(r)
+          : playerInput;
+      r.lastInput = input;
+      const k = r.kart;
+      const half = this.path.def.width / 2;
+      const surface = Math.abs(r.proj.lateral) <= half + 0.6 ? 'road' : 'grass';
+      const kartEvents = stepKart(k, input, { surface, onBoostPad: onBoostPad(this.pads, k.x, k.z), speedScale: r.speedScale }, dt);
+      for (const e of kartEvents) events.push({ racer: r.index, kind: 'kart', e });
+      const desired = { x: k.vx * dt, y: k.vy * dt, z: k.vz * dt };
+      const res = r.world.move(desired);
+      const impact = applyResolvedMovement(k, desired, res.moved, res.grounded, dt, res.wallNormal);
+      if (impact > 6) events.push({ racer: r.index, kind: 'bump', impact, withKart: false });
+    }
+
+    this.collideKarts(events);
+
+    for (const r of this.racers) {
+      const prevS = r.proj.s;
+      r.proj = this.path.project(r.kart.x, r.kart.z, r.proj.index);
+      for (const e of r.race.update(dt, prevS, r.proj.s)) {
+        events.push({ racer: r.index, kind: 'race', e });
+        if (e.type === 'finish') r.finishTime = r.race.raceTime;
+      }
+      const start = r.start.result(this.sinceGo);
+      if (start) {
+        if (start.grade === 'early') r.kart.stallTime = start.stall;
+        else if (start.boost > 0) addBoost(r.kart, start.boost);
+        events.push({ racer: r.index, kind: 'start', e: start });
+      }
+    }
+
+    this.updatePlaces();
+    if (this.opts.rubberBand) this.rubberBand();
+    return events;
+  }
+
+  /** Circle-vs-circle pushes between karts, with a little bounce. */
+  private collideKarts(events: SimEvent[]) {
+    const rs = this.racers;
+    for (let i = 0; i < rs.length; i++) {
+      for (let j = i + 1; j < rs.length; j++) {
+        const a = rs[i]!.kart;
+        const b = rs[j]!.kart;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const d = Math.hypot(dx, dz);
+        if (d >= KART_CONTACT || d < 1e-6) continue;
+        const nx = dx / d;
+        const nz = dz / d;
+        const push = (KART_CONTACT - d) / 2;
+        a.x -= nx * push;
+        a.z -= nz * push;
+        b.x += nx * push;
+        b.z += nz * push;
+        rs[i]!.world.teleport(a.x, a.y, a.z);
+        rs[j]!.world.teleport(b.x, b.y, b.z);
+        // exchange the closing part of the velocity, keeping a little bounce
+        const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+        if (closing > 0) {
+          const jImpulse = (closing * (1 + 0.3)) / 2;
+          a.vx -= jImpulse * nx;
+          a.vz -= jImpulse * nz;
+          b.vx += jImpulse * nx;
+          b.vz += jImpulse * nz;
+          if (closing > 3) {
+            events.push({ racer: i, kind: 'bump', impact: closing, withKart: true });
+            events.push({ racer: j, kind: 'bump', impact: closing, withKart: true });
+          }
+        }
+      }
+    }
+  }
+
+  /** Distance covered in the race so far, for ordering. */
+  progress(r: Racer): number {
+    const L = this.path.length;
+    if (r.finishTime !== null) return r.race.config.laps * L + 1e6 - r.finishTime;
+    let into = this.path.wrap(r.proj.s - this.startS);
+    // still behind the line on the grid
+    if (r.race.lap === 1 && r.race.nextCheckpoint === 1 && into > L / 2) into -= L;
+    return (r.race.lap - 1) * L + into;
+  }
+
+  private updatePlaces() {
+    const order = [...this.racers].sort((a, b) => this.progress(b) - this.progress(a));
+    order.forEach((r, i) => (r.place = i + 1));
+  }
+
+  /** Racers in finishing / current order. */
+  standings(): Racer[] {
+    return [...this.racers].sort((a, b) => a.place - b.place);
+  }
+
+  /**
+   * Easy only: AI ahead of the player ease off a little, AI far behind get a
+   * small push, so a new player is always in a race. Never faster than a
+   * normal kart.
+   */
+  private rubberBand() {
+    const p = this.player;
+    if (!p) return;
+    const mine = this.progress(p);
+    for (const r of this.racers) {
+      if (!r.spec.ai) continue;
+      const gap = this.progress(r) - mine; // + = AI ahead
+      const adj = Math.max(-0.08, Math.min(0.06, -gap / 600));
+      r.speedScale = Math.min(0.98, r.spec.ai.speed + adj);
+    }
+  }
+
+  private aiInput(r: Racer): KartInput {
+    const ai = r.spec.ai;
+    if (!ai) return autopilot(r.kart, this.path, r.proj.s);
+    // a slow wander across the road so rivals don't drive in single file
+    const wander = Math.sin(this.time * 0.23 + r.seed * 2.1) * ai.wander;
+    return autopilot(r.kart, this.path, r.proj.s, { ...ai, lateralBias: (ai.lateralBias ?? 0) + wander });
+  }
+
+  /** AI rocket starts: good drivers usually nail them. */
+  private aiStartPress(r: Racer) {
+    if (r.start.pressed) return;
+    const t = this.sinceGo;
+    // deterministic per racer: decide once from the seed
+    const roll = (Math.sin(r.seed * 91.7) + 1) / 2;
+    const target = roll < (r.spec.ai?.rocketStart ?? 0) ? -0.05 : -0.42;
+    if (t >= target) this.pressStart(r);
+  }
+}

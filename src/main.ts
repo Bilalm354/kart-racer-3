@@ -1,6 +1,6 @@
 import './style.css';
 import { Game } from './game';
-import { MEADOW_LOOP } from './track/tracks';
+import { TRACKS } from './track/tracks';
 import { UI } from './ui/ui';
 
 function webglAvailable(): boolean {
@@ -22,7 +22,7 @@ async function main() {
   }
   try {
     const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
-    const game = new Game(canvas, MEADOW_LOOP);
+    const game = new Game(canvas, TRACKS);
     game.start();
     game.showTitle();
   } catch (err) {

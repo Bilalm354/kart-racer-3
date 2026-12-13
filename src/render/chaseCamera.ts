@@ -48,8 +48,12 @@ export class ChaseCamera {
     this.yaw += diff * Math.min(1, dt * yawFollow);
     if (!this.initialised) this.yaw = k.yaw;
 
-    let distance = (portrait ? 8.2 : 6.4) + speedRatio * 1.4;
-    let height = (portrait ? 3.6 : 2.7) + speedRatio * 0.3;
+    // Portrait screens are tall and narrow: sit higher and look further down
+    // the road, so the extra height shows track rather than sky.
+    let distance = (portrait ? 7.4 : 6.4) + speedRatio * 1.4;
+    let height = (portrait ? 4.6 : 2.7) + speedRatio * 0.3;
+    const lookAhead = portrait ? 9 : 3;
+    const lookHeight = portrait ? 0 : 1.1;
     let angle = this.yaw;
     if (this.orbit > 0) {
       this.orbitAngle += dt * this.orbit;
@@ -63,11 +67,12 @@ export class ChaseCamera {
       k.y + height,
       k.z - Math.cos(angle) * distance,
     );
+    const ahead = this.orbit > 0 ? 3 : lookAhead;
     const lookTarget = new Vector3(
-      k.x + Math.sin(this.yaw) * 3,
+      k.x + Math.sin(this.yaw) * ahead,
       // on the title screen aim above the kart so it sits low in the frame, under the menu
-      k.y + (this.orbit > 0 ? 3.4 : 1.1),
-      k.z + Math.cos(this.yaw) * 3,
+      k.y + (this.orbit > 0 ? (portrait ? 5.5 : 3.4) : lookHeight),
+      k.z + Math.cos(this.yaw) * ahead,
     );
     if (!this.initialised) {
       this.pos.copy(target);

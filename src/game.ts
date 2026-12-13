@@ -3,41 +3,55 @@ import {
 } from 'three';
 import { Sound } from './audio/sound';
 import { Input, isTouchDevice } from './core/input';
-import { PhysicsWorld } from './core/physics';
 import { ChaseCamera } from './render/chaseCamera';
 import { DRIFT_COLORS, ParticleSystem, SkidMarks } from './render/effects';
 import { KART_COLORS, KartModel } from './render/kartModel';
 import { buildScenery, type Scenery } from './render/scenery';
-import { autopilot } from './sim/autopilot';
 import { GhostRecorder, ghostPoseAt, type GhostLap, type GhostPose } from './sim/ghost';
 import {
-  addBoost, applyResolvedMovement, createKartState, forwardSpeed, horizontalSpeed, NO_INPUT, stepKart, TUNING,
-  type KartEvent, type KartInput, type KartState,
+  createKartState, forwardSpeed, horizontalSpeed, TUNING, type KartEvent, type KartState,
 } from './sim/kartPhysics';
-import { Race, type RaceEvent } from './sim/race';
-import { START_BOOST, StartTimer, type StartResult } from './sim/startBoost';
+import type { RaceEvent } from './sim/race';
+import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSim';
+import { rivalSpecs, type Difficulty } from './sim/rivals';
+import type { StartResult } from './sim/startBoost';
 import { createLeaderboard, cleanName } from './services/leaderboard';
 import {
   load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
   type PersonalBest, type Settings,
 } from './services/storage';
-import { buildTrack, onBoostPad, type BuiltTrack } from './track/buildTrack';
-import { TrackPath, type Projection } from './track/trackPath';
+import { buildTrack, type BuiltTrack } from './track/buildTrack';
+import { TrackPath } from './track/trackPath';
 import type { TrackDef } from './track/tracks';
+import type { WallSegment } from './track/walls';
 import { $, UI } from './ui/ui';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
 const CHECKPOINTS = 16;
 
-type Mode = 'title' | 'race' | 'finished';
+type Screen = 'title' | 'race' | 'finished';
+export type GameMode = 'race' | 'timetrial';
 
 const params = new URLSearchParams(location.search);
-/** ?bot lets the autopilot race (used by automated browser tests) */
+/** ?bot lets the autopilot race for the player (used by automated browser tests) */
 const BOT = params.has('bot');
 
+/** The player's slot on the title screen, where everyone is driven by AI. */
+const ATTRACT_DRIVER = { speed: 1, pace: 0.99, rocketStart: 0, wander: 0.5, drift: true };
+
+interface World {
+  def: TrackDef;
+  path: TrackPath;
+  track: BuiltTrack;
+  scenery: Scenery;
+  walls: WallSegment[];
+}
+
 /**
- * Owns the scene, the simulation and the flow between screens.
+ * Owns the scene and the flow between screens. The race itself (every
+ * kart, laps, positions) lives in the pure RaceSim; this class feeds it
+ * input, turns its events into sound and UI, and draws it.
  *
  * The simulation runs at a fixed 60 steps per second no matter the display's
  * refresh rate; rendering interpolates between the last two steps so 120 Hz
@@ -48,36 +62,30 @@ export class Game {
   private readonly scene = new Scene();
   private readonly chase = new ChaseCamera();
   private readonly sun: DirectionalLight;
-  private readonly path: TrackPath;
-  private readonly track: BuiltTrack;
-  private readonly scenery: Scenery;
-  private kartModel: KartModel;
+  private readonly hemi: HemisphereLight;
+  private world!: World;
+  private sim!: RaceSim;
+  private models: KartModel[] = [];
+  private views: KartState[] = [];
   private readonly ghostModel: KartModel;
-  private readonly sparks = new ParticleSystem(500, true);
-  private readonly smoke = new ParticleSystem(300, false);
-  private readonly skids = new SkidMarks();
-  private readonly physics: PhysicsWorld;
+  private readonly sparks = new ParticleSystem(700, true);
+  private readonly smoke = new ParticleSystem(400, false);
+  private readonly skids = new SkidMarks(1200);
   private readonly input = new Input();
   private readonly sound = new Sound();
   private readonly ui = new UI();
   private readonly leaderboard = createLeaderboard();
   private readonly touch = isTouchDevice();
 
-  private kart: KartState;
-  private prev = { x: 0, y: 0, z: 0, yaw: 0 };
-  private readonly view: KartState;
-  private proj: Projection;
-  private race: Race | null = null;
-  private mode: Mode = 'title';
+  private screen: Screen = 'title';
+  private gameMode: GameMode = 'race';
   private paused = false;
   private settings: Settings;
-  private pb: PersonalBest;
-  private ghostLap: GhostLap | null;
+  private pb!: PersonalBest;
+  private ghostLap: GhostLap | null = null;
   private readonly recorder = new GhostRecorder();
-  private readonly startTimer = new StartTimer();
   private readonly ghostPose: GhostPose = { x: 0, y: 0, z: 0, yaw: 0, drift: 0 };
   private readonly ghostView = createKartState();
-  private lastInput: KartInput = NO_INPUT;
 
   private accumulator = 0;
   private lastFrame = 0;
@@ -85,28 +93,21 @@ export class Game {
   private wrongWay = 0;
   private hintTimer = 0;
   private finishTimer = 0;
+  private celebrate = 0;
+  private resultsShown = false;
   private lastResult: { totalMs: number; lapTimes: number[] } | null = null;
   private frameTimes: number[] = [];
   private pixelRatio = 1;
-  private readonly startS: number;
 
-  constructor(canvas: HTMLCanvasElement, private readonly def: TrackDef) {
+  constructor(canvas: HTMLCanvasElement, private readonly tracks: TrackDef[]) {
     this.settings = loadSettings();
-    this.pb = loadPersonalBest(def.id);
-    this.ghostLap = load<GhostLap | null>(`ghost:${def.id}`, null);
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.applyQuality();
 
-    // World
-    this.path = new TrackPath(def);
-    this.startS = def.startAt * this.path.length;
-    this.scene.fog = new Fog(def.palette.horizon, 180, 720);
-    this.scene.background = new Color(def.palette.horizon);
-
-    const hemi = new HemisphereLight(0xdff3ff, 0x5c8a3a, 1.9);
+    this.hemi = new HemisphereLight(0xdff3ff, 0x5c8a3a, 1.9);
     this.sun = new DirectionalLight(0xfff1d6, 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(this.touch ? 1024 : 2048, this.touch ? 1024 : 2048);
@@ -114,34 +115,75 @@ export class Game {
     sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 300;
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
-    this.scene.add(hemi, this.sun, this.sun.target);
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.scene.add(this.skids.mesh, this.sparks.points, this.smoke.points);
 
-    this.track = buildTrack(this.path);
-    this.scenery = buildScenery(this.path, this.touch || this.settings.quality === 'low');
-    this.scene.add(this.scenery.group, this.track.group, this.skids.mesh, this.sparks.points, this.smoke.points);
-
-    this.kartModel = new KartModel(KART_COLORS[this.settings.kartColor] ?? KART_COLORS[0]!);
     this.ghostModel = new KartModel({ body: 0xffffff, accent: 0xbfe6ff, helmet: 0xffffff }, true);
     this.ghostModel.setVisible(false);
-    this.scene.add(this.kartModel.root, this.ghostModel.root);
+    this.scene.add(this.ghostModel.root);
 
-    this.physics = new PhysicsWorld(this.track.walls);
-    this.kart = createKartState();
-    this.view = createKartState();
-    this.proj = { s: 0, lateral: 0, index: 0 };
-    this.placeOnGrid();
-
+    this.loadTrack(this.currentTrackDef());
     this.bindUi();
     this.resize();
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.mode === 'race' && !this.paused) this.setPaused(true);
+      if (document.hidden && this.screen === 'race' && !this.paused) this.setPaused(true);
     });
 
     if (params.has('test')) (window as unknown as { __game: Game }).__game = this;
   }
 
+  // ------------------------------------------------- handles for tests/debug
+
+  get player(): Racer {
+    return this.sim.player ?? this.sim.racers[0]!;
+  }
+
+  get kart(): KartState {
+    return this.player.kart;
+  }
+
+  get race() {
+    return this.screen === 'title' ? null : this.player.race;
+  }
+
+  get proj() {
+    return this.player.proj;
+  }
+
+  get racers() {
+    return this.sim.racers;
+  }
+
   // ---------------------------------------------------------------- setup
+
+  private currentTrackDef(): TrackDef {
+    return this.tracks.find((t) => t.id === this.settings.trackId) ?? this.tracks[0]!;
+  }
+
+  /** Build (or rebuild) the world for a track. */
+  private loadTrack(def: TrackDef) {
+    if (this.world) {
+      this.scene.remove(this.world.track.group, this.world.scenery.group);
+    }
+    const path = new TrackPath(def);
+    const track = buildTrack(path);
+    const scenery = buildScenery(path, this.touch || this.settings.quality === 'low');
+    this.world = { def, path, track, scenery, walls: track.walls };
+    this.scene.add(scenery.group, track.group);
+    this.scene.fog = new Fog(def.palette.horizon, 180, 720);
+    this.scene.background = new Color(def.palette.horizon);
+    this.hemi.color.setHex(def.palette.skyLight ?? 0xdff3ff);
+    this.hemi.groundColor.setHex(def.palette.groundLight ?? 0x5c8a3a);
+    this.hemi.intensity = def.palette.ambient ?? 1.9;
+    this.sun.color.setHex(def.palette.sun ?? 0xfff1d6);
+    this.sun.intensity = def.palette.sunIntensity ?? 2.6;
+
+    this.pb = loadPersonalBest(def.id);
+    this.ghostLap = load<GhostLap | null>(`ghost:${def.id}`, null);
+    this.ui.setTitlePb(this.pb.totalMs);
+    this.setupAttract();
+  }
 
   private applyQuality() {
     const dpr = window.devicePixelRatio || 1;
@@ -163,22 +205,37 @@ export class Game {
     this.smoke.setViewportHeight(px);
   }
 
-  private placeOnGrid() {
-    const s = this.path.wrap(this.startS - 9);
-    const f = this.path.frameAt(s);
-    Object.assign(this.kart, createKartState(f.x, f.z, this.path.yawAt(s)));
-    this.physics.teleport(f.x, 0, f.z);
-    this.proj = this.path.project(f.x, f.z);
-    this.snapshot();
+  /** Colours for the player and their rivals: the player's pick, then the rest. */
+  private colorOrder(): number[] {
+    const mine = this.settings.kartColor;
+    return [mine, ...KART_COLORS.map((_, i) => i).filter((i) => i !== mine)];
+  }
+
+  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean }) {
+    const w = this.world;
+    this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, ...opts });
+    for (const m of this.models) {
+      this.scene.remove(m.root);
+      m.dispose();
+    }
+    this.models = specs.map((s) => {
+      const m = new KartModel(KART_COLORS[s.color] ?? KART_COLORS[0]!);
+      this.scene.add(m.root);
+      return m;
+    });
+    this.views = specs.map(() => createKartState());
     this.skids.clear();
     this.chase.snap();
   }
 
-  private snapshot() {
-    this.prev.x = this.kart.x;
-    this.prev.y = this.kart.y;
-    this.prev.z = this.kart.z;
-    this.prev.yaw = this.kart.yaw;
+  /** Title screen: everyone (including "you") driven by the AI, round and round. */
+  private setupAttract() {
+    const colors = this.colorOrder();
+    const rivals = rivalSpecs('hard', colors.slice(1));
+    this.newSim(
+      [{ name: 'You', color: colors[0]!, ai: ATTRACT_DRIVER }, ...rivals],
+      { laps: 999, countdown: 0.01 },
+    );
   }
 
   private bindUi() {
@@ -186,38 +243,51 @@ export class Game {
     document.body.classList.toggle('is-touch', this.touch);
     this.input.attachTouch(ui.touch);
     this.input.onPause = () => {
-      if (this.mode === 'race') this.setPaused(!this.paused);
-    };
-    this.input.onAccelPress = () => {
-      const r = this.race;
-      if (this.mode !== 'race' || this.paused || !r) return;
-      const t = r.phase === 'countdown' ? -r.countdown : r.raceTime;
-      if (t <= START_BOOST.latest) this.startTimer.press(t);
+      if (this.screen === 'race') this.setPaused(!this.paused);
     };
     this.input.onRestart = () => {
-      if (this.mode === 'race') this.startRace();
+      if (this.screen === 'race') this.startRace(this.gameMode);
+    };
+    this.input.onAccelPress = () => {
+      if (this.screen === 'race' && !this.paused && this.sim.player) this.sim.pressStart(this.sim.player);
     };
 
-    const on = (sel: string, fn: () => void) =>
+    const on = (sel: string, fn: (el: HTMLElement) => void) =>
       document.querySelectorAll<HTMLElement>(sel).forEach((el) =>
         el.addEventListener('click', () => {
           this.sound.unlock();
           this.sound.click();
-          fn();
+          fn(el);
         }),
       );
 
-    on('[data-action="race"]', () => this.startRace());
+    on('[data-action="race"]', () => this.startRace('race'));
+    on('[data-action="timetrial"]', () => this.startRace('timetrial'));
     on('[data-action="how"]', () => ui.overlay('how', true));
     on('#how [data-action="close"]', () => ui.overlay('how', false));
     on('[data-action="leaderboard"]', () => void this.openLeaderboard());
     on('#leaderboard [data-action="close"]', () => ui.overlay('leaderboard', false));
     on('[data-action="resume"]', () => this.setPaused(false));
-    on('[data-action="restart"]', () => this.startRace());
+    on('[data-action="restart"]', () => this.startRace(this.gameMode));
     on('[data-action="quit"]', () => this.toTitle());
-    on('[data-action="again"]', () => this.startRace());
+    on('[data-action="again"]', () => this.startRace(this.gameMode));
     on('[data-action="menu"]', () => this.toTitle());
+    on('[data-action="fullscreen"]', () => toggleFullscreen());
     $('#pause-btn').addEventListener('click', () => this.setPaused(true));
+
+    // Full screen where the browser allows it (not iPhone Safari).
+    const fsOk = fullscreenSupported();
+    document.querySelectorAll<HTMLElement>('.fs-btn').forEach((b) => b.classList.toggle('hidden', !fsOk));
+    const syncFs = () => document.body.classList.toggle('is-fullscreen', isFullscreen());
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+
+    ui.setDifficulty(this.settings.difficulty);
+    on('[data-difficulty]', (el) => {
+      this.settings.difficulty = el.dataset.difficulty as Difficulty;
+      ui.setDifficulty(this.settings.difficulty);
+      saveSettings(this.settings);
+    });
 
     const qualityLabel = () => `Quality: ${this.settings.quality}`;
     ui.setToggle('muted', !this.settings.muted);
@@ -248,10 +318,13 @@ export class Game {
       this.sound.click();
       this.settings.kartColor = i;
       saveSettings(this.settings);
-      this.scene.remove(this.kartModel.root);
-      this.kartModel.dispose();
-      this.kartModel = new KartModel(KART_COLORS[i]!);
-      this.scene.add(this.kartModel.root);
+      if (this.screen === 'title') this.setupAttract();
+    });
+
+    ui.buildTrackPicker(this.tracks, this.currentTrackDef().id, (id) => {
+      this.sound.unlock();
+      this.sound.click();
+      this.selectTrack(id);
     });
 
     $('#submit-form').addEventListener('submit', (e) => {
@@ -261,8 +334,14 @@ export class Game {
 
     const link = document.querySelector<HTMLAnchorElement>('#source-link');
     if (link) link.href = 'https://github.com/Bilalm354/kart-racer-3';
+  }
 
-    ui.setTitlePb(this.pb.totalMs);
+  /** Switch track from the title screen. */
+  selectTrack(id: string) {
+    if (id === this.world.def.id) return;
+    this.settings.trackId = id;
+    saveSettings(this.settings);
+    this.loadTrack(this.currentTrackDef());
   }
 
   // ---------------------------------------------------------------- flow
@@ -272,9 +351,9 @@ export class Game {
   }
 
   private toTitle() {
-    this.mode = 'title';
+    this.screen = 'title';
     this.paused = false;
-    this.race = null;
+    window.clearTimeout(this.finishTimer);
     this.ui.show('title');
     this.ui.setRacing(false, this.touch);
     this.ui.showHint(false);
@@ -285,37 +364,43 @@ export class Game {
     this.ghostModel.setVisible(false);
     this.chase.orbit = 0.35;
     this.input.clear();
+    this.celebrate = 0;
+    document.body.classList.remove('winner');
+    this.setupAttract();
   }
 
-  private startRace() {
+  private startRace(mode: GameMode) {
     this.sound.unlock();
-    this.mode = 'race';
+    this.gameMode = mode;
+    this.screen = 'race';
     this.paused = false;
-    this.placeOnGrid();
-    this.race = new Race({
-      laps: this.def.laps,
-      trackLength: this.path.length,
-      startS: this.startS,
-      checkpointCount: CHECKPOINTS,
-      countdownSeconds: 3,
-    });
+    this.resultsShown = false;
+    this.celebrate = 0;
+    window.clearTimeout(this.finishTimer);
+    const colors = this.colorOrder();
+    const you: RacerSpec = { name: this.settings.name || 'You', color: colors[0]!, ai: null };
+    const difficulty = this.settings.difficulty;
+    const specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
+    this.newSim(specs, { laps: this.world.def.laps, countdown: 3, rubberBand: mode === 'race' && difficulty === 'easy' });
     this.recorder.reset();
-    this.startTimer.reset();
-    this.ui.startHint(this.touch ? 'Tap the screen on GO! for a boost' : 'Press W just as GO! appears for a boost');
     this.wrongWay = 0;
     this.chase.orbit = 0;
     this.chase.snap();
     this.input.clear();
     this.ui.show('none');
     this.ui.setRacing(true, this.touch);
+    this.ui.setHudMode(mode === 'race', specs.length);
+    this.ui.resetPlace();
     this.ui.boostVignette(false);
     this.ui.warn(null);
+    this.ui.startHint(this.touch ? 'Tap the screen on GO! for a boost' : 'Press W just as GO! appears for a boost');
     this.hintTimer = this.touch ? 0 : 7;
     this.ui.showHint(this.hintTimer > 0);
+    document.body.classList.remove('winner');
   }
 
   private setPaused(p: boolean) {
-    if (this.mode !== 'race') return;
+    if (this.screen !== 'race') return;
     this.paused = p;
     this.ui.overlay('pause', p);
     this.input.clear();
@@ -323,11 +408,12 @@ export class Game {
   }
 
   private async openLeaderboard() {
+    const id = this.world.def.id;
     this.ui.overlay('leaderboard', true);
     $('#lb-source').textContent = '';
     $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
-    const entries = await this.leaderboard.top(this.def.id, 10);
-    $('#lb-source').textContent = `(${this.leaderboard.label})`;
+    const entries = await this.leaderboard.top(id, 10);
+    $('#lb-source').textContent = `${this.world.def.name} · ${this.leaderboard.label}`;
     this.ui.renderLeaderboard('#lb-list', entries);
   }
 
@@ -343,21 +429,22 @@ export class Game {
     this.settings.name = name;
     saveSettings(this.settings);
     this.ui.setSubmitStatus('Saving…');
+    const id = this.world.def.id;
     const entry = {
       name,
       totalMs: this.lastResult.totalMs,
       bestLapMs: Math.min(...this.lastResult.lapTimes),
     };
     try {
-      await this.leaderboard.submit(this.def.id, entry);
+      await this.leaderboard.submit(id, entry);
       this.ui.setSubmitStatus(
-        this.leaderboard.kind === 'supabase' ? 'Saved to the global leaderboard' : 'Saved on this device',
+        this.leaderboard.kind === 'local' ? 'Saved on this device' : 'Saved to the global leaderboard',
         true,
       );
     } catch {
       this.ui.setSubmitStatus('Could not save that time');
     }
-    const top = await this.leaderboard.top(this.def.id, 8);
+    const top = await this.leaderboard.top(id, 8);
     this.ui.renderLeaderboard('#results-lb', top, entry);
   }
 
@@ -379,7 +466,6 @@ export class Game {
       this.accumulator += dt;
       let steps = 0;
       while (this.accumulator >= STEP && steps < MAX_STEPS) {
-        this.snapshot();
         this.tick(STEP);
         this.accumulator -= STEP;
         steps++;
@@ -390,73 +476,69 @@ export class Game {
     this.watchPerformance(dt);
   }
 
-  private chooseInput(): KartInput {
-    if (this.mode !== 'race' || !this.race) return autopilot(this.kart, this.path, this.proj.s);
-    if (this.race.phase === 'countdown') return NO_INPUT;
-    if (this.race.phase === 'finished') return autopilot(this.kart, this.path, this.proj.s);
-    if (BOT) return autopilot(this.kart, this.path, this.proj.s);
-    return this.input.read();
-  }
-
   private tick(dt: number) {
-    const k = this.kart;
-    const input = this.chooseInput();
-    this.lastInput = input;
-    const surface = Math.abs(this.proj.lateral) <= this.def.width / 2 + 0.6 ? 'road' : 'grass';
-    const kartEvents = stepKart(k, input, { surface, onBoostPad: onBoostPad(this.track.pads, k.x, k.z) }, dt);
-
-    const desired = { x: k.vx * dt, y: k.vy * dt, z: k.vz * dt };
-    const res = this.physics.move(desired);
-    const impact = applyResolvedMovement(k, desired, res.moved, res.grounded, dt, res.wallNormal);
-    if (impact > 6 && this.mode === 'race') {
-      this.sound.bump(impact);
-      this.chase.addShake(Math.min(1, impact / 25));
-    }
-
-    const prevS = this.proj.s;
-    this.proj = this.path.project(k.x, k.z, this.proj.index);
-
-    if (this.race && this.mode === 'race') {
-      const events = this.race.update(dt, prevS, this.proj.s);
-      for (const e of events) this.onRaceEvent(e);
-      const sinceGo = this.race.phase === 'countdown' ? -this.race.countdown : this.race.raceTime;
-      const start = this.startTimer.result(sinceGo);
-      if (start) this.onStart(start);
-      if (this.race.phase === 'racing') {
-        this.recorder.record(this.race.currentLapTime, {
-          x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir,
-        });
-        this.checkWrongWay(dt);
+    const humanDriving = this.screen === 'race' && !BOT && this.player.finishTime === null;
+    const events = this.sim.step(dt, humanDriving ? this.input.read() : null);
+    if (this.screen !== 'title') {
+      for (const e of events) this.onSimEvent(e);
+      const p = this.player;
+      if (this.gameMode === 'timetrial' && p.race.phase === 'racing') {
+        const k = p.kart;
+        this.recorder.record(p.race.currentLapTime, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir });
+      }
+      if (this.screen === 'race' && p.race.phase === 'racing') this.checkWrongWay(dt);
+      // keep the results list fresh as rivals cross the line
+      if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
+        this.showRaceResults();
       }
     }
-    for (const e of kartEvents) this.onKartEvent(e);
     this.time += dt;
+  }
+
+  private onSimEvent(ev: SimEvent) {
+    const mine = ev.racer === this.player.index;
+    switch (ev.kind) {
+      case 'kart':
+        if (mine) this.onKartEvent(ev.e);
+        break;
+      case 'race':
+        if (mine) this.onRaceEvent(ev.e);
+        break;
+      case 'start':
+        if (mine) this.onStart(ev.e);
+        break;
+      case 'bump':
+        if (mine && this.screen === 'race') {
+          this.sound.bump(ev.impact);
+          this.chase.addShake(Math.min(1, ev.impact / (ev.withKart ? 15 : 25)));
+        }
+        break;
+    }
   }
 
   private onStart(r: StartResult) {
     this.ui.startHint(null);
     if (r.grade === 'early') {
-      this.kart.stallTime = r.stall;
       this.sound.stall();
       this.ui.toast('Too early! Engine stalled', 1300);
     } else if (r.boost > 0) {
-      addBoost(this.kart, r.boost);
       this.sound.boost();
       this.ui.toast(r.grade === 'perfect' ? 'PERFECT START!' : 'Good start!', 1300);
     }
   }
 
   private checkWrongWay(dt: number) {
-    const f = this.path.frameAt(this.proj.s);
-    const dot = Math.sin(this.kart.yaw) * f.tx + Math.cos(this.kart.yaw) * f.tz;
-    const speed = forwardSpeed(this.kart);
+    const p = this.player;
+    const f = this.world.path.frameAt(p.proj.s);
+    const dot = Math.sin(p.kart.yaw) * f.tx + Math.cos(p.kart.yaw) * f.tz;
+    const speed = forwardSpeed(p.kart);
     const wrong = (dot < -0.3 && speed > 2) || (dot > 0.3 && speed < -2);
     this.wrongWay = wrong ? this.wrongWay + dt : 0;
     this.ui.warn(this.wrongWay > 0.8 ? 'WRONG WAY!' : null);
   }
 
   private onKartEvent(e: KartEvent) {
-    if (this.mode !== 'race') return;
+    if (this.screen !== 'race') return;
     switch (e.type) {
       case 'hop':
         this.sound.hop();
@@ -473,7 +555,8 @@ export class Game {
   }
 
   private onRaceEvent(e: RaceEvent) {
-    const race = this.race!;
+    const race = this.player.race;
+    const tt = this.gameMode === 'timetrial';
     switch (e.type) {
       case 'countdown':
         this.ui.callout(String(e.value), 'big', 900);
@@ -485,16 +568,19 @@ export class Game {
         break;
       case 'lap': {
         this.sound.lap(e.best);
-        const isPbLap = this.pb.bestLapMs === null || e.lapMs < this.pb.bestLapMs;
-        if (isPbLap) {
-          this.pb.bestLapMs = e.lapMs;
-          savePersonalBest(this.def.id, this.pb);
+        let isPbLap = false;
+        if (tt) {
+          isPbLap = this.pb.bestLapMs === null || e.lapMs < this.pb.bestLapMs;
+          if (isPbLap) {
+            this.pb.bestLapMs = e.lapMs;
+            savePersonalBest(this.world.def.id, this.pb);
+          }
+          if (!this.ghostLap || e.lapMs < this.ghostLap.lapMs) {
+            this.ghostLap = this.recorder.finish(e.lapMs);
+            save(`ghost:${this.world.def.id}`, this.ghostLap);
+          }
+          this.recorder.reset();
         }
-        if (!this.ghostLap || e.lapMs < this.ghostLap.lapMs) {
-          this.ghostLap = this.recorder.finish(e.lapMs);
-          save(`ghost:${this.def.id}`, this.ghostLap);
-        }
-        this.recorder.reset();
         if (race.phase !== 'finished') {
           const next = race.lap;
           this.ui.callout(next === race.config.laps ? 'FINAL LAP' : `LAP ${next}`, 'small', 1100);
@@ -504,23 +590,33 @@ export class Game {
       }
       case 'finish': {
         this.sound.finish();
-        this.ui.callout('FINISH!', 'big', 1400);
-        this.mode = 'finished';
+        this.screen = 'finished';
         this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes };
-        const newPb = this.pb.totalMs === null || e.totalMs < this.pb.totalMs;
-        if (newPb) {
-          this.pb.totalMs = e.totalMs;
-          savePersonalBest(this.def.id, this.pb);
+        const place = this.player.place;
+        this.ui.callout(tt ? 'FINISH!' : place === 1 ? 'YOU WIN!' : `${UI.ordinal(place)}!`, 'big', 1600);
+        if (!tt && place <= 3) this.celebrate = place === 1 ? 3 : 1.5;
+        let newPb = false;
+        if (tt) {
+          newPb = this.pb.totalMs === null || e.totalMs < this.pb.totalMs;
+          if (newPb) {
+            this.pb.totalMs = e.totalMs;
+            savePersonalBest(this.world.def.id, this.pb);
+          }
         }
         this.ui.warn(null);
         this.chase.orbit = 0.25;
         window.clearTimeout(this.finishTimer);
         this.finishTimer = window.setTimeout(() => {
-          if (this.mode !== 'finished') return;
+          if (this.screen !== 'finished') return;
           this.ui.setRacing(false, this.touch);
           this.ui.boostVignette(false);
-          this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
-          void this.leaderboard.top(this.def.id, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
+          this.resultsShown = true;
+          if (tt) {
+            this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
+            void this.leaderboard.top(this.world.def.id, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
+          } else {
+            this.showRaceResults();
+          }
         }, 1700);
         break;
       }
@@ -528,44 +624,61 @@ export class Game {
     }
   }
 
+  private showRaceResults() {
+    const standings = this.sim.standings().map((r) => ({
+      name: r.spec.name,
+      color: r.spec.color,
+      timeMs: r.finishTime === null ? null : r.race.lapTimes.reduce((a, b) => a + b, 0),
+      you: r === this.player,
+    }));
+    this.ui.showRaceResults(standings, this.player.race.lapTimes);
+  }
+
   // ---------------------------------------------------------------- render
 
   private render(dt: number) {
     const alpha = this.paused ? 1 : this.accumulator / STEP;
-    const k = this.kart;
-    const v = this.view;
-    Object.assign(v, k);
-    v.x = this.prev.x + (k.x - this.prev.x) * alpha;
-    v.y = this.prev.y + (k.y - this.prev.y) * alpha;
-    v.z = this.prev.z + (k.z - this.prev.z) * alpha;
-    let dy = k.yaw - this.prev.yaw;
-    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    v.yaw = this.prev.yaw + dy * alpha;
+    for (const r of this.sim.racers) {
+      const k = r.kart;
+      const v = this.views[r.index]!;
+      Object.assign(v, k);
+      v.x = r.prev.x + (k.x - r.prev.x) * alpha;
+      v.y = r.prev.y + (k.y - r.prev.y) * alpha;
+      v.z = r.prev.z + (k.z - r.prev.z) * alpha;
+      let dy = k.yaw - r.prev.yaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      v.yaw = r.prev.yaw + dy * alpha;
+      const model = this.models[r.index]!;
+      model.update(v, dt, this.time);
+      if (dt > 0) this.emitEffects(r, v, model, dt);
+    }
 
-    this.kartModel.update(v, dt, this.time);
+    const p = this.player;
+    const v = this.views[p.index]!;
     this.updateGhost(dt);
     this.chase.update(v, dt, this.time);
-    this.track.update(this.time);
-    this.scenery.update(this.time);
-    if (dt > 0) this.emitEffects(v, dt);
+    this.world.track.update(this.time);
+    this.world.scenery.update(this.time);
+    if (dt > 0 && this.celebrate > 0) this.confetti(v, dt);
     this.sparks.update(dt, 9);
     this.smoke.update(dt, -1.5);
 
-    // Sun and its shadow box follow the kart
+    // Sun and its shadow box follow the player
     this.sun.position.set(v.x + 40, 70, v.z + 25);
     this.sun.target.position.set(v.x, 0, v.z);
 
-    const racing = this.mode === 'race' && this.race !== null;
+    const k = p.kart;
+    const racing = this.screen === 'race';
     const speedRatio = forwardSpeed(k) / TUNING.maxSpeed;
     this.sound.updateEngine(
       Math.abs(speedRatio),
-      this.lastInput.throttle,
+      p.lastInput.throttle,
       k.driftDir !== 0 ? k.driftLevel : -1,
-      (racing || this.mode === 'finished') && !this.paused,
+      (racing || this.screen === 'finished') && !this.paused,
     );
 
-    if (racing && this.race) {
-      const r = this.race;
+    if (racing) {
+      const r = p.race;
       this.ui.updateHud({
         lap: r.lap,
         laps: r.config.laps,
@@ -574,8 +687,9 @@ export class Game {
         speedKmh: (forwardSpeed(k) >= 0 ? horizontalSpeed(k) : 0) * 3.6,
         bestLapMs: this.pb.bestLapMs,
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
-        progress: r.phase === 'countdown' ? 0 : r.progress(this.proj.s),
+        progress: r.phase === 'countdown' ? 0 : r.progress(p.proj.s),
       });
+      if (this.gameMode === 'race') this.ui.setPlace(p.place);
       this.ui.boostVignette(k.boostPower > 0.3);
       if (this.hintTimer > 0 && r.phase === 'racing' && dt > 0) {
         this.hintTimer -= dt;
@@ -589,7 +703,7 @@ export class Game {
   private updateGhost(dt: number) {
     const race = this.race;
     const g = this.ghostLap;
-    const show = !!g && !!race && this.settings.ghost && this.mode === 'race'
+    const show = !!g && !!race && this.settings.ghost && this.screen === 'race' && this.gameMode === 'timetrial'
       && race.phase === 'racing' && race.currentLapTime < g.lapMs / 1000 + 0.5;
     this.ghostModel.setVisible(show);
     if (!show || !g || !race) return;
@@ -609,8 +723,11 @@ export class Game {
     this.ghostModel.update(gv, dt, this.time);
   }
 
-  private emitEffects(v: KartState, dt: number) {
-    const angle = v.yaw - this.kartModel.driftAngle;
+  private emitEffects(racer: Racer, v: KartState, model: KartModel, dt: number) {
+    // Skip particles for karts far from the camera; they'd be a few pixels.
+    const cam = this.chase.camera.position;
+    const far = Math.hypot(v.x - cam.x, v.z - cam.z) > 90;
+    const angle = v.yaw - model.driftAngle;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     const toWorld = (lx: number, ly: number, lz: number) => ({
@@ -624,14 +741,13 @@ export class Game {
 
     // Drift sparks + tyre marks
     const drifting = v.driftDir !== 0 && v.grounded;
-    this.kartModel.rearWheels.forEach((w, i) => {
+    model.rearWheels.forEach((w, i) => {
       const p = toWorld(w.x, 0.1, w.z);
-      this.skids.add(i as 0 | 1, drifting ? p : null);
-      if (!drifting) return;
+      this.skids.add(racer.index * 2 + i, drifting ? p : null);
+      if (!drifting || far) return;
       const count = Math.round((v.driftLevel > 0 ? 70 : 35) * dt + r() * 0.6);
       for (let n = 0; n < count; n++) {
-        const outward = -v.driftDir * (w.x > 0 ? 1 : -1);
-        const vx = back.x * (2 + r() * 3) + (r() - 0.5) * 3 + outward * 0;
+        const vx = back.x * (2 + r() * 3) + (r() - 0.5) * 3;
         const vz = back.z * (2 + r() * 3) + (r() - 0.5) * 3;
         if (v.driftLevel > 0) {
           this.sparks.emit(p.x, p.y + 0.1, p.z, vx, 2 + r() * 3, vz, DRIFT_COLORS[v.driftLevel], 0.22 + r() * 0.12, 0.25 + r() * 0.2);
@@ -640,11 +756,11 @@ export class Game {
         }
       }
     });
+    if (far) return;
 
-    // Boost exhaust
     // Stalled engine: puffs of dark smoke
     if (v.stallTime > 0) {
-      for (const e of this.kartModel.exhausts) {
+      for (const e of model.exhausts) {
         if (r() > dt * 14) continue;
         const p = toWorld(e.x, e.y, e.z - 0.3);
         this.smoke.emit(p.x, p.y, p.z, back.x * 1.5 + (r() - 0.5), 1 + r(), back.z * 1.5 + (r() - 0.5), STALL_SMOKE, 0.6 + r() * 0.4, 0.7);
@@ -654,7 +770,7 @@ export class Game {
     // Boost exhaust
     if (v.boostPower > 0.1) {
       const hot = v.boostTime > 0.8;
-      for (const e of this.kartModel.exhausts) {
+      for (const e of model.exhausts) {
         const p = toWorld(e.x, e.y, e.z - 0.6);
         for (let n = 0; n < 2; n++) {
           this.sparks.emit(
@@ -666,13 +782,28 @@ export class Game {
       }
     }
 
-    // Grass dust
-    if (Math.abs(this.proj.lateral) > this.def.width / 2 + 0.6 && speed > 4) {
-      for (const w of this.kartModel.rearWheels) {
+    // Dust off the road
+    if (Math.abs(racer.proj.lateral) > this.world.def.width / 2 + 0.6 && speed > 4) {
+      const dust = this.dust.setHex(this.world.def.palette.dust ?? 0xb9a77a);
+      for (const w of model.rearWheels) {
         if (r() > speed * dt * 1.2) continue;
         const p = toWorld(w.x, 0.15, w.z);
-        this.smoke.emit(p.x, p.y, p.z, back.x * 2 + (r() - 0.5), 0.8 + r(), back.z * 2 + (r() - 0.5), GRASS_DUST, 0.9 + r() * 0.5, 0.6);
+        this.smoke.emit(p.x, p.y, p.z, back.x * 2 + (r() - 0.5), 0.8 + r(), back.z * 2 + (r() - 0.5), dust, 0.9 + r() * 0.5, 0.6);
       }
+    }
+  }
+
+  private readonly dust = new Color();
+
+  /** Confetti fountain over the kart for a podium finish. */
+  private confetti(v: KartState, dt: number) {
+    this.celebrate = Math.max(0, this.celebrate - dt);
+    const r = Math.random;
+    const count = Math.round(140 * dt + r());
+    for (let i = 0; i < count; i++) {
+      const c = CONFETTI[Math.floor(r() * CONFETTI.length)]!;
+      const a = r() * Math.PI * 2;
+      this.sparks.emit(v.x, v.y + 2, v.z, Math.cos(a) * (2 + r() * 4), 7 + r() * 6, Math.sin(a) * (2 + r() * 4), c, 0.35 + r() * 0.2, 1.2 + r() * 0.6);
     }
   }
 
@@ -694,5 +825,31 @@ export class Game {
   }
 }
 
-const GRASS_DUST = new Color(0xb9a77a);
 const STALL_SMOKE = new Color(0x55585f);
+const CONFETTI = [0xffd23f, 0xff4d4d, 0x46b4ff, 0x36c275, 0xd36bff, 0xffffff].map((c) => new Color(c));
+
+type FsDoc = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+type FsEl = HTMLElement & { webkitRequestFullscreen?: () => void };
+
+function fullscreenSupported(): boolean {
+  const d = document as FsDoc;
+  return !!(d.fullscreenEnabled || d.webkitFullscreenEnabled);
+}
+
+function isFullscreen(): boolean {
+  const d = document as FsDoc;
+  return !!(d.fullscreenElement || d.webkitFullscreenElement);
+}
+
+function toggleFullscreen() {
+  const d = document as FsDoc;
+  const el = document.documentElement as FsEl;
+  if (isFullscreen()) {
+    if (d.exitFullscreen) void d.exitFullscreen();
+    else d.webkitExitFullscreen?.();
+  } else if (el.requestFullscreen) {
+    el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  } else {
+    el.webkitRequestFullscreen?.();
+  }
+}

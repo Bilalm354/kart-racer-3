@@ -9,7 +9,7 @@ const out = new URL('./screenshots/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 const errors = [];
 
-async function run(name, contextOptions, { fullRace }) {
+async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext(contextOptions);
   const page = await ctx.newPage();
@@ -17,11 +17,14 @@ async function run(name, contextOptions, { fullRace }) {
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   await page.goto(`${base}?test&bot`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+  if (track) await page.click(`[data-track="${track}"]`);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${out}${name}-title.png` });
-  await page.click('[data-action="race"]');
+  await page.click(`[data-action="${mode}"]`);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}${name}-countdown.png` });
+  const karts = await page.evaluate(() => window.__game.racers.length);
+  if (karts !== (mode === 'race' ? 4 : 1)) errors.push(`${name}: expected ${mode === 'race' ? 4 : 1} karts, got ${karts}`);
   await page.waitForTimeout(6000);
   await page.screenshot({ path: `${out}${name}-racing.png` });
   // grab a frame mid-drift for a look at the sparks
@@ -29,16 +32,23 @@ async function run(name, contextOptions, { fullRace }) {
   await page.screenshot({ path: `${out}${name}-drift.png` });
   const state = await page.evaluate(() => {
     const g = window.__game;
-    return { phase: g.race?.phase, lap: g.race?.lap, s: g.proj.s, speed: Math.hypot(g.kart.vx, g.kart.vz) };
+    return { phase: g.race?.phase, lap: g.race?.lap, s: g.proj.s, speed: Math.hypot(g.kart.vx, g.kart.vz), place: g.player.place };
   });
   console.log(name, state);
   if (fullRace) {
     await page.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
-    await page.waitForTimeout(600);
-    await page.fill('#name-input', 'Bot');
-    await page.click('#submit-form button');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(800);
     await page.screenshot({ path: `${out}${name}-results.png` });
+    if (mode === 'race') {
+      const rows = await page.locator('#results-standings li').count();
+      if (rows !== 4) errors.push(`${name}: results show ${rows} racers, expected 4`);
+      if (!(await page.isVisible('#results-podium'))) errors.push(`${name}: no podium`);
+    } else {
+      await page.fill('#name-input', 'Bot');
+      await page.click('#submit-form button');
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${out}${name}-results-submitted.png` });
+    }
     const res = await page.evaluate(() => window.__game.lastResult);
     console.log(name, 'result', res);
   }
@@ -51,7 +61,7 @@ async function keyboardDrift() {
   page.on('pageerror', (e) => errors.push(`keyboard: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
-  await page.click('[data-action="race"]');
+  await page.click('[data-action="timetrial"]');
   // rocket start: press W right as the countdown ends
   await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
   await page.keyboard.down('KeyW');
@@ -86,7 +96,7 @@ async function phoneDrive() {
   page.on('pageerror', (e) => errors.push(`phone-drive: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
-  await page.tap('[data-action="race"]');
+  await page.tap('[data-action="timetrial"]');
   await page.waitForTimeout(5000);
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), yaw: g.kart.yaw, steer: g.kart.steer }; });
   const moving = await k();
@@ -108,8 +118,11 @@ async function phoneDrive() {
 await phoneDrive();
 await keyboardDrift();
 await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
+await run('desktop-tt', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1', mode: 'timetrial' });
 await run('phone-landscape', { ...devices['iPhone 13 landscape'] }, { fullRace: false });
 await run('phone-portrait', { ...devices['iPhone 13'] }, { fullRace: false });
+await run('android-portrait', { ...devices['Pixel 7'] }, { fullRace: false, track: 'dune-canyon' });
+await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
 
 if (errors.length) {
   console.error('Console errors:\n' + errors.join('\n'));

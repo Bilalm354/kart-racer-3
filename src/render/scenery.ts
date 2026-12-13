@@ -3,6 +3,7 @@ import {
   InstancedMesh, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry,
 } from 'three';
 import type { TrackPath } from '../track/trackPath';
+import { addCanyonProps } from './canyonScenery';
 
 /** Small deterministic PRNG so the scenery is the same on every visit. */
 export function mulberry32(seed: number): () => number {
@@ -87,83 +88,91 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
   ground.position.x = cx;
   ground.position.z = cz;
 
-  // Trees: scattered around, but never on or right next to the track.
-  const minClear = def.width / 2 + def.verge + 4;
-  const treeSpots: { x: number; z: number; s: number }[] = [];
-  const wanted = lowDetail ? 160 : 320;
-  for (let tries = 0; treeSpots.length < wanted && tries < 6000; tries++) {
-    const x = cx + (rand() - 0.5) * spanX;
-    const z = cz + (rand() - 0.5) * spanZ;
-    const p = path.project(x, z);
-    if (Math.abs(p.lateral) < minClear) continue;
-    treeSpots.push({ x, z, s: 0.7 + rand() * 0.9 });
-  }
-  const trunkGeo = new CylinderGeometry(0.35, 0.5, 2.4, 5);
-  trunkGeo.translate(0, 1.2, 0);
-  const leafGeo = new ConeGeometry(2.2, 5.5, 6);
-  leafGeo.translate(0, 4.8, 0);
-  const trunks = new InstancedMesh(
-    trunkGeo,
-    new MeshStandardMaterial({ color: 0x8a5a3b, flatShading: true }),
-    treeSpots.length,
-  );
-  const leaves = new InstancedMesh(
-    leafGeo,
-    new MeshStandardMaterial({ flatShading: true, roughness: 0.9 }),
-    treeSpots.length,
-  );
-  const greens = [0x2f9e57, 0x3fb36a, 0x248a4c, 0x58c16f].map((c) => new Color(c));
-  const d = new Object3D();
-  treeSpots.forEach((t, i) => {
-    d.position.set(t.x, 0, t.z);
-    d.rotation.set(0, rand() * Math.PI, 0);
-    d.scale.setScalar(t.s);
-    d.updateMatrix();
-    trunks.setMatrixAt(i, d.matrix);
-    leaves.setMatrixAt(i, d.matrix);
-    leaves.setColorAt(i, greens[i % greens.length]!);
-  });
-  trunks.castShadow = leaves.castShadow = !lowDetail;
-  group.add(trunks, leaves);
-
-  // Rocks
-  const rocks = new InstancedMesh(
-    new DodecahedronGeometry(1, 0),
-    new MeshStandardMaterial({ color: 0x9aa0a8, flatShading: true }),
-    40,
-  );
-  for (let i = 0; i < 40; i++) {
-    let x = 0;
-    let z = 0;
-    for (let k = 0; k < 20; k++) {
-      x = cx + (rand() - 0.5) * spanX;
-      z = cz + (rand() - 0.5) * spanZ;
-      if (Math.abs(path.project(x, z).lateral) > minClear) break;
+  function addMeadowProps() {
+    // Trees: scattered around, but never on or right next to the track.
+    const treeSpots: { x: number; z: number; s: number }[] = [];
+    const wanted = lowDetail ? 160 : 320;
+    for (let tries = 0; treeSpots.length < wanted && tries < 6000; tries++) {
+      const x = cx + (rand() - 0.5) * spanX;
+      const z = cz + (rand() - 0.5) * spanZ;
+      const p = path.project(x, z);
+      if (Math.abs(p.lateral) < minClear) continue;
+      treeSpots.push({ x, z, s: 0.7 + rand() * 0.9 });
     }
-    d.position.set(x, 0.2, z);
-    d.rotation.set(rand() * 3, rand() * 3, rand() * 3);
-    d.scale.set(1 + rand() * 1.5, 0.6 + rand(), 1 + rand() * 1.5);
-    d.updateMatrix();
-    rocks.setMatrixAt(i, d.matrix);
-  }
-  group.add(rocks);
+    const trunkGeo = new CylinderGeometry(0.35, 0.5, 2.4, 5);
+    trunkGeo.translate(0, 1.2, 0);
+    const leafGeo = new ConeGeometry(2.2, 5.5, 6);
+    leafGeo.translate(0, 4.8, 0);
+    const trunks = new InstancedMesh(
+      trunkGeo,
+      new MeshStandardMaterial({ color: 0x8a5a3b, flatShading: true }),
+      treeSpots.length,
+    );
+    const leaves = new InstancedMesh(
+      leafGeo,
+      new MeshStandardMaterial({ flatShading: true, roughness: 0.9 }),
+      treeSpots.length,
+    );
+    const greens = [0x2f9e57, 0x3fb36a, 0x248a4c, 0x58c16f].map((c) => new Color(c));
+    const d = new Object3D();
+    treeSpots.forEach((t, i) => {
+      d.position.set(t.x, 0, t.z);
+      d.rotation.set(0, rand() * Math.PI, 0);
+      d.scale.setScalar(t.s);
+      d.updateMatrix();
+      trunks.setMatrixAt(i, d.matrix);
+      leaves.setMatrixAt(i, d.matrix);
+      leaves.setColorAt(i, greens[i % greens.length]!);
+    });
+    trunks.castShadow = leaves.castShadow = !lowDetail;
+    group.add(trunks, leaves);
 
-  // Mountains on the horizon
-  const mountainMat = new MeshStandardMaterial({ flatShading: true, roughness: 1 });
-  const mountains = new InstancedMesh(new ConeGeometry(1, 1, 5), mountainMat, 26);
-  const mountainColors = [0x7f9cc2, 0x8fb0d4, 0x6e8bb3].map((c) => new Color(c));
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + rand() * 0.2;
-    const r = 600 + rand() * 120;
-    const h = 90 + rand() * 120;
-    d.position.set(cx + Math.cos(a) * r, h / 2 - 5, cz + Math.sin(a) * r);
-    d.rotation.set(0, rand() * Math.PI, 0);
-    d.scale.set(110 + rand() * 80, h, 110 + rand() * 80);
-    d.updateMatrix();
-    mountains.setMatrixAt(i, d.matrix);
-    mountains.setColorAt(i, mountainColors[i % 3]!);
+    // Rocks
+    const rocks = new InstancedMesh(
+      new DodecahedronGeometry(1, 0),
+      new MeshStandardMaterial({ color: 0x9aa0a8, flatShading: true }),
+      40,
+    );
+    for (let i = 0; i < 40; i++) {
+      let x = 0;
+      let z = 0;
+      for (let k = 0; k < 20; k++) {
+        x = cx + (rand() - 0.5) * spanX;
+        z = cz + (rand() - 0.5) * spanZ;
+        if (Math.abs(path.project(x, z).lateral) > minClear) break;
+      }
+      d.position.set(x, 0.2, z);
+      d.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+      d.scale.set(1 + rand() * 1.5, 0.6 + rand(), 1 + rand() * 1.5);
+      d.updateMatrix();
+      rocks.setMatrixAt(i, d.matrix);
+    }
+    group.add(rocks);
+
+    // Mountains on the horizon
+    const mountainMat = new MeshStandardMaterial({ flatShading: true, roughness: 1 });
+    const mountains = new InstancedMesh(new ConeGeometry(1, 1, 5), mountainMat, 26);
+    const mountainColors = [0x7f9cc2, 0x8fb0d4, 0x6e8bb3].map((c) => new Color(c));
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2 + rand() * 0.2;
+      const r = 600 + rand() * 120;
+      const h = 90 + rand() * 120;
+      d.position.set(cx + Math.cos(a) * r, h / 2 - 5, cz + Math.sin(a) * r);
+      d.rotation.set(0, rand() * Math.PI, 0);
+      d.scale.set(110 + rand() * 80, h, 110 + rand() * 80);
+      d.updateMatrix();
+      mountains.setMatrixAt(i, d.matrix);
+      mountains.setColorAt(i, mountainColors[i % 3]!);
+    }
+    group.add(mountains);
   }
-  group.add(mountains);
+
+  const minClear = def.width / 2 + def.verge + 4;
+  if (def.theme === 'canyon') {
+    addCanyonProps(group, path, { cx, cz, spanX, spanZ, minClear, rand, lowDetail });
+  } else {
+    addMeadowProps();
+  }
 
   // Clouds
   const clouds = new Group();

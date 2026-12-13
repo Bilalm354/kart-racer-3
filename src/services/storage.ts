@@ -21,12 +21,16 @@ export function save(key: string, value: unknown): void {
   }
 }
 
+import type { Difficulty } from '../sim/rivals';
+
 export interface Settings {
   muted: boolean;
   ghost: boolean;
   quality: 'auto' | 'high' | 'low';
   name: string;
   kartColor: number;
+  difficulty: Difficulty;
+  trackId: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,6 +39,8 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto',
   name: '',
   kartColor: 0,
+  difficulty: 'easy',
+  trackId: 'meadow-loop',
 };
 
 export function loadSettings(): Settings {

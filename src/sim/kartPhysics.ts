@@ -58,6 +58,8 @@ export interface KartState {
 export interface StepEnv {
   surface: Surface;
   onBoostPad: boolean;
+  /** top-speed multiplier, for AI difficulty (default 1) */
+  speedScale?: number;
 }
 
 export type KartEvent =
@@ -266,6 +268,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   const onGrass = env.surface === 'grass';
   let cap = T.maxSpeed * (onGrass ? T.grassSpeedFactor + (1 - T.grassSpeedFactor) * power : 1);
   cap *= 1 + (T.boostSpeedFactor - 1) * power;
+  cap *= env.speedScale ?? 1;
 
   // --- Longitudinal. Braking always wins, even over a boost.
   if (input.brake > 0) {

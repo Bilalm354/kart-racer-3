@@ -5,24 +5,16 @@ import {
 } from 'three';
 import type { TrackPath } from './trackPath';
 import { computeWalls, type WallSegment } from './walls';
+import { placePads, type BoostPadSpot } from './pads';
 
 export type { WallSegment };
 
 
-export interface BoostPad {
-  s: number;
-  lateral: number;
-  x: number;
-  z: number;
-  yaw: number;
-  halfLength: number;
-  halfWidth: number;
-}
 
 export interface BuiltTrack {
   group: Group;
   walls: WallSegment[];
-  pads: BoostPad[];
+  pads: BoostPadSpot[];
   /** call every frame to animate pads etc. */
   update(time: number): void;
 }
@@ -234,19 +226,14 @@ export function buildTrack(path: TrackPath): BuiltTrack {
   // --- Boost pads
   const chevron = chevronTexture();
   const padMat = new MeshBasicMaterial({ map: chevron });
-  const pads: BoostPad[] = def.boostPads.map((p) => {
-    const s = path.wrap(p.at * path.length + startS);
-    const f = path.frameAt(s);
-    const x = f.x + f.rx * p.lateral;
-    const z = f.z + f.rz * p.lateral;
-    const yaw = Math.atan2(f.tx, f.tz);
-    const mesh = new Mesh(new PlaneGeometry(3.2, 5), padMat);
+  const pads = placePads(path);
+  for (const p of pads) {
+    const mesh = new Mesh(new PlaneGeometry(p.halfWidth * 2, p.halfLength * 2), padMat);
     mesh.rotation.order = 'YXZ';
-    mesh.rotation.set(-Math.PI / 2, yaw + Math.PI, 0);
-    mesh.position.set(x, 0.05, z);
+    mesh.rotation.set(-Math.PI / 2, p.yaw + Math.PI, 0);
+    mesh.position.set(p.x, 0.05, p.z);
     group.add(mesh);
-    return { s, lateral: p.lateral, x, z, yaw, halfLength: 2.5, halfWidth: 1.6 };
-  });
+  }
 
   return {
     group,
@@ -256,16 +243,4 @@ export function buildTrack(path: TrackPath): BuiltTrack {
       chevron.offset.y = -time * 1.6;
     },
   };
-}
-
-/** Is a point on one of the pads? */
-export function onBoostPad(pads: BoostPad[], x: number, z: number): boolean {
-  for (const p of pads) {
-    const dx = x - p.x;
-    const dz = z - p.z;
-    const along = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw);
-    const side = -dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw);
-    if (Math.abs(along) <= p.halfLength && Math.abs(side) <= p.halfWidth + 0.4) return true;
-  }
-  return false;
 }

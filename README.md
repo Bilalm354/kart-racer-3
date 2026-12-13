@@ -1,13 +1,13 @@
 # Kart Racer
 
-A playful low-poly kart racer that runs in the browser, on desktop and phones. Drift through corners to charge a boost, hit the boost pads, and race the ghost of your best lap.
+A playful low-poly kart racer that runs in the browser, on desktop and phones. Race three AI rivals on Easy, Medium or Hard, or set a Time Trial against the ghost of your best lap. Drift through corners to charge a boost, nail the rocket start, and hit the boost pads.
 
 Built with **TypeScript**, **three.js** and **Vite**. No 3D model or audio files: the karts, track, scenery and sound are all generated in code, so the whole game is about 155 KB gzipped.
 
 ## Play
 
-- **Desktop:** <kbd>W</kbd> go, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>S</kbd> brake or reverse, hold <kbd>Space</kbd> while turning to drift (release to boost), <kbd>Esc</kbd> pause, <kbd>R</kbd> restart.
-- **Phone:** the kart drives itself. Drag on the left half to steer; hold **DRIFT** through corners; **BRAKE** to slow down.
+- **Desktop:** <kbd>W</kbd> go, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>S</kbd> brake or reverse, hold <kbd>Space</kbd> while turning to drift (release to boost), <kbd>Esc</kbd> pause, <kbd>R</kbd> restart. Arrow keys work too. Press <kbd>W</kbd> right on **GO!** for a rocket start.
+- **Phone (portrait or landscape):** the kart drives itself. Drag on the left half to steer; hold **DRIFT** through corners; **BRAKE** to slow down; tap the screen on **GO!** for a rocket start. A full-screen button appears where the browser supports it.
 
 ### The skill part
 
