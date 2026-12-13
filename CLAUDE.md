@@ -1,0 +1,90 @@
+# CLAUDE.md
+
+**Kart Racer 3**: a playful low-poly arcade kart racer for desktop and phones, built as a portfolio piece (it should impress a recruiter who opens the link on a phone). TypeScript, three.js, Vite. All karts, tracks, scenery and sound are generated in code: no model, texture or audio files. Read this first; README.md is the player/recruiter-facing overview.
+
+**Keep this file current.** When a change makes anything here wrong or incomplete (new module, command, architecture rule, deploy step, or a lesson worth not relearning), update this file in the same commit. Keep it short: facts a new session needs, not a changelog.
+
+## Commands
+
+```bash
+npm run dev         # http://localhost:5173
+npm test            # Vitest unit tests (Node, no browser)
+npm run lint
+npm run typecheck
+npm run build       # tsc + vite build -> dist/
+npx tsx scripts/track-lab.ts   # track numbers + SVG plan of each track in scripts/out/ (gitignored)
+npx tsx scripts/sim-lab.ts     # autopilot laps per track: lap times, drifts, boosts, worst line
+node scripts/svg-to-png.mjs scripts/out/<id>.svg   # view a track plan as PNG
+```
+
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on pushes to main and on PRs. Run all four before committing.
+
+**Browser smoke test** (`e2e/smoke.mjs`, not in CI). Run it when touching input, UI flow, rendering or anything phone-specific:
+- In cloud sessions Playwright and Chromium are installed globally, but ESM `import 'playwright'` won't find them. Once per session: `ln -sf "$(npm root -g)/playwright" node_modules/playwright`.
+- Build, then start `npx vite preview --port 4173 --strictPort` as a background task (a plain `&` gets killed with the shell; background tasks also time out, so restart it if e2e reports `ERR_CONNECTION_REFUSED`).
+- `npm run e2e`, or `FULL=1 npm run e2e` to also race 3 laps with the autopilot (about 2 minutes).
+- It checks a phone driving with no autopilot, a keyboard rocket start, drift and pause, then desktop and two phone sizes. Screenshots go to `e2e/screenshots/` (gitignored); only look at the ones you need, since images are expensive.
+
+URL flags: `?test` exposes `window.__game`; `?bot` lets the autopilot drive the race.
+
+Vitest hides `console.log` from passing tests. For numbers while tuning, use `scripts/sim-lab.ts` / `track-lab.ts`, not logging in tests.
+
+## Architecture rules
+
+```
+input (core/input.ts) / autopilot (sim/autopilot.ts, follows track/racingLine.ts)
+   -> sim/kartPhysics.ts   arcade handling: desired velocity, drift, boost, stall
+   -> core/physics.ts      collision: kart circle vs wall capsules (track/walls.ts), slides along walls
+   -> sim/race.ts          countdown, ordered checkpoints, laps, timing
+   -> sim/startBoost.ts    rocket start judged against GO
+   -> game.ts              glue -> render/* (three.js), ui/ui.ts (DOM HUD), audio/sound.ts (Web Audio synth)
+```
+
+- **The simulation is pure TS.** `src/sim`, `src/core/physics.ts`, `track/trackPath.ts`, `track/walls.ts` and `track/racingLine.ts` must not touch three.js scene objects, the DOM or `window`. (`trackPath.ts` uses three's `CatmullRomCurve3` maths only.) This lets tests run whole races in Node and could later run on a server for multiplayer.
+- **Fixed 60 Hz timestep** (`STEP` in `game.ts`); rendering interpolates between steps. Race time counts sim steps, never wall-clock time. Never feed frame `dt` into simulation code.
+- **No physics engine, on purpose.** Rapier was tried and dropped: about 1.2 MB gzipped of WASM, and the game must load fast on phones. Collision goes through the `CollisionWorld` interface in `core/physics.ts`, the seam for an engine if ramps or kart-to-kart contact ever need one.
+- **Tracks are data** (`src/track/tracks.ts`). Two ways to describe one:
+  - `layout`: turtle-style pieces (`{ straight: m }`, `{ turn: deg, r: m }`, positive turn = left) that must close the loop. Preferred, because "a 17 m hairpin" is exact.
+  - `points`: Catmull-Rom control points, with `scale`.
+
+  Either becomes a closed centripetal Catmull-Rom spline. `TrackPath` samples it every ~1.5 m (position, tangent, distance `s`, signed curvature). `walls.ts` computes barrier segments (pulled in on the inside of tight bends so they never fold or reach the road). `buildTrack.ts` turns path and walls into three.js meshes ("ribbons" for road, lines and curbs; instanced barriers). `racingLine.ts` computes the fast line the autopilot follows. Nothing about tracks is stored; they are rebuilt on load.
+- **Axes:** Y up, yaw 0 faces +Z, forward = (sin yaw, 0, cos yaw), right = (-cos yaw, 0, sin yaw), positive steer = right = yaw decreasing. Positive curvature and positive `turn` = left. Sign mistakes here are the most common bug.
+- **Leaderboard** only through the `LeaderboardService` interface (`services/leaderboard.ts`), always with a localStorage fallback so the game never breaks. Settings, personal bests and ghost laps (20 Hz) are localStorage via `services/storage.ts`, keyed by track id.
+- **Performance matters on phones:** `InstancedMesh` for repeated objects, pooled particles (`render/effects.ts`), pixel ratio capped and auto-lowered (`watchPerformance`), bundle ~155 KB gzipped. Ask before adding a runtime dependency.
+- **Touch:** on touch the kart auto-accelerates (`Input.touchActive`, on for `pointer: coarse` and after any touch). Left half drag = steer; DRIFT and BRAKE buttons. Anything new must be playable with touch alone.
+- No UI framework: HUD and menus are plain DOM in `index.html` + `ui/ui.ts` + `src/style.css`.
+- TS is strict with `noUncheckedIndexedAccess`; array reads need `!` or a check.
+
+## Tests that guard the game feel
+
+Don't loosen these to get green; fix the tuning or the track instead.
+
+- `tests/track.test.ts`, for every track in `TRACKS`:
+  - min corner radius must exceed `width/2 + verge`
+  - at least two hairpins and a long straight
+  - the loop closes
+  - no barrier on the road
+  - the autopilot finishes inside the barriers with an average lap of 20–70 s
+  - drifting well beats never drifting by more than 2%
+- `tests/kartPhysics.test.ts`: acceleration eases in, boosts ramp in and taper out, drift radius suits hairpins and sweepers at any speed, grip steering at top speed is too wide for a hairpin, stall.
+- `tests/startBoost.test.ts`: rocket start grading; mashing doesn't help.
+
+Add a test with any new mechanic. Add an e2e check for anything that only breaks in a real browser: the phone auto-accelerate bug passed every unit test.
+
+## Git and deploy
+
+- Repo `Bilalm354/kart-racer-3`, default branch `main`. Commit with the session's identity, never as the owner.
+- Vercel project `kart-racer-3` (team `bilal-and-haffi`) builds every push to `main` to production at https://kart-racer-3.vercel.app; other branches get preview URLs. `vercel.json`: Vite, `dist/`, immutable cache for `/assets/*`. After pushing, check the deployment reaches READY (Vercel MCP tools, if connected).
+- **Every Vercel URL, production included, is behind Vercel login** for now (Deployment Protection "all except custom domains" and no custom domain). Making it public is the owner's call: Project → Settings → Deployment Protection → Standard Protection. The GitHub repo is private for the same reason.
+- No leaderboard backend is configured, so production uses localStorage. The plan is Neon Postgres behind Vercel API routes, with server-side validation. `supabase/migrations/0001_race_times.sql` and `SupabaseLeaderboard` are the earlier option and can be removed once Neon is in.
+
+## Map of `src/game.ts` (largest file, ~700 lines)
+
+The constructor builds the renderer, lights, track, scenery, karts and collision world. Then:
+- `bindUi` / `showTitle` / `startRace` / `setPaused`: screen flow
+- `frame`: accumulator loop, calling `tick` (one sim step: input, start boost, kart, collision, race, ghost recording)
+- `onKartEvent` / `onRaceEvent`: sound, effects, HUD
+- `render`: interpolation, camera, ghost, effects
+- `watchPerformance`: auto quality
+
+Before a feature makes it much bigger (AI rivals will), first extract the screen flow or the per-kart update into their own modules, with no behaviour change.

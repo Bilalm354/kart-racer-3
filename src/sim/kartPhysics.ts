@@ -1,10 +1,10 @@
 /**
  * Arcade kart handling model.
  *
- * Pure and deterministic: no three.js or Rapier objects in here, so it can be
- * unit tested and, later, run on a server for multiplayer. It works out the
- * velocity the kart *wants*. The game then hands that to the physics engine,
- * which resolves collisions with walls and the ground.
+ * Pure and deterministic: no three.js, DOM or browser objects in here, so it
+ * can be unit tested and, later, run on a server for multiplayer. It works out
+ * the velocity the kart *wants*. The game then hands that to the collision
+ * world (core/physics.ts), which resolves walls and the ground.
  *
  * Conventions: Y is up. Heading `yaw` 0 faces +Z, and the forward vector is
  * (sin yaw, 0, cos yaw). Steering right is a positive `steer`.
