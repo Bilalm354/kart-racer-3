@@ -135,10 +135,9 @@ URL flags: `?test` exposes `window.__game`, and `?bot` lets the autopilot race f
 
 Without a database, times are saved on the player's device. To share one leaderboard:
 
-1. In Vercel, open the project → **Storage** → **Create Database** → **Neon** (Serverless Postgres) → pick a region near `iad1` → **Connect** to `kart-racer-3` for all environments. This adds `DATABASE_URL` to the project.
-2. Create the table: open the database in Neon (Storage → the database → **Open in Neon**) → **SQL Editor**, paste `db/migrations/0001_scores.sql`, and run it. Or: `psql "$DATABASE_URL" -f db/migrations/0001_scores.sql`.
-3. Optional: add `SCORES_IP_SALT` (any random string) under Settings → Environment Variables.
-4. Redeploy. `GET /api/scores?track=meadow-loop` should return `{"entries":[]}` instead of `{"configured":false,...}`.
+1. In Vercel, open the project → **Storage** → **Create Database** → **Neon** → pick a region near `iad1` → **Connect** to `kart-racer-3` for all environments. This adds `DATABASE_URL` to the project.
+2. Optional: add `SCORES_IP_SALT` (any random string) under Settings → Environment Variables.
+3. Redeploy. The API creates its `scores` table itself on first use (`src/shared/schema.ts`, same as `db/migrations/0001_scores.sql`), so there's nothing to run by hand. `GET /api/scores?track=meadow-loop` should return `{"entries":[]}` instead of `{"configured":false,...}`.
 
 Only Time Trial times are submitted. The track limits the server checks are generated from the track data (`npx tsx scripts/gen-track-rules.ts`, kept in sync by a test).
 

@@ -1,6 +1,6 @@
 -- Kart Racer 3 leaderboard (Postgres / Neon).
 -- Only api/scores.ts talks to this table; the browser never sees DATABASE_URL.
--- Apply once: psql "$DATABASE_URL" -f db/migrations/0001_scores.sql
+-- The API applies this itself on first use (src/shared/schema.ts); run it by hand only if you prefer:
 -- (or paste into the Neon console's SQL Editor). Safe to re-run.
 
 create table if not exists scores (

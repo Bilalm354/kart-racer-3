@@ -1,10 +1,20 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { SCHEMA_STATEMENTS } from '../src/shared/schema';
 import { computeTrackRules } from '../src/shared/computeTrackRules';
 import { cleanName, validateSubmission } from '../src/shared/scoreRules';
 import { handleScores, RATE_LIMITS, type Db, type ScoreRow } from '../src/shared/scoresApi';
 import { TRACK_RULES } from '../src/shared/trackRules';
 
 const good = { trackId: 'meadow-loop', name: 'Ada', totalMs: 104_850, lapTimes: [36_050, 34_400, 34_400] };
+
+describe('database schema', () => {
+  it('the code and db/migrations/0001_scores.sql create the same table', () => {
+    const norm = (t: string) => t.replace(/--.*$/gm, '').replace(/\s+/g, ' ').replace(/ ?([(),]) ?/g, '$1').replace(/ ?; ?/g, ';').replace(/;$/, '').trim().toLowerCase();
+    const sql = norm(readFileSync(new URL('../db/migrations/0001_scores.sql', import.meta.url), 'utf8'));
+    expect(sql).toBe(norm(SCHEMA_STATEMENTS.join(';')));
+  });
+});
 
 describe('score rules', () => {
   it('generated track table is up to date (run scripts/gen-track-rules.ts)', () => {

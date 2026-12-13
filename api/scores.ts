@@ -5,12 +5,20 @@
  * answers 503 and the game keeps scores on the device.
  */
 import { neon } from '@neondatabase/serverless';
+import { SCHEMA_STATEMENTS } from '../src/shared/schema.js';
 import { handleScores, type Db } from '../src/shared/scoresApi.js';
 
 function neonDb(url: string): Db {
   const sql = neon(url);
+  // Create the table the first time this function instance runs (idempotent).
+  let ready: Promise<unknown> | null = null;
+  const ensure = () => (ready ??= Promise.all(SCHEMA_STATEMENTS.map((q) => sql.query(q))).catch((e) => {
+    ready = null;
+    throw e;
+  }));
   return {
     async top(trackId, limit) {
+      await ensure();
       const rows = await sql`
         select name, total_ms, best_lap_ms, created_at from (
           select distinct on (lower(name)) name, total_ms, best_lap_ms, created_at
@@ -27,10 +35,12 @@ function neonDb(url: string): Db {
       }));
     },
     async countSince(ipHash, since) {
+      await ensure();
       const rows = await sql`select count(*)::int as n from scores where ip_hash = ${ipHash} and created_at > ${since.toISOString()}`;
       return Number(rows[0]?.n ?? 0);
     },
     async insert(s) {
+      await ensure();
       await sql`
         insert into scores (track_id, name, total_ms, best_lap_ms, lap_ms, replay, ip_hash)
         values (${s.trackId}, ${s.name}, ${s.totalMs}, ${s.bestLapMs}, ${s.lapTimes}, ${s.replay === undefined ? null : JSON.stringify(s.replay)}::jsonb, ${s.ipHash})`;
