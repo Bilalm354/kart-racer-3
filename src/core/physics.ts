@@ -1,4 +1,4 @@
-import type { WallSegment } from '../track/buildTrack';
+import type { WallSegment } from '../track/walls';
 
 export const KART_RADIUS = 0.85;
 const WALL_HALF_THICKNESS = 0.5;

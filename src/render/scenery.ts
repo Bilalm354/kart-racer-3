@@ -77,13 +77,23 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
   ground.receiveShadow = true;
   group.add(ground);
 
+  // Everything is laid out around the track's bounding box.
+  const xs = path.samples.map((p) => p.x);
+  const zs = path.samples.map((p) => p.z);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const spanX = Math.max(...xs) - Math.min(...xs) + 200;
+  const spanZ = Math.max(...zs) - Math.min(...zs) + 200;
+  ground.position.x = cx;
+  ground.position.z = cz;
+
   // Trees: scattered around, but never on or right next to the track.
   const minClear = def.width / 2 + def.verge + 4;
   const treeSpots: { x: number; z: number; s: number }[] = [];
   const wanted = lowDetail ? 160 : 320;
   for (let tries = 0; treeSpots.length < wanted && tries < 6000; tries++) {
-    const x = (rand() - 0.5) * 700;
-    const z = (rand() - 0.5) * 600 + 55;
+    const x = cx + (rand() - 0.5) * spanX;
+    const z = cz + (rand() - 0.5) * spanZ;
     const p = path.project(x, z);
     if (Math.abs(p.lateral) < minClear) continue;
     treeSpots.push({ x, z, s: 0.7 + rand() * 0.9 });
@@ -126,8 +136,8 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
     let x = 0;
     let z = 0;
     for (let k = 0; k < 20; k++) {
-      x = (rand() - 0.5) * 640;
-      z = (rand() - 0.5) * 540 + 55;
+      x = cx + (rand() - 0.5) * spanX;
+      z = cz + (rand() - 0.5) * spanZ;
       if (Math.abs(path.project(x, z).lateral) > minClear) break;
     }
     d.position.set(x, 0.2, z);
@@ -146,7 +156,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
     const a = (i / 26) * Math.PI * 2 + rand() * 0.2;
     const r = 600 + rand() * 120;
     const h = 90 + rand() * 120;
-    d.position.set(Math.cos(a) * r, h / 2 - 5, Math.sin(a) * r + 55);
+    d.position.set(cx + Math.cos(a) * r, h / 2 - 5, cz + Math.sin(a) * r);
     d.rotation.set(0, rand() * Math.PI, 0);
     d.scale.set(110 + rand() * 80, h, 110 + rand() * 80);
     d.updateMatrix();
@@ -157,6 +167,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
 
   // Clouds
   const clouds = new Group();
+  clouds.position.set(cx, 0, cz);
   const cloudMat = new MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1, emissive: 0x99aabb });
   const puff = new IcosahedronGeometry(1, 0);
   for (let i = 0; i < 14; i++) {

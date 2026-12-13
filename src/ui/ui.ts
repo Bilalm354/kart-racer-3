@@ -37,6 +37,13 @@ export class UI {
     this.touch.classList.toggle('hidden', !(visible && touch));
   }
 
+  /** Small line under the countdown about the rocket start (null hides it). */
+  startHint(text: string | null) {
+    const el = $('#start-hint');
+    el.textContent = text ?? '';
+    el.classList.toggle('hidden', !text);
+  }
+
   showHint(v: boolean) {
     this.hint.classList.toggle('hidden', !v);
   }

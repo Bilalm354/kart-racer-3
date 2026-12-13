@@ -42,6 +42,12 @@ export interface KartState {
   driftCharge: number;
   driftLevel: DriftLevel;
   boostTime: number;
+  /** 0..1, eases in when a boost starts and tapers out after it ends */
+  boostPower: number;
+  /** smoothed throttle pedal, 0..1 */
+  pedal: number;
+  /** seconds left of a stalled engine (a jumped start): no drive while > 0 */
+  stallTime: number;
   /** seconds left in the current hop (visual + allows starting a drift) */
   hopTime: number;
   grounded: boolean;
@@ -63,8 +69,11 @@ export type KartEvent =
 
 export const TUNING = {
   maxSpeed: 30,
-  accel: 24,
-  brakeDecel: 42,
+  /** peak acceleration (m/s²); it eases off as the kart nears top speed */
+  accel: 25,
+  /** how quickly the throttle pedal follows the input (1/s), so launches build instead of jolting */
+  throttleResponse: 7,
+  brakeDecel: 40,
   reverseMax: 10,
   reverseAccel: 16,
   coastDragLinear: 0.55,
@@ -72,16 +81,26 @@ export const TUNING = {
   grassSpeedFactor: 0.5,
   grassDecel: 28,
   boostSpeedFactor: 1.4,
-  boostAccel: 40,
-  turnRate: 2.5,
+  boostAccel: 34,
+  /** boost power ramps in at this rate (1/s)... */
+  boostRiseRate: 7,
+  /** ...and tapers out at this one, so speed eases back to normal */
+  boostFallRate: 1.5,
+  /** how quickly speed over the cap bleeds away (1/s, exponential) */
+  overspeedDecay: 1.8,
+  /** grip turning: yaw rate at low speed (rad/s); it falls with speed so hairpins need a lift or a drift */
+  turnRate: 2.7,
+  highSpeedTurnLoss: 0.6,
   minTurnSpeed: 6,
   steerResponse: 12,
   grip: 14,
-  driftGrip: 2.6,
+  driftGrip: 4,
   driftMinSpeed: 11,
   driftKeepSpeed: 7,
-  driftBaseRate: 1.1,
-  driftAdjustRate: 0.75,
+  /** drift circle radius (m) when steering into the drift, neutral, and out of it */
+  driftRadiusIn: 14,
+  driftRadius: 30,
+  driftRadiusOut: 75,
   driftChargeThresholds: [0.7, 1.55, 2.5] as const,
   driftBoostDurations: [0, 0.55, 0.95, 1.45] as const,
   padBoostDuration: 1.25,
@@ -103,6 +122,9 @@ export function createKartState(x = 0, z = 0, yaw = 0): KartState {
     driftCharge: 0,
     driftLevel: 0,
     boostTime: 0,
+    boostPower: 0,
+    pedal: 0,
+    stallTime: 0,
     hopTime: 0,
     grounded: true,
     driftHeld: false,
@@ -110,6 +132,24 @@ export function createKartState(x = 0, z = 0, yaw = 0): KartState {
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Fastest grip (non-drift) yaw rate at a forward speed, rad/s. */
+export function gripYawRate(speed: number): number {
+  const v = Math.abs(speed);
+  return TUNING.turnRate * clamp(v / TUNING.minTurnSpeed, 0, 1) * (1 - TUNING.highSpeedTurnLoss * clamp(v / TUNING.maxSpeed, 0, 1));
+}
+
+/** Drift circle radius for how hard you steer into (+1) or out of (-1) the drift. */
+export function driftRadius(into: number): number {
+  const T = TUNING;
+  const k = clamp(into, -1, 1);
+  return k >= 0 ? T.driftRadius + (T.driftRadiusIn - T.driftRadius) * k : T.driftRadius + (T.driftRadius - T.driftRadiusOut) * k;
+}
+
+/** Give the kart a boost of `duration` seconds (kept if a longer one is running). */
+export function addBoost(s: KartState, duration: number) {
+  s.boostTime = Math.max(s.boostTime, duration);
+}
 
 export function forwardSpeed(s: KartState): number {
   return s.vx * Math.sin(s.yaw) + s.vz * Math.cos(s.yaw);
@@ -167,7 +207,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
     // Only a clean release pays out; stalling the drift gives nothing.
     if (level > 0 && !input.drift) {
       const duration = T.driftBoostDurations[level];
-      s.boostTime = Math.max(s.boostTime, duration);
+      addBoost(s, duration);
       events.push({ type: 'boost', source: 'drift', duration });
     }
     s.driftDir = 0;
@@ -187,13 +227,13 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   // --- Yaw
   let yawRate: number;
   if (s.driftDir !== 0) {
-    const into = clamp(targetSteer * s.driftDir, -1, 1);
-    yawRate = -s.driftDir * (T.driftBaseRate + T.driftAdjustRate * into);
+    // A drift follows a circle whose size you set with the stick: the same
+    // feel at any speed, wide enough for sweepers, tight enough for hairpins.
+    const into = clamp(s.steer * s.driftDir, -1, 1);
+    yawRate = (-s.driftDir * Math.max(vF0, T.driftKeepSpeed)) / driftRadius(into);
   } else {
-    const speedFactor =
-      clamp(Math.abs(vF0) / T.minTurnSpeed, 0, 1) * (1 - 0.22 * clamp(Math.abs(vF0) / T.maxSpeed, 0, 1));
     const dir = vF0 >= 0 ? 1 : -1;
-    yawRate = -s.steer * T.turnRate * speedFactor * dir;
+    yawRate = -s.steer * gripYawRate(vF0) * dir;
   }
   s.yaw += yawRate * dt;
 
@@ -202,28 +242,41 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   let vF = s.vx * sinY + s.vz * cosY; // forward
   let vR = -s.vx * cosY + s.vz * sinY; // right (lateral)
 
-  // --- Boost
+  // --- Boost: power eases in over a few frames and tapers out after the
+  // boost ends, so speed swells and settles instead of snapping.
   if (env.onBoostPad && s.boostTime < T.padBoostDuration) {
     if (s.boostTime <= 0.05) events.push({ type: 'boost', source: 'pad', duration: T.padBoostDuration });
     s.boostTime = T.padBoostDuration;
   }
   const boosting = s.boostTime > 0;
   s.boostTime = Math.max(0, s.boostTime - dt);
+  s.boostPower = boosting
+    ? Math.min(1, s.boostPower + T.boostRiseRate * dt)
+    : Math.max(0, s.boostPower - T.boostFallRate * dt);
+  // smoothstep, so the taper has no corner at either end
+  const power = s.boostPower * s.boostPower * (3 - 2 * s.boostPower);
+
+  // --- Throttle pedal follows the input with a short ease.
+  s.stallTime = Math.max(0, s.stallTime - dt);
+  const wantThrottle = s.stallTime > 0 ? 0 : clamp(input.throttle, 0, 1);
+  s.pedal += (wantThrottle - s.pedal) * Math.min(1, dt * T.throttleResponse);
+  if (wantThrottle === 0 && s.pedal < 0.02) s.pedal = 0;
 
   // --- Speed caps
-  let cap = T.maxSpeed;
-  if (env.surface === 'grass' && !boosting) cap *= T.grassSpeedFactor;
-  if (boosting) cap *= T.boostSpeedFactor;
+  const onGrass = env.surface === 'grass';
+  let cap = T.maxSpeed * (onGrass ? T.grassSpeedFactor + (1 - T.grassSpeedFactor) * power : 1);
+  cap *= 1 + (T.boostSpeedFactor - 1) * power;
 
-  // --- Longitudinal
-  if (boosting) {
-    vF += T.boostAccel * dt;
-  } else if (input.throttle > 0 && input.brake === 0) {
-    const ratio = clamp(vF / cap, 0, 1);
-    vF += T.accel * input.throttle * (1 - ratio * ratio) * dt;
-  } else if (input.brake > 0) {
+  // --- Longitudinal. Braking always wins, even over a boost.
+  if (input.brake > 0) {
     if (vF > 0.5) vF -= T.brakeDecel * input.brake * dt;
     else vF = Math.max(-T.reverseMax, vF - T.reverseAccel * input.brake * dt);
+  } else if (power > 0.01 && vF < cap) {
+    vF = Math.min(cap, vF + T.boostAccel * power * dt);
+  } else if (s.pedal > 0) {
+    // strong pull off the line that eases off near top speed
+    const ratio = clamp(vF / cap, 0, 1);
+    vF += T.accel * s.pedal * (1 - Math.pow(ratio, 2.4)) * dt;
   } else {
     const drag = (T.coastDragLinear * Math.abs(vF) + T.coastDragConst) * dt;
     vF = Math.abs(vF) <= drag ? 0 : vF - Math.sign(vF) * drag;
@@ -236,7 +289,13 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   if (vF > 0) vF = Math.sqrt(vF * vF + 0.9 * (vR * vR - newR * newR));
   vR = newR;
 
-  if (vF > cap) vF = Math.max(cap, vF - T.grassDecel * dt);
+  // Over the cap (a boost tapering out, or running onto grass): bleed the
+  // extra off smoothly. Grass bites harder.
+  if (vF > cap) {
+    const over = vF - cap;
+    const bleed = over * (1 - Math.exp(-T.overspeedDecay * dt)) + (onGrass ? T.grassDecel * dt : 0);
+    vF = Math.max(cap, vF - bleed);
+  }
 
   s.vx = sinY * vF - cosY * vR;
   s.vz = cosY * vF + sinY * vR;

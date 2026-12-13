@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TrackPath } from '../src/track/trackPath';
+import { layoutPoints, TrackPath } from '../src/track/trackPath';
+import { computeWalls } from '../src/track/walls';
 import { TRACKS } from '../src/track/tracks';
 import { autopilot } from '../src/sim/autopilot';
 import { createKartState, stepKart } from '../src/sim/kartPhysics';
@@ -16,6 +17,45 @@ describe.each(TRACKS)('track $name', (def) => {
   it('never bends tighter than the barrier offset', () => {
     const minRadius = Math.min(...path.samples.map((p) => 1 / Math.max(1e-6, Math.abs(p.curvature))));
     expect(minRadius).toBeGreaterThan(def.width / 2 + def.verge);
+  });
+
+  it('has at least two genuinely tight corners (hairpins)', () => {
+    // count separate stretches where the centreline radius is under 25 m
+    const tight = path.samples.map((p) => Math.abs(p.curvature) > 1 / 25);
+    let corners = 0;
+    tight.forEach((t, i) => {
+      if (t && !tight[(i - 1 + tight.length) % tight.length]) corners++;
+    });
+    expect(corners).toBeGreaterThanOrEqual(2);
+  });
+
+  it('has a long straight', () => {
+    let best = 0;
+    let run = 0;
+    const step = path.length / path.samples.length;
+    for (const p of [...path.samples, ...path.samples]) {
+      run = Math.abs(p.curvature) < 1 / 400 ? run + step : 0;
+      best = Math.max(best, run);
+    }
+    expect(best).toBeGreaterThan(150);
+  });
+
+  it('closes its loop', () => {
+    if (!def.layout) return;
+    const { gap, headingError } = layoutPoints(def.layout);
+    expect(gap).toBeLessThan(1);
+    expect(headingError).toBeLessThan(0.01);
+  });
+
+  it('keeps every barrier off the road, including on the inside of hairpins', () => {
+    // Against every centreline sample, so a barrier from another part of the
+    // track crossing the road would be caught too.
+    const walls = computeWalls(path);
+    let closest = Infinity;
+    for (const w of walls) {
+      for (const p of path.samples) closest = Math.min(closest, Math.hypot(p.x - w.x, p.z - w.z));
+    }
+    expect(closest).toBeGreaterThan(def.width / 2 + 0.5);
   });
 
   it('projects points back onto the line', () => {

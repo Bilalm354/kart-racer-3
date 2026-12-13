@@ -164,7 +164,10 @@ export class KartModel {
     for (const p of this.frontPivots) p.rotation.y = -s.steer * 0.45;
 
     // Body: drift angle, lean into turns and the hop
-    const targetDrift = s.driftDir * 0.38;
+    // Visual slide on top of the physics slip: a little wider when the
+    // drift is pulled tight, so tight and loose drifts read differently.
+    const into = Math.max(-1, Math.min(1, s.steer * s.driftDir));
+    const targetDrift = s.driftDir * (0.14 + 0.08 * into);
     this.visualDrift += (targetDrift - this.visualDrift) * Math.min(1, dt * 8);
     const targetLean = s.driftDir !== 0 ? s.driftDir * 0.12 : s.steer * Math.min(1, Math.abs(speed) / 25) * 0.08;
     this.lean += (targetLean - this.lean) * Math.min(1, dt * 10);
@@ -173,12 +176,13 @@ export class KartModel {
     this.body.rotation.set(-hopPhase * 0.08, -this.visualDrift, this.lean, 'YXZ');
 
     // Flames
-    const boosting = s.boostTime > 0;
+    const boosting = s.boostPower > 0.05;
     for (const f of this.flames) {
       f.visible = boosting;
       if (boosting) {
         const flicker = 0.75 + Math.sin(time * 60 + f.position.x * 10) * 0.25;
-        f.scale.set(1, 1, flicker * (1 + Math.min(1, s.boostTime)));
+        const p = s.boostPower;
+        f.scale.set(0.6 + 0.4 * p, 0.6 + 0.4 * p, flicker * p * (1 + Math.min(1, s.boostTime)));
       }
     }
     this.flameMat.color.setHex(s.boostTime > 0.8 ? 0x7fd8ff : 0xffa23a);

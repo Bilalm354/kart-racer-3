@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import type { TrackDef } from './tracks';
+import type { TrackDef, TrackPiece } from './tracks';
 
 export interface PathSample {
   x: number;
@@ -33,8 +33,10 @@ export class TrackPath {
 
   constructor(def: TrackDef, spacing = 1.5) {
     this.def = def;
+    const scale = def.scale ?? 1;
+    const raw = def.layout ? layoutPoints(def.layout).points : (def.points ?? []);
     const curve = new CatmullRomCurve3(
-      def.points.map(([x, z]) => new Vector3(x * (def.scale ?? 1), 0, z * (def.scale ?? 1))),
+      raw.map(([x, z]) => new Vector3(x * scale, 0, z * scale)),
       true,
       'centripetal',
     );
@@ -137,6 +139,51 @@ export class TrackPath {
     const lateral = dx * -p.tz + dz * p.tx;
     return { s: this.wrap(p.s + along), lateral, index: best };
   }
+}
+
+/**
+ * Walk a list of pieces from the origin (heading +Z, yaw increasing to the
+ * left) and return points every `step` metres. Any small closing error is
+ * spread along the lap so the loop joins up; `gap` reports its size so tests
+ * can check a layout really closes.
+ */
+export function layoutPoints(pieces: TrackPiece[], step = 4): { points: [number, number][]; gap: number; headingError: number } {
+  let x = 0;
+  let z = 0;
+  let h = 0;
+  const pts: [number, number][] = [[0, 0]];
+  for (const p of pieces) {
+    if ('straight' in p) {
+      const n = Math.max(1, Math.round(p.straight / step));
+      for (let i = 0; i < n; i++) {
+        x += (Math.sin(h) * p.straight) / n;
+        z += (Math.cos(h) * p.straight) / n;
+        pts.push([x, z]);
+      }
+    } else {
+      const total = (p.turn * Math.PI) / 180;
+      const n = Math.max(2, Math.round((Math.abs(total) * p.r) / step));
+      const dh = total / n;
+      // exact chord of each sub-arc, so the polyline sits on the circle
+      const chord = 2 * p.r * Math.sin(Math.abs(dh) / 2);
+      for (let i = 0; i < n; i++) {
+        const mid = h + dh / 2;
+        x += Math.sin(mid) * chord;
+        z += Math.cos(mid) * chord;
+        h += dh;
+        pts.push([x, z]);
+      }
+    }
+  }
+  const gx = x;
+  const gz = z;
+  const gap = Math.hypot(gx, gz);
+  const headingError = Math.abs(Math.atan2(Math.sin(h), Math.cos(h)));
+  // drop the duplicate end point and spread the gap over the lap
+  pts.pop();
+  const n = pts.length;
+  const points = pts.map(([px, pz], i): [number, number] => [px - (gx * i) / n, pz - (gz * i) / n]);
+  return { points, gap, headingError };
 }
 
 /**

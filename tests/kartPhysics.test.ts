@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createKartState, forwardSpeed, stepKart, TUNING, type KartInput, type StepEnv,
+  addBoost, createKartState, driftRadius, forwardSpeed, gripYawRate, stepKart, TUNING, type KartInput, type StepEnv,
 } from '../src/sim/kartPhysics';
 
 const DT = 1 / 60;
@@ -93,5 +93,81 @@ describe('kart handling', () => {
     expect(events.some((e) => e.type === 'boost')).toBe(true);
     run(0.6, input({ throttle: 1 }), road, s);
     expect(forwardSpeed(s)).toBeGreaterThan(TUNING.maxSpeed * 1.2);
+  });
+
+  it('eases off the line instead of jolting, but is still quick', () => {
+    const { s: early } = run(0.1, input({ throttle: 1 }));
+    const { s: later } = run(0.5, input({ throttle: 1 }));
+    // the first tenth of a second gains far less than its share
+    expect(forwardSpeed(early)).toBeLessThan(forwardSpeed(later) * 0.2 * 0.6);
+    expect(forwardSpeed(later)).toBeGreaterThan(6);
+  });
+
+  it('boosts ramp in rather than snapping to full speed', () => {
+    const s = createKartState();
+    run(6, input({ throttle: 1 }), road, s);
+    addBoost(s, 1);
+    run(1 / 30, input({ throttle: 1 }), road, s);
+    const justAfter = forwardSpeed(s);
+    expect(justAfter - TUNING.maxSpeed).toBeLessThan(1);
+    run(0.6, input({ throttle: 1 }), road, s);
+    expect(forwardSpeed(s)).toBeGreaterThan(TUNING.maxSpeed * 1.25);
+  });
+
+  it('tapers out after a boost instead of dropping straight back to top speed', () => {
+    const s = createKartState();
+    run(6, input({ throttle: 1 }), road, s);
+    addBoost(s, 1);
+    run(1, input({ throttle: 1 }), road, s);
+    expect(s.boostTime).toBe(0);
+    const atEnd = forwardSpeed(s);
+    // no frame loses much speed...
+    let worstDrop = 0;
+    let prev = atEnd;
+    for (let i = 0; i < 90; i++) {
+      run(DT, input({ throttle: 1 }), road, s);
+      worstDrop = Math.max(worstDrop, prev - forwardSpeed(s));
+      prev = forwardSpeed(s);
+    }
+    expect(worstDrop).toBeLessThan(0.25); // < 15 m/s² at 60 Hz
+    // ...but it does settle back to normal within a couple of seconds
+    run(1.5, input({ throttle: 1 }), road, s);
+    expect(forwardSpeed(s)).toBeLessThan(TUNING.maxSpeed + 0.5);
+  });
+
+  it('drifts can be tight enough for a hairpin and loose enough for a sweeper', () => {
+    expect(driftRadius(1)).toBeLessThan(17); // hairpins are ~17 m on the centreline
+    expect(driftRadius(-1)).toBeGreaterThan(60); // sweepers are 60-70 m
+    expect(driftRadius(0)).toBeGreaterThan(25);
+  });
+
+  it('a held drift traces a similar circle at different speeds', () => {
+    const radiusAt = (speed: number) => {
+      const s = createKartState();
+      s.vz = speed;
+      s.driftDir = 1;
+      const yaw0 = s.yaw;
+      const t = 0.5;
+      run(t, input({ throttle: speed > 25 ? 1 : 0.6, steer: 0, drift: true }), road, s);
+      return (speed * t) / Math.abs(s.yaw - yaw0);
+    };
+    const slow = radiusAt(16);
+    const fast = radiusAt(29);
+    expect(Math.abs(slow - fast) / fast).toBeLessThan(0.3);
+  });
+
+  it('grip steering at top speed is too wide for a hairpin: lift or drift', () => {
+    const r = TUNING.maxSpeed / gripYawRate(TUNING.maxSpeed);
+    expect(r).toBeGreaterThan(22);
+    expect(18 / gripYawRate(18)).toBeLessThan(12); // but nimble when slow
+  });
+
+  it('a stalled engine gives no drive until it clears', () => {
+    const s = createKartState();
+    s.stallTime = 0.5;
+    run(0.45, input({ throttle: 1 }), road, s);
+    expect(forwardSpeed(s)).toBeLessThan(0.5);
+    run(1, input({ throttle: 1 }), road, s);
+    expect(forwardSpeed(s)).toBeGreaterThan(8);
   });
 });

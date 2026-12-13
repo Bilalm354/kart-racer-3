@@ -9,11 +9,20 @@ export interface BoostPadDef {
   lateral: number;
 }
 
+/**
+ * One piece of a track drawn like a turtle: a straight, or an arc that turns
+ * `turn` degrees (positive = left) at radius `r` metres. Pieces make it easy
+ * to say "a 180 degree hairpin of radius 17 m" exactly.
+ */
+export type TrackPiece = { straight: number } | { turn: number; r: number };
+
 export interface TrackDef {
   id: string;
   name: string;
   /** control points [x, z] of a closed Catmull-Rom loop, in metres */
-  points: [number, number][];
+  points?: [number, number][];
+  /** or: pieces laid end to end from the origin, heading +Z; must close the loop */
+  layout?: TrackPiece[];
   /** multiplies the control points, to resize a layout without redrawing it */
   scale?: number;
   /** road width in metres */
@@ -35,14 +44,24 @@ export interface TrackDef {
 export const MEADOW_LOOP: TrackDef = {
   id: 'meadow-loop',
   name: 'Meadow Loop',
-  points: [
-    [-40, -95], [60, -95], [130, -82], [165, -30], [150, 25], [110, 50], [95, 92],
-    [122, 132], [104, 172], [45, 185], [-15, 168], [-60, 135], [-115, 152], [-165, 122],
-    [-180, 58], [-156, -5], [-122, -82],
+  // A long start straight, a fast sweeper, two hairpins and an S-bend.
+  layout: [
+    { straight: 260 },
+    { turn: 90, r: 60 },
+    { straight: 60 },
+    { turn: 180, r: 17 }, // hairpin 1
+    { straight: 20 },
+    { turn: -90, r: 30 },
+    { straight: 60 },
+    { turn: -60, r: 70 }, // S-bend
+    { turn: 60, r: 70 },
+    { straight: 40.76 },
+    { turn: -90, r: 40 },
+    { straight: 30 },
+    { turn: 180, r: 17 }, // hairpin 2
+    { straight: 170 },
+    { turn: 90, r: 40 },
   ],
-  // Wide and forgiving; the layout is scaled up so corners stay open enough
-  // for the barriers at this width (see the min-radius test).
-  scale: 1.25,
   width: 20,
   verge: 4,
   laps: 3,

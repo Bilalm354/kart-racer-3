@@ -1,16 +1,27 @@
 import type { KartInput, KartState } from './kartPhysics';
-import { forwardSpeed } from './kartPhysics';
+import { forwardSpeed, gripYawRate, TUNING } from './kartPhysics';
 import type { TrackPath } from '../track/trackPath';
+import { lineLateralAt, racingLine, type RacingLine } from '../track/racingLine';
 
 export interface AutopilotOptions {
   /** drift through corners that are tight enough (on by default) */
   drift?: boolean;
   /** metres to the right of the centerline to aim for */
   lateralBias?: number;
+  /** 0..1: how closely it follows the racing line (0 = the centreline plus its bias) */
+  cornerCut?: number;
+  /** 0..1.05: fraction of the cornering limit it trusts; lower = brakes earlier and harder */
+  pace?: number;
+  /** cap on throttle, 0..1, for gentler drivers */
+  throttle?: number;
+  /** how tight a bend (radius, m) has to be before it bothers to drift */
+  driftBelowRadius?: number;
 }
 
-/** Average curvature (1/m, + = left) over the next `distance` metres. */
-function curvatureAhead(path: TrackPath, s: number, from: number, distance: number): number {
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Average curvature (1/m, + = left) between `from` and `from + distance` ahead of `s`. */
+export function curvatureAhead(path: TrackPath, s: number, from: number, distance: number): number {
   const n = path.samples.length;
   const step = path.length / n;
   const i0 = Math.floor(path.wrap(s + from) / step);
@@ -20,41 +31,130 @@ function curvatureAhead(path: TrackPath, s: number, from: number, distance: numb
   return sum / count;
 }
 
-/**
- * A simple driver that chases a point further along the centerline and
- * drifts through long corners. It drives the kart on the title screen and in
- * automated tests, and is the seed of future AI opponents.
- */
-export function autopilot(kart: KartState, path: TrackPath, s: number, opts: AutopilotOptions = {}): KartInput {
-  const { drift = true, lateralBias = 0 } = opts;
-  const speed = forwardSpeed(kart);
-  const look = 9 + Math.max(0, speed) * 0.55;
-  const ahead = path.frameAt(s + look);
-  const tx = ahead.x + ahead.rx * lateralBias;
-  const tz = ahead.z + ahead.rz * lateralBias;
-  const desiredYaw = Math.atan2(tx - kart.x, tz - kart.z);
-  let diff = desiredYaw - kart.yaw;
-  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-  // yaw increases to the left, steer is positive to the right
-  const steer = Math.max(-1, Math.min(1, -diff * 2.8));
-
-  // Drift while a sustained bend is coming up; let go as it straightens out.
-  let wantDrift = false;
-  if (drift) {
-    const bend = curvatureAhead(path, s, 0, 22);
-    const bendDir = bend > 0 ? -1 : 1; // left bend = steer left = drift -1
-    if (kart.driftDir !== 0) {
-      wantDrift = Math.abs(bend) > 1 / 90 && kart.driftDir === bendDir;
-    } else {
-      wantDrift = Math.abs(bend) > 1 / 50 && speed > 16 && Math.sign(steer) === bendDir && Math.abs(steer) > 0.3;
+/** Tightest curvature (1/m) of the line between `from` and `to` metres ahead. */
+function tightestAhead(path: TrackPath, line: RacingLine, cut: number, s: number, from: number, to: number): { k: number; at: number } {
+  const n = path.samples.length;
+  const step = path.length / n;
+  let best = 0;
+  let at = from;
+  for (let d = from; d <= to; d += step) {
+    const i = Math.floor(path.wrap(s + d) / step) % n;
+    const k = Math.abs(path.samples[i]!.curvature) * (1 - cut) + line.curvature[i]! * cut;
+    if (k > best) {
+      best = k;
+      at = d;
     }
   }
+  return { k: best, at };
+}
 
-  const sharp = Math.abs(diff) > 0.55 && speed > 17;
-  return {
-    throttle: sharp ? 0 : 1,
-    brake: sharp ? 0.6 : 0,
-    steer,
-    drift: wantDrift,
-  };
+/** Fastest speed the grip handling can hold on a circle of `radius` metres. */
+export function gripCornerSpeed(radius: number): number {
+  let v = TUNING.maxSpeed * TUNING.boostSpeedFactor;
+  while (v > 6 && v / radius > gripYawRate(v)) v -= 0.25;
+  return v;
+}
+
+/** Stick position (-1 out .. 1 into) that gives a drift circle of `radius` metres. */
+function intoForRadius(radius: number): number {
+  const T = TUNING;
+  if (radius <= T.driftRadius) return clamp((T.driftRadius - radius) / (T.driftRadius - T.driftRadiusIn), 0, 1);
+  return -clamp((radius - T.driftRadius) / (T.driftRadiusOut - T.driftRadius), 0, 1);
+}
+
+/**
+ * A driver that follows a racing line with pure pursuit, plans its speed for
+ * the corners ahead and drifts through the tighter ones. It drives the kart on
+ * the title screen and in tests, and every AI rival is one of these with its
+ * own options (line, pace, drift habits).
+ */
+export function autopilot(kart: KartState, path: TrackPath, s: number, opts: AutopilotOptions = {}): KartInput {
+  const {
+    drift = true, lateralBias = 0, cornerCut = 0.9, pace = 0.97, throttle = 1, driftBelowRadius = 70,
+  } = opts;
+  const half = path.def.width / 2;
+  const speed = forwardSpeed(kart);
+  const v = Math.max(0, speed);
+
+  // --- Where to aim: a point ahead on the racing line (blended with the
+  // driver's own bias, so rivals don't all drive in single file).
+  const line = racingLine(path);
+  const look = 6 + v * 0.4;
+  const aimS = s + look;
+  const lateral = clamp(lineLateralAt(path, line, aimS) * cornerCut + lateralBias, -(half - 2.5), half - 2.5);
+  const ahead = path.frameAt(aimS);
+  const tx = ahead.x + ahead.rx * lateral - kart.x;
+  const tz = ahead.z + ahead.rz * lateral - kart.z;
+
+  // Steer by where the kart is going (its velocity), not where its nose
+  // points, so it doesn't under-steer when sliding.
+  const hs = Math.hypot(kart.vx, kart.vz);
+  // In a drift, aim with a heading between the two: the velocity swings to
+  // the nose the moment the drift ends.
+  let heading = hs > 3 && speed > 0 ? Math.atan2(kart.vx, kart.vz) : kart.yaw;
+  if (kart.driftDir !== 0) {
+    const d = Math.atan2(Math.sin(kart.yaw - heading), Math.cos(kart.yaw - heading));
+    heading += d * 0.3;
+  }
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  const along = tx * fx + tz * fz;
+  const right = tx * -fz + tz * fx;
+  const dist2 = Math.max(1, tx * tx + tz * tz);
+  // pure pursuit: curvature of the arc through the target, + = turn right
+  let kRight = (2 * right) / dist2;
+  if (along < 0) kRight = Math.sign(right || 1) * 0.2; // target behind us: turn hard
+
+  // --- Drift through sustained, tight-enough bends.
+  let wantDrift = false;
+  let steer: number;
+  const bend = curvatureAhead(path, s, 2, 18);
+  const bendDir = bend > 0 ? -1 : 1; // left bend = drift left (-1)
+  const bendRadius = 1 / Math.max(1e-4, Math.abs(bend));
+  if (drift) {
+    if (kart.driftDir !== 0) {
+      // keep drifting while the bend lasts and the line still wants this way
+      // ...and let go early if the nose already points past the exit, so
+      // the boost fires down the road instead of into the barrier.
+      const aimYaw = Math.atan2(tx, tz);
+      let noseErr = aimYaw - kart.yaw;
+      noseErr = Math.atan2(Math.sin(noseErr), Math.cos(noseErr)) * -kart.driftDir; // + = still turning in
+      const ending = Math.abs(curvatureAhead(path, s, 8, 14)) < Math.abs(bend) * 0.6;
+      wantDrift = kart.driftDir === bendDir && bendRadius < driftBelowRadius * 1.6
+        && kRight * kart.driftDir > -0.004 && !(ending && noseErr < -0.05);
+    } else {
+      wantDrift = bendRadius < driftBelowRadius && v > TUNING.driftMinSpeed + 5 && kRight * bendDir > 0.006;
+    }
+  }
+  if (kart.driftDir !== 0 && wantDrift) {
+    const radius = 1 / Math.max(1e-4, Math.abs(kRight)) * (kRight * kart.driftDir > 0 ? 1 : 10);
+    steer = intoForRadius(radius) * kart.driftDir;
+  } else {
+    steer = clamp((v * kRight * 1.15) / Math.max(0.3, gripYawRate(v)), -1, 1);
+    // a drift only starts with real steering input
+    if (wantDrift && kart.driftDir === 0) steer = bendDir * Math.max(0.45, Math.abs(steer));
+    if (speed < 0) steer = -steer;
+  }
+
+  // --- Speed: brake for corners the current handling can't take flat out.
+  const horizon = 10 + (v * v) / (2 * TUNING.brakeDecel) + v * 0.4;
+  const { k, at } = tightestAhead(path, line, cornerCut, s, 0, horizon);
+  const lineRadius = 1 / Math.max(1e-4, k);
+  const canDrift = drift && lineRadius < driftBelowRadius;
+  // A drift holds a tight circle at any normal speed, but a boost carried
+  // into a hairpin slides wide, so even drifters come off the boost first.
+  const driftLimit = lineRadius > TUNING.driftRadiusIn * 1.1 ? TUNING.maxSpeed * (lineRadius < 40 ? 1.02 : 1.25) : 0;
+  const limit = (canDrift ? Math.max(gripCornerSpeed(lineRadius), driftLimit) : gripCornerSpeed(lineRadius)) * pace;
+  const brakeRoom = Math.max(0, at - 4);
+  const allowed = Math.sqrt(limit * limit + 2 * TUNING.brakeDecel * 0.8 * brakeRoom);
+  let thr = throttle;
+  let brake = 0;
+  if (v > allowed + 1.5) {
+    thr = 0;
+    brake = clamp((v - allowed) / 6, 0.3, 1);
+  } else if (v > allowed) {
+    thr = 0;
+  }
+
+  return { throttle: thr, brake, steer, drift: wantDrift };
 }

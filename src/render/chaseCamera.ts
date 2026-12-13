@@ -86,8 +86,8 @@ export class ChaseCamera {
     }
     this.camera.lookAt(this.look);
 
-    const boosting = k.boostTime > 0 ? 1 : 0;
-    this.fovKick += (boosting - this.fovKick) * Math.min(1, dt * 4);
+    // boostPower already eases in and out, so the FOV kick can follow it closely
+    this.fovKick += (k.boostPower - this.fovKick) * Math.min(1, dt * 8);
     const baseFov = portrait ? 78 : 68;
     const fov = baseFov + speedRatio * 8 + this.fovKick * 10;
     if (Math.abs(this.camera.fov - fov) > 0.05) {

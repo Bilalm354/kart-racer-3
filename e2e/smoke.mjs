@@ -52,9 +52,14 @@ async function keyboardDrift() {
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
   await page.click('[data-action="race"]');
-  await page.waitForTimeout(3300);
+  // rocket start: press W right as the countdown ends
+  await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(400);
+  const rocket = await page.evaluate(() => window.__game.kart.boostTime);
+  console.log('keyboard: rocket start boost left', rocket);
+  if (!(rocket > 0)) errors.push('keyboard: pressing W on GO did not give a start boost');
+  await page.waitForTimeout(2100);
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), drift: g.kart.driftDir, level: g.kart.driftLevel, boost: g.kart.boostTime }; });
   console.log('keyboard: after throttle', await k());
   await page.keyboard.down('KeyA');

@@ -11,10 +11,11 @@ import { buildScenery, type Scenery } from './render/scenery';
 import { autopilot } from './sim/autopilot';
 import { GhostRecorder, ghostPoseAt, type GhostLap, type GhostPose } from './sim/ghost';
 import {
-  applyResolvedMovement, createKartState, forwardSpeed, NO_INPUT, stepKart, TUNING,
+  addBoost, applyResolvedMovement, createKartState, forwardSpeed, horizontalSpeed, NO_INPUT, stepKart, TUNING,
   type KartEvent, type KartInput, type KartState,
 } from './sim/kartPhysics';
 import { Race, type RaceEvent } from './sim/race';
+import { START_BOOST, StartTimer, type StartResult } from './sim/startBoost';
 import { createLeaderboard, cleanName } from './services/leaderboard';
 import {
   load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
@@ -73,6 +74,7 @@ export class Game {
   private pb: PersonalBest;
   private ghostLap: GhostLap | null;
   private readonly recorder = new GhostRecorder();
+  private readonly startTimer = new StartTimer();
   private readonly ghostPose: GhostPose = { x: 0, y: 0, z: 0, yaw: 0, drift: 0 };
   private readonly ghostView = createKartState();
   private lastInput: KartInput = NO_INPUT;
@@ -186,6 +188,12 @@ export class Game {
     this.input.onPause = () => {
       if (this.mode === 'race') this.setPaused(!this.paused);
     };
+    this.input.onAccelPress = () => {
+      const r = this.race;
+      if (this.mode !== 'race' || this.paused || !r) return;
+      const t = r.phase === 'countdown' ? -r.countdown : r.raceTime;
+      if (t <= START_BOOST.latest) this.startTimer.press(t);
+    };
     this.input.onRestart = () => {
       if (this.mode === 'race') this.startRace();
     };
@@ -270,6 +278,7 @@ export class Game {
     this.ui.show('title');
     this.ui.setRacing(false, this.touch);
     this.ui.showHint(false);
+    this.ui.startHint(null);
     this.ui.warn(null);
     this.ui.boostVignette(false);
     this.ui.setTitlePb(this.pb.totalMs);
@@ -291,6 +300,8 @@ export class Game {
       countdownSeconds: 3,
     });
     this.recorder.reset();
+    this.startTimer.reset();
+    this.ui.startHint(this.touch ? 'Tap the screen on GO! for a boost' : 'Press W just as GO! appears for a boost');
     this.wrongWay = 0;
     this.chase.orbit = 0;
     this.chase.snap();
@@ -408,6 +419,9 @@ export class Game {
     if (this.race && this.mode === 'race') {
       const events = this.race.update(dt, prevS, this.proj.s);
       for (const e of events) this.onRaceEvent(e);
+      const sinceGo = this.race.phase === 'countdown' ? -this.race.countdown : this.race.raceTime;
+      const start = this.startTimer.result(sinceGo);
+      if (start) this.onStart(start);
       if (this.race.phase === 'racing') {
         this.recorder.record(this.race.currentLapTime, {
           x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir,
@@ -417,6 +431,19 @@ export class Game {
     }
     for (const e of kartEvents) this.onKartEvent(e);
     this.time += dt;
+  }
+
+  private onStart(r: StartResult) {
+    this.ui.startHint(null);
+    if (r.grade === 'early') {
+      this.kart.stallTime = r.stall;
+      this.sound.stall();
+      this.ui.toast('Too early! Engine stalled', 1300);
+    } else if (r.boost > 0) {
+      addBoost(this.kart, r.boost);
+      this.sound.boost();
+      this.ui.toast(r.grade === 'perfect' ? 'PERFECT START!' : 'Good start!', 1300);
+    }
   }
 
   private checkWrongWay(dt: number) {
@@ -544,12 +571,12 @@ export class Game {
         laps: r.config.laps,
         raceMs: r.raceTime * 1000,
         lapMs: r.currentLapTime * 1000,
-        speedKmh: Math.max(0, forwardSpeed(k)) * 3.6,
+        speedKmh: (forwardSpeed(k) >= 0 ? horizontalSpeed(k) : 0) * 3.6,
         bestLapMs: this.pb.bestLapMs,
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
         progress: r.phase === 'countdown' ? 0 : r.progress(this.proj.s),
       });
-      this.ui.boostVignette(k.boostTime > 0.1);
+      this.ui.boostVignette(k.boostPower > 0.3);
       if (this.hintTimer > 0 && r.phase === 'racing' && dt > 0) {
         this.hintTimer -= dt;
         if (this.hintTimer <= 0) this.ui.showHint(false);
@@ -615,7 +642,17 @@ export class Game {
     });
 
     // Boost exhaust
-    if (v.boostTime > 0) {
+    // Stalled engine: puffs of dark smoke
+    if (v.stallTime > 0) {
+      for (const e of this.kartModel.exhausts) {
+        if (r() > dt * 14) continue;
+        const p = toWorld(e.x, e.y, e.z - 0.3);
+        this.smoke.emit(p.x, p.y, p.z, back.x * 1.5 + (r() - 0.5), 1 + r(), back.z * 1.5 + (r() - 0.5), STALL_SMOKE, 0.6 + r() * 0.4, 0.7);
+      }
+    }
+
+    // Boost exhaust
+    if (v.boostPower > 0.1) {
       const hot = v.boostTime > 0.8;
       for (const e of this.kartModel.exhausts) {
         const p = toWorld(e.x, e.y, e.z - 0.6);
@@ -658,3 +695,4 @@ export class Game {
 }
 
 const GRASS_DUST = new Color(0xb9a77a);
+const STALL_SMOKE = new Color(0x55585f);

@@ -17,13 +17,19 @@ export class Input {
    */
   touchActive = isPrimaryTouch();
   onPause: (() => void) | null = null;
+  /**
+   * A fresh press of accelerate, or a tap/click anywhere on the race view.
+   * Used for the rocket start, where on a phone (which accelerates by
+   * itself) a tap is the "press".
+   */
+  onAccelPress: (() => void) | null = null;
   onRestart: (() => void) | null = null;
 
   constructor() {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
       this.touchActive = false;
-      if (e.code === 'Space') e.preventDefault();
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (!e.repeat) this.onPause?.();
         return;
@@ -32,22 +38,26 @@ export class Input {
         this.onRestart?.();
         return;
       }
+      if (!e.repeat && (e.code === 'KeyW' || e.code === 'ArrowUp')) this.onAccelPress?.();
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') this.touchActive = true;
-    });
+      const t = e.target as HTMLElement | null;
+      // taps on the race view or the touch controls; not on menus or pause
+      if (t && (t.id === 'scene' || t.closest('#touch'))) this.onAccelPress?.();
+    }, { capture: true });
   }
 
   read(): KartInput {
     const k = this.keys;
-    const left = k.has('KeyA');
-    const right = k.has('KeyD');
+    const left = k.has('KeyA') || k.has('ArrowLeft');
+    const right = k.has('KeyD') || k.has('ArrowRight');
     const keySteer = (right ? 1 : 0) - (left ? 1 : 0);
-    const keyThrottle = k.has('KeyW') ? 1 : 0;
-    const keyBrake = k.has('KeyS') ? 1 : 0;
+    const keyThrottle = k.has('KeyW') || k.has('ArrowUp') ? 1 : 0;
+    const keyBrake = k.has('KeyS') || k.has('ArrowDown') ? 1 : 0;
     const keyDrift = k.has('Space') || k.has('ShiftLeft') || k.has('ShiftRight');
 
     if (this.touchActive) {

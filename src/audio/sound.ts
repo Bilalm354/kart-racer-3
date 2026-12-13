@@ -162,6 +162,12 @@ export class Sound {
     [523, 659, 784, 1047].forEach((n, i) => this.tone(n, 0.4, 'triangle', 0.22, i * 0.13));
   }
 
+  /** a jumped start: the engine coughs */
+  stall() {
+    this.tone(70, 0.18, 'sawtooth', 0.18, 0, 45);
+    this.tone(64, 0.18, 'sawtooth', 0.14, 0.22, 40);
+  }
+
   click() {
     this.tone(700, 0.06, 'triangle', 0.1);
   }

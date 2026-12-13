@@ -4,13 +4,10 @@ import {
   RepeatWrapping, SRGBColorSpace,
 } from 'three';
 import type { TrackPath } from './trackPath';
+import { computeWalls, type WallSegment } from './walls';
 
-export interface WallSegment {
-  x: number;
-  z: number;
-  yaw: number;
-  length: number;
-}
+export type { WallSegment };
+
 
 export interface BoostPad {
   s: number;
@@ -176,28 +173,8 @@ export function buildTrack(path: TrackPath): BuiltTrack {
     group.add(m);
   }
 
-  // --- Barriers. On the inside of tight corners the offset line would fold
-  // back on itself, so pull it in to stay outside the bend's centre.
-  const walls: WallSegment[] = [];
-  const wallOffset = half + def.verge;
-  const stride = 2;
-  for (const side of [-1, 1]) {
-    const pts: { x: number; z: number }[] = [];
-    for (let i = 0; i < n; i += stride) {
-      const p = path.samples[i]!;
-      const bendsTowardThisSide = p.curvature * side < 0; // left bend (+) has its centre on the left (-)
-      const radius = 1 / Math.max(1e-6, Math.abs(p.curvature));
-      const offset = bendsTowardThisSide ? Math.min(wallOffset, radius * 0.85) : wallOffset;
-      pts.push({ x: p.x + -p.tz * offset * side, z: p.z + p.tx * offset * side });
-    }
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i]!;
-      const b = pts[(i + 1) % pts.length]!;
-      const length = Math.hypot(b.x - a.x, b.z - a.z);
-      if (length < 0.05) continue;
-      walls.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(b.x - a.x, b.z - a.z), length });
-    }
-  }
+  // --- Barriers
+  const walls = computeWalls(path);
   const wallGeo = new BoxGeometry(WALL_THICKNESS, WALL_HEIGHT, 1);
   wallGeo.translate(0, WALL_HEIGHT / 2, 0);
   const wallMesh = new InstancedMesh(
