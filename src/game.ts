@@ -4,6 +4,7 @@ import {
 import { Sound } from './audio/sound';
 import { Input, isTouchDevice } from './core/input';
 import { ChaseCamera } from './render/chaseCamera';
+import { ItemBoxView } from './render/itemBoxes';
 import { DRIFT_COLORS, ParticleSystem, SkidMarks } from './render/effects';
 import { KART_COLORS, KartModel } from './render/kartModel';
 import { buildScenery, type Scenery } from './render/scenery';
@@ -16,7 +17,6 @@ import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSi
 import { rivalSpecs, type Difficulty } from './sim/rivals';
 import type { StartResult } from './sim/startBoost';
 import { createLeaderboard, cleanName, ScoreRejected } from './services/leaderboard';
-import { autopilot } from './sim/autopilot';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder, type Replay } from './sim/replay';
 import {
   load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
@@ -28,6 +28,9 @@ import type { TrackDef } from './track/tracks';
 import type { WallSegment } from './track/walls';
 import { $, UI, wireRadioGroup } from './ui/ui';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
+import { TRACK_RULES } from './shared/trackRules';
+import { ITEM_RULES } from './sim/items';
+import { STICK_SIZES, type SteerMode, type StickSize } from './core/input';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
@@ -48,6 +51,8 @@ interface World {
   track: BuiltTrack;
   scenery: Scenery;
   walls: WallSegment[];
+  /** fingerprint of the track's rules: PBs, ghosts and scores are filed under it */
+  ruleset: string;
 }
 
 /**
@@ -68,6 +73,7 @@ export class Game {
   private world!: World;
   private sim!: RaceSim;
   private models: KartModel[] = [];
+  private boxView: ItemBoxView | null = null;
   private views: KartState[] = [];
   private readonly ghostModel: KartModel;
   private readonly sparks = new ParticleSystem(700, true);
@@ -93,7 +99,8 @@ export class Game {
   private lastFrame = 0;
   private time = 0;
   private wrongWay = 0;
-  private hintTimer = 0;
+  private itemHintShown = false;
+  private stripTimer = 0;
   private finishTimer = 0;
   private celebrate = 0;
   private resultsShown = false;
@@ -173,7 +180,10 @@ export class Game {
     const path = new TrackPath(def);
     const track = buildTrack(path);
     const scenery = buildScenery(path, this.touch || this.settings.quality === 'low');
-    this.world = { def, path, track, scenery, walls: track.walls };
+    // 'dev' only if the generated rules are missing this track (a test catches that)
+    const ruleset = TRACK_RULES[def.id]?.ruleset ?? 'dev';
+    this.world = { def, path, track, scenery, walls: track.walls, ruleset };
+    this.sound.setTheme(def.theme ?? 'meadow');
     this.scene.add(scenery.group, track.group);
     this.scene.fog = new Fog(def.palette.horizon, 180, 720);
     this.scene.background = new Color(def.palette.horizon);
@@ -183,8 +193,8 @@ export class Game {
     this.sun.color.setHex(def.palette.sun ?? 0xfff1d6);
     this.sun.intensity = def.palette.sunIntensity ?? 2.6;
 
-    this.pb = loadPersonalBest(def.id);
-    this.ghostLap = load<GhostLap | null>(`ghost:${def.id}`, null);
+    this.pb = loadPersonalBest(def.id, ruleset);
+    this.ghostLap = load<GhostLap | null>(`ghost:${def.id}:${ruleset}`, null);
     this.ui.setTitlePb(this.pb.totalMs);
     this.setupAttract();
   }
@@ -241,6 +251,12 @@ export class Game {
       return m;
     });
     this.views = specs.map(() => createKartState());
+    if (this.boxView) {
+      this.scene.remove(this.boxView.group);
+      this.boxView.dispose();
+    }
+    this.boxView = new ItemBoxView(this.sim.boxes);
+    this.scene.add(this.boxView.group);
     this.skids.clear();
     this.chase.snap();
   }
@@ -287,6 +303,8 @@ export class Game {
     on('#how [data-action="close"]', () => ui.overlay('how', false));
     on('[data-action="leaderboard"]', () => void this.openLeaderboard());
     on('#leaderboard [data-action="close"]', () => ui.overlay('leaderboard', false));
+    on('[data-action="settings"]', () => ui.overlay('settings', true));
+    on('#settings [data-action="close"]', () => ui.overlay('settings', false));
     on('[data-action="resume"]', () => this.setPaused(false));
     on('[data-action="restart"]', () => this.startRace(this.gameMode));
     on('[data-action="quit"]', () => this.toTitle());
@@ -298,9 +316,9 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       const top = ui.topDialog();
-      if (top === 'how' || top === 'leaderboard') ui.overlay(top, false);
+      if (top === 'how' || top === 'leaderboard' || top === 'settings') ui.overlay(top, false);
     });
-    for (const sel of ['.segmented', '.track-picker', '.kart-picker']) wireRadioGroup($(sel));
+    document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
 
     // Installable app: Chrome/Android offer a prompt we can trigger from the menu.
     let installPrompt: (Event & { prompt(): Promise<unknown> }) | null = null;
@@ -315,6 +333,48 @@ export class Game {
       el.classList.add('hidden');
     });
     window.addEventListener('appinstalled', () => $('[data-action="install"]').classList.add('hidden'));
+
+    // Sound: a quick mute everywhere, and a volume per group
+    const groups = ['music', 'engine', 'effects'] as const;
+    for (const g of groups) this.sound.setVolume(g, this.settings.volumes[g]);
+    this.sound.muted = this.settings.muted;
+    ui.setMuted(this.settings.muted);
+    on('[data-action="mute"]', () => {
+      this.settings.muted = !this.settings.muted;
+      this.sound.muted = this.settings.muted;
+      ui.setMuted(this.settings.muted);
+      saveSettings(this.settings);
+    });
+    ui.buildSoundSettings(this.settings.volumes, (g, v) => {
+      this.settings.volumes[g] = v;
+      this.sound.setVolume(g, v);
+      // moving a slider up is a clear sign they want sound
+      if (v > 0 && this.settings.muted) {
+        this.settings.muted = false;
+        this.sound.muted = false;
+        ui.setMuted(false);
+      }
+      saveSettings(this.settings);
+    });
+    this.sound.playMusic(true);
+
+    // Touch steering style and stick size
+    const applySteer = () => {
+      if (!(this.settings.stickSize in STICK_SIZES)) this.settings.stickSize = 'medium';
+      this.input.configureTouch(this.settings.steerMode, this.settings.stickSize);
+      ui.setSteerSettings(this.settings.steerMode, this.settings.stickSize);
+    };
+    applySteer();
+    on('[data-steer-mode]', (el) => {
+      this.settings.steerMode = el.dataset.steerMode as SteerMode;
+      saveSettings(this.settings);
+      applySteer();
+    });
+    on('[data-stick-size]', (el) => {
+      this.settings.stickSize = el.dataset.stickSize as StickSize;
+      saveSettings(this.settings);
+      applySteer();
+    });
 
     // Full screen where the browser allows it (not iPhone Safari).
     const fsOk = fullscreenSupported();
@@ -331,17 +391,9 @@ export class Game {
     });
 
     const qualityLabel = () => `Quality: ${this.settings.quality}`;
-    ui.setToggle('muted', !this.settings.muted);
     ui.setToggle('ghost', this.settings.ghost);
     ui.setToggle('quality', null, qualityLabel());
     this.applyMotion();
-    this.sound.muted = this.settings.muted;
-    on('[data-toggle="muted"]', () => {
-      this.settings.muted = !this.settings.muted;
-      this.sound.muted = this.settings.muted;
-      ui.setToggle('muted', !this.settings.muted);
-      saveSettings(this.settings);
-    });
     on('[data-toggle="ghost"]', () => {
       this.settings.ghost = !this.settings.ghost;
       ui.setToggle('ghost', this.settings.ghost);
@@ -446,7 +498,7 @@ export class Game {
     const specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
     this.newSim(specs, { laps: this.world.def.laps, countdown: RACE_COUNTDOWN_S, rubberBand: mode === 'race' && difficulty === 'easy' });
     this.recorder.reset();
-    this.replay = mode === 'timetrial' ? new ReplayRecorder(this.world.def.id) : null;
+    this.replay = mode === 'timetrial' ? new ReplayRecorder(this.world.def.id, this.world.ruleset) : null;
     this.wrongWay = 0;
     this.chase.orbit = 0;
     this.chase.snap();
@@ -457,9 +509,10 @@ export class Game {
     this.ui.resetPlace();
     this.ui.boostVignette(false);
     this.ui.warn(null);
-    this.ui.startHint(this.touch ? 'Tap the screen on GO! for a boost' : 'Press W just as GO! appears for a boost');
-    this.hintTimer = this.touch ? 0 : 7;
-    this.ui.showHint(this.hintTimer > 0);
+    this.ui.startHint(this.touch ? 'Tap the screen on GO! for a boost' : 'Press ↑ just as GO! appears for a boost');
+    this.ui.showHint(!this.input.touchActive);
+    this.ui.setupStrip(this.sim.racers.map((r) => ({ color: r.spec.color, you: r === this.sim.player })), this.world.def.laps);
+    this.stripTimer = 0;
     document.body.classList.remove('winner');
   }
 
@@ -476,7 +529,7 @@ export class Game {
     this.ui.overlay('leaderboard', true);
     $('#lb-source').textContent = '';
     $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
-    const entries = await this.leaderboard.top(id, 10);
+    const entries = await this.leaderboard.top(id, this.world.ruleset, 10);
     $('#lb-source').textContent = `${this.world.def.name} · ${this.leaderboard.label}`;
     this.ui.renderLeaderboard('#lb-list', entries);
   }
@@ -495,6 +548,7 @@ export class Game {
     this.ui.setSubmitStatus('Saving…');
     const id = this.world.def.id;
     const entry = {
+      ruleset: this.world.ruleset,
       name,
       totalMs: this.lastResult.totalMs,
       bestLapMs: Math.min(...this.lastResult.lapTimes),
@@ -510,7 +564,7 @@ export class Game {
     } catch (e) {
       this.ui.setSubmitStatus(e instanceof ScoreRejected ? e.message : 'Could not save that time');
     }
-    const top = await this.leaderboard.top(id, 8);
+    const top = await this.leaderboard.top(id, this.world.ruleset, 8);
     this.ui.renderLeaderboard('#results-lb', top, entry);
   }
 
@@ -550,7 +604,7 @@ export class Game {
     // (the ?bot autopilot too: the e2e test submits its time trial).
     const playerInput = !driving
       ? null
-      : quantizeInput(BOT ? autopilot(p0.kart, this.world.path, p0.proj.s) : this.input.read());
+      : quantizeInput(BOT ? this.sim.driveLike(p0, { itemSkill: 1 }) : this.input.read());
     const events = this.sim.step(dt, playerInput);
     if (recording) this.replay!.record(this.player.lastInput);
     if (this.screen !== 'title') {
@@ -580,6 +634,17 @@ export class Game {
         break;
       case 'start':
         if (mine) this.onStart(ev.e);
+        break;
+      case 'item':
+        if (ev.e === 'pickup' && ev.box !== undefined) this.boxBurst(ev.box);
+        if (mine && this.screen === 'race' && ev.e === 'pickup') {
+          this.sound.pickup();
+          // the first box of a session: say how to use it
+          if (!this.itemHintShown) {
+            this.itemHintShown = true;
+            this.ui.toast(this.input.touchActive ? 'Boost stored! Tap BOOST to use it' : 'Boost stored! Press Shift to use it', 2200);
+          }
+        }
         break;
       case 'bump':
         if (mine && this.screen === 'race') {
@@ -647,11 +712,11 @@ export class Game {
           isPbLap = this.pb.bestLapMs === null || e.lapMs < this.pb.bestLapMs;
           if (isPbLap) {
             this.pb.bestLapMs = e.lapMs;
-            savePersonalBest(this.world.def.id, this.pb);
+            savePersonalBest(this.world.def.id, this.world.ruleset, this.pb);
           }
           if (!this.ghostLap || e.lapMs < this.ghostLap.lapMs) {
             this.ghostLap = this.recorder.finish(e.lapMs);
-            save(`ghost:${this.world.def.id}`, this.ghostLap);
+            save(`ghost:${this.world.def.id}:${this.world.ruleset}`, this.ghostLap);
           }
           this.recorder.reset();
         }
@@ -675,12 +740,14 @@ export class Game {
           newPb = this.pb.totalMs === null || e.totalMs < this.pb.totalMs;
           if (newPb) {
             this.pb.totalMs = e.totalMs;
-            savePersonalBest(this.world.def.id, this.pb);
+            savePersonalBest(this.world.def.id, this.world.ruleset, this.pb);
           }
         }
         this.ui.warn(null);
         this.chase.orbit = 0.25;
         window.clearTimeout(this.finishTimer);
+        this.ui.showHint(false);
+        this.ui.setBoost(0);
         this.finishTimer = window.setTimeout(() => {
           if (this.screen !== 'finished') return;
           this.ui.setRacing(false, this.touch);
@@ -688,7 +755,7 @@ export class Game {
           this.resultsShown = true;
           if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
-            void this.leaderboard.top(this.world.def.id, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
+            void this.leaderboard.top(this.world.def.id, this.world.ruleset, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
           } else {
             this.showRaceResults();
           }
@@ -730,9 +797,11 @@ export class Game {
 
     const p = this.player;
     const v = this.views[p.index]!;
+    this.chase.lookBack = this.screen === 'race' && !this.paused && this.input.lookBack;
     this.updateGhost(dt);
     this.chase.update(v, dt, this.time);
     this.world.track.update(this.time);
+    this.boxView?.update(this.time, dt, this.chase.camera.position);
     this.world.scenery.update(this.time);
     if (dt > 0 && this.celebrate > 0) this.confetti(v, dt);
     this.sparks.update(dt, 9);
@@ -762,17 +831,38 @@ export class Game {
         speedKmh: (forwardSpeed(k) >= 0 ? horizontalSpeed(k) : 0) * 3.6,
         bestLapMs: this.pb.bestLapMs,
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
-        progress: r.phase === 'countdown' ? 0 : r.progress(p.proj.s),
       });
       if (this.gameMode === 'race') this.ui.setPlace(p.place);
+      this.ui.setItems(p.items);
       this.ui.boostVignette(k.boostPower > 0.3);
-      if (this.hintTimer > 0 && r.phase === 'racing' && dt > 0) {
-        this.hintTimer -= dt;
-        if (this.hintTimer <= 0) this.ui.showHint(false);
-      }
+      // the key guide stays up on keyboards (and goes if they switch to touch)
+      this.ui.showHint(!this.input.touchActive);
+      this.ui.setBoost(k.boostTime > 0 ? Math.min(1, k.boostTime / ITEM_RULES.maxStack) : 0);
+      this.updateStrip(dt);
     }
 
     this.renderer.render(this.scene, this.chase.camera);
+  }
+
+  /**
+   * The strip along the top: every kart's progress through the whole race,
+   * and the time gap to the kart just ahead and just behind.
+   */
+  private updateStrip(dt: number) {
+    const sim = this.sim;
+    const total = sim.path.length * this.world.def.laps;
+    const p = this.player;
+    this.ui.updateStrip(sim.racers.map((r) => Math.max(0, Math.min(1, sim.progress(r) / total))));
+    this.stripTimer -= dt;
+    if (this.stripTimer > 0 || this.gameMode !== 'race') return;
+    this.stripTimer = 0.25; // gaps update a few times a second so they're readable
+    const order = sim.standings();
+    const i = order.indexOf(p);
+    // seconds at the player's current pace (at least a jog, so it never blows up)
+    const pace = Math.max(15, horizontalSpeed(p.kart));
+    const gap = (r: Racer | undefined) =>
+      r && p.race.phase === 'racing' ? { name: r.spec.name, color: r.spec.color, s: Math.abs(sim.progress(r) - sim.progress(p)) / pace } : null;
+    this.ui.setGaps(gap(order[i - 1]), gap(order[i + 1]));
   }
 
   private updateGhost(dt: number) {
@@ -869,6 +959,20 @@ export class Game {
   }
 
   private readonly dust = new Color();
+
+  /** A pop of colour where a boost box was taken. */
+  private boxBurst(i: number) {
+    const b = this.sim.boxes[i];
+    if (!b) return;
+    const cam = this.chase.camera.position;
+    if (Math.hypot(b.x - cam.x, b.z - cam.z) > 120) return;
+    const r = Math.random;
+    for (let n = 0; n < 40; n++) {
+      const a = r() * Math.PI * 2;
+      const c = CONFETTI[n % CONFETTI.length]!;
+      this.sparks.emit(b.x, 1.3, b.z, Math.cos(a) * (3 + r() * 5), 2 + r() * 5, Math.sin(a) * (3 + r() * 5), c, 0.3 + r() * 0.2, 0.4 + r() * 0.3);
+    }
+  }
 
   /** Confetti fountain over the kart for a podium finish. */
   private confetti(v: KartState, dt: number) {

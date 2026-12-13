@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_STATEMENTS } from '../src/shared/schema';
 import { computeTrackRules } from '../src/shared/computeTrackRules';
@@ -9,12 +9,15 @@ import type { VerifyReplay } from '../src/shared/verifyReplay';
 import { TRACKS } from '../src/track/tracks';
 import { recordTimeTrial } from './timeTrial';
 
-const good = { trackId: 'meadow-loop', name: 'Ada', totalMs: 104_850, lapTimes: [36_050, 34_400, 34_400] };
+const RULESET = TRACK_RULES['meadow-loop']!.ruleset;
+const good = { trackId: 'meadow-loop', ruleset: RULESET, name: 'Ada', totalMs: 104_850, lapTimes: [36_050, 34_400, 34_400] };
 
 describe('database schema', () => {
-  it('the code and db/migrations/0001_scores.sql create the same table', () => {
+  it('the code and db/migrations/*.sql (in order) create the same table', () => {
     const norm = (t: string) => t.replace(/--.*$/gm, '').replace(/\s+/g, ' ').replace(/ ?([(),]) ?/g, '$1').replace(/ ?; ?/g, ';').replace(/;$/, '').trim().toLowerCase();
-    const sql = norm(readFileSync(new URL('../db/migrations/0001_scores.sql', import.meta.url), 'utf8'));
+    const dir = new URL('../db/migrations/', import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+    const sql = norm(files.map((f) => norm(readFileSync(new URL(f, dir), 'utf8'))).join(';'));
     expect(sql).toBe(norm(SCHEMA_STATEMENTS.join(';')));
   });
 });
@@ -25,9 +28,9 @@ describe('score rules', () => {
   });
 
   it('a real autopilot time is comfortably above the minimum lap', () => {
-    // sim-lab: drifting autopilot laps Meadow Loop in ~34 s
-    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeLessThan(30_000);
-    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeGreaterThan(20_000);
+    // sim-lab: drifting autopilot laps Meadow Loop in ~29 s
+    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeLessThan(25_000);
+    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeGreaterThan(15_000);
   });
 
   it('accepts a normal time trial', () => {
@@ -58,9 +61,9 @@ describe('score rules', () => {
 });
 
 class FakeDb implements Db {
-  rows: (ScoreRow & { trackId: string; ipHash: string; at: number; lapTimes: number[] })[] = [];
-  async top(trackId: string, limit: number) {
-    return this.rows.filter((r) => r.trackId === trackId).sort((a, b) => a.totalMs - b.totalMs).slice(0, limit);
+  rows: (ScoreRow & { trackId: string; ruleset: string; ipHash: string; at: number; lapTimes: number[] })[] = [];
+  async top(trackId: string, ruleset: string, limit: number) {
+    return this.rows.filter((r) => r.trackId === trackId && r.ruleset === ruleset).sort((a, b) => a.totalMs - b.totalMs).slice(0, limit);
   }
   async countSince(ipHash: string, since: Date) {
     return this.rows.filter((r) => r.ipHash === ipHash && r.at > since.getTime()).length;
@@ -75,14 +78,14 @@ const post = (body: unknown, ip = '1.2.3.4') =>
 
 // Unrelated handler cases skip the re-simulation (covered below and in replay.test.ts).
 const trusting: VerifyReplay = (_, lapTimes) => ({ ok: true, lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0) });
-const withReplay = { ...good, replay: { v: 2, track: 'meadow-loop', hz: 60, startPress: null, runs: [1, 1, 0] } };
+const withReplay = { ...good, replay: { v: 3, track: 'meadow-loop', ruleset: RULESET, hz: 60, startPress: null, runs: [1, 1, 0] } };
 const handle = (req: Request, db: Db | null) => handleScores(req, db, 'salt', trusting);
 
 describe('/api/scores re-simulates every replay', () => {
   const def = TRACKS[0]!;
   const run = recordTimeTrial(def);
   const real = (lapTimes: number[], replay: unknown = run.replay) =>
-    post({ trackId: def.id, name: 'Ada', lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0), replay });
+    post({ trackId: def.id, ruleset: TRACK_RULES[def.id]!.ruleset, name: 'Ada', lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0), replay });
 
   it('stores a genuine time trial', async () => {
     const db = new FakeDb();
@@ -109,6 +112,17 @@ describe('/api/scores handler', () => {
     const res = await handle(new Request('https://x/api/scores?track=meadow-loop'), db);
     const { entries } = (await res.json()) as { entries: ScoreRow[] };
     expect(entries.map((e) => e.name)).toEqual(['Ada']);
+  });
+
+  it('files times under the current ruleset: older ones are refused and not listed', async () => {
+    const db = new FakeDb();
+    const res = await handle(post({ ...withReplay, ruleset: 'old00000' }), db);
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { error: string }).error).toMatch(/updated/);
+    db.rows.push({ trackId: 'meadow-loop', ruleset: 'old00000', name: 'Old', totalMs: 90_000, bestLapMs: 30_000, lapTimes: [30_000, 30_000, 30_000], createdAt: '', ipHash: 'x', at: 0 });
+    expect((await handle(post(withReplay), db)).status).toBe(201);
+    const list = await handle(new Request('https://x/api/scores?track=meadow-loop'), db);
+    expect(((await list.json()) as { entries: ScoreRow[] }).entries.map((e) => e.name)).toEqual(['Ada']);
   });
 
   it('rejects implausible times with a reason', async () => {

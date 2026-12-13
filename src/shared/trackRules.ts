@@ -4,10 +4,12 @@ import type { TrackRule } from './scoreRules.js';
 export const TRACK_RULES: Record<string, TrackRule> = {
   "meadow-loop": {
     "laps": 3,
-    "minLapMs": 24800
+    "minLapMs": 19800,
+    "ruleset": "a7889d75"
   },
   "dune-canyon": {
     "laps": 3,
-    "minLapMs": 24500
+    "minLapMs": 19600,
+    "ruleset": "7fa4d20c"
   }
 };

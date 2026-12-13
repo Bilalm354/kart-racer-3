@@ -22,6 +22,8 @@ export interface KartInput {
   steer: number;
   /** drift / hop button held */
   drift: boolean;
+  /** use-item button held (a fresh press fires a stored boost; see raceSim) */
+  item?: boolean;
 }
 
 export const NO_INPUT: Readonly<KartInput> = { throttle: 0, brake: 0, steer: 0, drift: false };
@@ -45,6 +47,8 @@ export interface KartState {
   boostTime: number;
   /** 0..1, eases in when a boost starts and tapers out after it ends */
   boostPower: number;
+  /** how strong the current boost is, 0..1 of the full boost speed (drift boosts are gentler) */
+  boostStrength: number;
   /** smoothed throttle pedal, 0..1 */
   pedal: number;
   /** seconds left of a stalled engine (a jumped start): no drive while > 0 */
@@ -68,12 +72,12 @@ export type KartEvent =
   | { type: 'drift-start'; dir: -1 | 1 }
   | { type: 'drift-level'; level: DriftLevel }
   | { type: 'drift-end'; level: DriftLevel }
-  | { type: 'boost'; source: 'drift' | 'pad'; duration: number };
+  | { type: 'boost'; source: 'drift' | 'pad' | 'item'; duration: number };
 
 export const TUNING = {
-  maxSpeed: 30,
+  maxSpeed: 37.5,
   /** peak acceleration (m/s²); it eases off as the kart nears top speed */
-  accel: 25,
+  accel: 28,
   /** how quickly the throttle pedal follows the input (1/s), so launches build instead of jolting */
   throttleResponse: 7,
   brakeDecel: 40,
@@ -88,9 +92,9 @@ export const TUNING = {
   /** boost power ramps in at this rate (1/s)... */
   boostRiseRate: 7,
   /** ...and tapers out at this one, so speed eases back to normal */
-  boostFallRate: 1.5,
+  boostFallRate: 1.2,
   /** how quickly speed over the cap bleeds away (1/s, exponential) */
-  overspeedDecay: 1.8,
+  overspeedDecay: 1.6,
   /** grip turning: yaw rate at low speed (rad/s); it falls with speed so hairpins need a lift or a drift */
   turnRate: 2.7,
   highSpeedTurnLoss: 0.6,
@@ -106,6 +110,12 @@ export const TUNING = {
   driftRadiusOut: 75,
   driftChargeThresholds: [0.7, 1.55, 2.5] as const,
   driftBoostDurations: [0, 0.55, 0.95, 1.45] as const,
+  /**
+   * Drift boosts give this share of the full boost speed: enough to reward a
+   * clean drift, gentle enough that the kart stays controllable on the exit.
+   * Pads, stored boosts and rocket starts are full strength.
+   */
+  driftBoostStrength: 0.6,
   padBoostDuration: 1.25,
   hopDuration: 0.28,
   gravity: 32,
@@ -126,6 +136,7 @@ export function createKartState(x = 0, z = 0, yaw = 0): KartState {
     driftLevel: 0,
     boostTime: 0,
     boostPower: 0,
+    boostStrength: 1,
     pedal: 0,
     stallTime: 0,
     hopTime: 0,
@@ -149,8 +160,13 @@ export function driftRadius(into: number): number {
   return k >= 0 ? T.driftRadius + (T.driftRadiusIn - T.driftRadius) * k : T.driftRadius + (T.driftRadius - T.driftRadiusOut) * k;
 }
 
-/** Give the kart a boost of `duration` seconds (kept if a longer one is running). */
-export function addBoost(s: KartState, duration: number) {
+/**
+ * Give the kart a boost of `duration` seconds (kept if a longer one is
+ * running) at `strength` (0..1 of the full boost speed). A stronger boost
+ * landing on a weaker one upgrades it.
+ */
+export function addBoost(s: KartState, duration: number, strength = 1) {
+  s.boostStrength = s.boostTime > 0 ? Math.max(s.boostStrength, strength) : strength;
   s.boostTime = Math.max(s.boostTime, duration);
 }
 
@@ -210,7 +226,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
     // Only a clean release pays out; stalling the drift gives nothing.
     if (level > 0 && !input.drift) {
       const duration = T.driftBoostDurations[level];
-      addBoost(s, duration);
+      addBoost(s, duration, T.driftBoostStrength);
       events.push({ type: 'boost', source: 'drift', duration });
     }
     s.driftDir = 0;
@@ -249,7 +265,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   // boost ends, so speed swells and settles instead of snapping.
   if (env.onBoostPad && s.boostTime < T.padBoostDuration) {
     if (s.boostTime <= 0.05) events.push({ type: 'boost', source: 'pad', duration: T.padBoostDuration });
-    s.boostTime = T.padBoostDuration;
+    addBoost(s, T.padBoostDuration);
   }
   const boosting = s.boostTime > 0;
   s.boostTime = Math.max(0, s.boostTime - dt);
@@ -257,7 +273,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
     ? Math.min(1, s.boostPower + T.boostRiseRate * dt)
     : Math.max(0, s.boostPower - T.boostFallRate * dt);
   // smoothstep, so the taper has no corner at either end
-  const power = s.boostPower * s.boostPower * (3 - 2 * s.boostPower);
+  const power = s.boostPower * s.boostPower * (3 - 2 * s.boostPower) * s.boostStrength;
 
   // --- Throttle pedal follows the input with a short ease.
   s.stallTime = Math.max(0, s.stallTime - dt);

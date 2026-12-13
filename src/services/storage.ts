@@ -21,10 +21,22 @@ export function save(key: string, value: unknown): void {
   }
 }
 
+import type { SteerMode, StickSize } from '../core/input';
 import type { Difficulty } from '../sim/rivals';
 
+/** Volume of each sound group, 0..1. */
+export interface Volumes {
+  music: number;
+  engine: number;
+  effects: number;
+}
+
 export interface Settings {
+  /** quick mute: silences everything without touching the volumes */
   muted: boolean;
+  volumes: Volumes;
+  steerMode: SteerMode;
+  stickSize: StickSize;
   ghost: boolean;
   quality: 'auto' | 'high' | 'low';
   name: string;
@@ -37,6 +49,9 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   muted: false,
+  volumes: { music: 0.6, engine: 0.6, effects: 0.9 },
+  steerMode: 'floating',
+  stickSize: 'medium',
   ghost: true,
   quality: 'auto',
   name: '',
@@ -46,7 +61,8 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export function loadSettings(): Settings {
-  return { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
+  const saved = load<Partial<Settings>>('settings', {});
+  return { ...DEFAULT_SETTINGS, ...saved, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
 }
 
 export function saveSettings(s: Settings): void {
@@ -58,12 +74,17 @@ export interface PersonalBest {
   bestLapMs: number | null;
 }
 
-export function loadPersonalBest(trackId: string): PersonalBest {
-  return load<PersonalBest>(`pb:${trackId}`, { totalMs: null, bestLapMs: null });
+/**
+ * Personal bests (and ghosts) are filed under the track's ruleset
+ * fingerprint (sim/ruleset.ts): when the track or the handling changes, old
+ * times no longer show instead of being compared with new ones.
+ */
+export function loadPersonalBest(trackId: string, ruleset: string): PersonalBest {
+  return load<PersonalBest>(`pb:${trackId}:${ruleset}`, { totalMs: null, bestLapMs: null });
 }
 
-export function savePersonalBest(trackId: string, pb: PersonalBest): void {
-  save(`pb:${trackId}`, pb);
+export function savePersonalBest(trackId: string, ruleset: string, pb: PersonalBest): void {
+  save(`pb:${trackId}:${ruleset}`, pb);
 }
 
 export function formatTime(ms: number | null | undefined): string {

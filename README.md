@@ -2,7 +2,7 @@
 
 **▶ Play: [kart-racer-3.vercel.app](https://kart-racer-3.vercel.app)** (phone or desktop, nothing to install)
 
-A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, nail the rocket start and beat three AI rivals, or chase your own ghost in Time Trial for the global leaderboard.
+A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat three AI rivals, or chase your own ghost in Time Trial for the global leaderboard.
 
 <p align="center">
   <img src="docs/gameplay.webp" alt="A kart drifting through a hairpin with sparks, then boosting down the straight past a rival" width="720">
@@ -13,14 +13,15 @@ A playful low-poly arcade kart racer that runs in the browser. Drift to charge b
   <img src="docs/podium.jpg" alt="Results screen with a podium and standings" height="360">
 </p>
 
-TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest · Playwright. No model, texture or audio files: karts, tracks, scenery and sound are all generated in code, so the whole game is **~165 KB gzipped** and starts in under two seconds on a throttled phone.
+TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest · Playwright. No model, texture or audio files: karts, tracks, scenery and sound are all generated in code, so the whole game is **~170 KB gzipped** and starts in under two seconds on a throttled phone.
 
 ## Play
 
-- **Phone (portrait or landscape):** the kart accelerates for you. Drag on the left half to steer, hold **DRIFT** through corners, **BRAKE** to slow down. Tap the screen right on **GO!** for a rocket start. A full-screen button appears where the browser supports it.
-- **Desktop:** <kbd>W</kbd> go, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>S</kbd> brake, hold <kbd>Space</kbd> while turning to drift and release to boost, <kbd>Esc</kbd> pause, <kbd>R</kbd> restart. Arrow keys work too. Press <kbd>W</kbd> on **GO!** for a rocket start (too early and you stall).
+- **Phone (portrait or landscape):** the kart accelerates for you. Drag on the left half to steer (a faded stick shows where), hold **DRIFT** through corners, **BRAKE** to slow down, **BOOST** to fire a stored boost, **LOOK BACK** to see who's behind. Tap the screen right on **GO!** for a rocket start. Settings offer a floating or fixed stick or arrow buttons, in three sizes. A full-screen button appears where the browser supports it.
+- **Desktop:** arrow keys: <kbd>↑</kbd> go, <kbd>←</kbd>/<kbd>→</kbd> steer, <kbd>↓</kbd> brake. Hold <kbd>Space</kbd> while turning to drift and release to boost, <kbd>Shift</kbd> fires a stored boost, <kbd>A</kbd> looks back, <kbd>Esc</kbd> pause, <kbd>R</kbd> restart. A key guide stays in the corner while you race. Press <kbd>↑</kbd> on **GO!** for a rocket start (too early and you stall).
+- **Sound:** mute from the HUD, pause menu or title screen; separate Music, Engine and Effects volumes.
 
-**Easy to pick up:** on Easy the rivals ease off when you fall behind, and the kart never needs a throttle on a phone. **Hard to master:** a drift charges through three spark colours (blue, orange, purple), each a longer boost. Steering into the drift charges faster but tightens the line. On Hard you need clean drifts *and* a rocket start to win. Two tracks: **Meadow Loop** (two hairpins and a long straight) and **Dune Canyon** (sunset switchbacks).
+**Easy to pick up:** on Easy the rivals ease off when you fall behind, and the kart never needs a throttle on a phone. **Hard to master:** a drift charges through three spark colours (blue, orange, purple), each a longer boost. Steering into the drift charges faster but tightens the line. On Hard you need clean drifts *and* a rocket start to win. **Boost boxes** sit in loose groups across the road: one each, up to three stored, so the pack all get a chance but you have to steer to catch one. Two tracks: **Meadow Loop** (two hairpins and a long straight) and **Dune Canyon** (sunset switchbacks).
 
 ## How it works
 
@@ -46,7 +47,8 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 
 **A fixed-timestep, deterministic simulation.** Handling, collision and race logic are pure TypeScript with no three.js or DOM (`src/sim`, `src/track`, `core/physics.ts`). They step at exactly 60 Hz, and rendering interpolates between steps, so lap times don't depend on the screen's refresh rate. Because it's deterministic:
 - the tests run whole 4-kart races in Node in a fraction of a second;
-- a Time Trial is saved as its inputs (run-length encoded, about 15 KB for three laps). Re-running them reproduces the lap times to the millisecond (`tests/replay.test.ts`). Each leaderboard submission carries its replay.
+- a Time Trial is saved as its inputs (run-length encoded, about 15 KB for three laps). Re-running them reproduces the lap times to the millisecond (`tests/replay.test.ts`). Each leaderboard submission carries its replay;
+- each track has a **ruleset fingerprint**: a hash of its layout, the handling numbers and a short scripted drive through the real simulation. Times, ghosts and leaderboard rows are filed under it, so when a change would make old times unfair, they quietly stop competing with new ones (`sim/ruleset.ts`).
 
 **A leaderboard the server checks by re-running your race.** `/api/scores` doesn't trust the time the browser sends. It replays the submitted inputs through the same simulation in Node (about 20 ms for three laps) and stores the score only if the lap times come out identical (`src/shared/verifyReplay.ts`). An edited time, or inputs that never reach the finish line, get a 422 with the reason. The CPU each submission can cost is capped: the simulation stops a second after the claimed finish.
 

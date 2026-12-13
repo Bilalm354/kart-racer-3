@@ -10,6 +10,11 @@ export interface TrackRule {
   laps: number;
   /** no lap on this track can be quicker than this */
   minLapMs: number;
+  /**
+   * fingerprint of the rules times are set under (src/sim/ruleset.ts):
+   * only scores with the current one are listed or accepted
+   */
+  ruleset: string;
 }
 
 export const NAME_MAX = 16;
@@ -23,6 +28,7 @@ export function cleanName(raw: string): string {
 
 export interface ScoreSubmission {
   trackId: string;
+  ruleset: string;
   name: string;
   totalMs: number;
   lapTimes: number[];
@@ -39,6 +45,7 @@ export function validateSubmission(body: unknown, rules: Record<string, TrackRul
   const b = body as Record<string, unknown>;
   const rule = typeof b.trackId === 'string' && Object.hasOwn(rules, b.trackId) ? rules[b.trackId] : undefined;
   if (!rule) return { ok: false, error: 'Unknown track' };
+  if (b.ruleset !== rule.ruleset) return { ok: false, error: 'The game was updated since this race. Reload to set a new time' };
   if (typeof b.name !== 'string') return { ok: false, error: 'Name is required' };
   const name = cleanName(b.name);
   if (!name || name !== b.name.trim().replace(/\s+/g, ' ')) {
@@ -57,13 +64,13 @@ export function validateSubmission(body: unknown, rules: Record<string, TrackRul
   if (b.totalMs !== total || total > MAX_TOTAL_MS) return { ok: false, error: 'Total time is not plausible' };
   if (b.replay !== undefined) {
     const r = b.replay as Record<string, unknown> | null;
-    if (!r || typeof r !== 'object' || r.track !== b.trackId || !Array.isArray(r.runs)) {
+    if (!r || typeof r !== 'object' || r.track !== b.trackId || r.ruleset !== rule.ruleset || !Array.isArray(r.runs)) {
       return { ok: false, error: 'Replay does not match' };
     }
     if (JSON.stringify(r).length > MAX_REPLAY_BYTES) return { ok: false, error: 'Replay too large' };
   }
   return {
     ok: true,
-    value: { trackId: b.trackId as string, name, totalMs: total, lapTimes, bestLapMs: Math.min(...lapTimes), replay: b.replay },
+    value: { trackId: b.trackId as string, ruleset: rule.ruleset, name, totalMs: total, lapTimes, bestLapMs: Math.min(...lapTimes), replay: b.replay },
   };
 }

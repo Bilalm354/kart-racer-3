@@ -1,11 +1,26 @@
+import { Music, type MusicTheme } from './music';
+
+export type SoundGroup = 'music' | 'engine' | 'effects';
+
+const MASTER = 0.55;
+
 /**
  * All sound is synthesised with the Web Audio API: no audio files to load or
  * license. The context can only start after a user gesture, so call
  * `unlock()` from a click/tap handler.
+ *
+ * Three groups, each with its own volume: music, engine (motor and tyre
+ * skid), and effects (everything else). Mute silences the master only, so
+ * the volumes are kept.
  */
 export class Sound {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private readonly buses = new Map<SoundGroup, GainNode>();
+  private readonly volumes: Record<SoundGroup, number> = { music: 0.6, engine: 0.6, effects: 0.9 };
+  private music: Music | null = null;
+  private theme: MusicTheme = 'meadow';
+  private wantMusic = false;
   private engineGain: GainNode | null = null;
   private engineOsc: OscillatorNode[] = [];
   private engineFilter: BiquadFilterNode | null = null;
@@ -20,7 +35,32 @@ export class Sound {
 
   set muted(v: boolean) {
     this._muted = v;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(v ? 0 : 0.55, this.ctx.currentTime, 0.05);
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(v ? 0 : MASTER, this.ctx.currentTime, 0.05);
+  }
+
+  setVolume(group: SoundGroup, v: number) {
+    this.volumes[group] = Math.max(0, Math.min(1, v));
+    const bus = this.buses.get(group);
+    // square law: sliders feel even to the ear
+    if (bus && this.ctx) bus.gain.setTargetAtTime(this.volumes[group] ** 2, this.ctx.currentTime, 0.05);
+  }
+
+  /** Pick the music for a track theme. */
+  setTheme(theme: MusicTheme) {
+    this.theme = theme;
+    this.music?.setTheme(theme);
+  }
+
+  /** Play or stop the background loop (starts once the context is unlocked). */
+  playMusic(on: boolean) {
+    this.wantMusic = on;
+    if (!this.music) return;
+    if (on) this.music.start();
+    else this.music.stop();
+  }
+
+  private bus(group: SoundGroup): GainNode {
+    return this.buses.get(group)!;
   }
 
   unlock() {
@@ -33,8 +73,14 @@ export class Sound {
     const ctx = new Ctx();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this._muted ? 0 : 0.55;
+    this.master.gain.value = this._muted ? 0 : MASTER;
     this.master.connect(ctx.destination);
+    for (const g of ['music', 'engine', 'effects'] as const) {
+      const bus = ctx.createGain();
+      bus.gain.value = this.volumes[g] ** 2;
+      bus.connect(this.master);
+      this.buses.set(g, bus);
+    }
 
     // Noise buffer shared by skids and whooshes
     const len = ctx.sampleRate;
@@ -48,7 +94,7 @@ export class Sound {
     this.engineFilter.frequency.value = 600;
     this.engineGain = ctx.createGain();
     this.engineGain.gain.value = 0;
-    this.engineFilter.connect(this.engineGain).connect(this.master);
+    this.engineFilter.connect(this.engineGain).connect(this.bus('engine'));
     for (const [type, detune] of [['sawtooth', 0], ['square', 7]] as const) {
       const o = ctx.createOscillator();
       o.type = type;
@@ -71,8 +117,12 @@ export class Sound {
     this.skidFilter.Q.value = 1.2;
     this.skidGain = ctx.createGain();
     this.skidGain.gain.value = 0;
-    skid.connect(this.skidFilter).connect(this.skidGain).connect(this.master);
+    skid.connect(this.skidFilter).connect(this.skidGain).connect(this.bus('engine'));
     skid.start();
+
+    this.music = new Music(ctx, this.bus('music'), this.noise);
+    this.music.setTheme(this.theme);
+    if (this.wantMusic) this.music.start();
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) void ctx.suspend();
@@ -98,6 +148,7 @@ export class Sound {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
     const t = ctx.currentTime + when;
+    const out = this.bus('effects');
     const o = ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
@@ -106,7 +157,7 @@ export class Sound {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(volume, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.001, t + duration);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(out);
     o.start(t);
     o.stop(t + duration + 0.05);
   }
@@ -125,7 +176,7 @@ export class Sound {
     const g = ctx.createGain();
     g.gain.setValueAtTime(volume, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + duration);
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g).connect(this.bus('effects'));
     src.start(t);
     src.stop(t + duration);
   }
@@ -166,6 +217,16 @@ export class Sound {
   stall() {
     this.tone(70, 0.18, 'sawtooth', 0.18, 0, 45);
     this.tone(64, 0.18, 'sawtooth', 0.14, 0.22, 40);
+  }
+
+  /** grabbed a boost box: a bright rising chime */
+  pickup() {
+    [784, 988, 1319].forEach((n, i) => this.tone(n, 0.16, 'triangle', 0.16, i * 0.05));
+  }
+
+  /** boost box grabbed but the stock was already full */
+  pickupFull() {
+    this.tone(660, 0.1, 'triangle', 0.1);
   }
 
   click() {

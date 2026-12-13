@@ -14,24 +14,29 @@ import { computeWalls } from '../track/walls.js';
 export interface Replay {
   v: typeof REPLAY_VERSION;
   track: string;
+  /** the track's ruleset fingerprint (sim/ruleset.ts) the run was made under */
+  ruleset: string;
   /** fixed steps per second the race was simulated at */
   hz: number;
   /** sim step at which accelerate was first pressed during the countdown (rocket start), or null */
   startPress: number | null;
   /**
    * Run-length encoded inputs, flattened as triples: steps, buttons, steer.
-   * buttons = throttle | brake << 1 | drift << 2; steer is in 1/50ths.
+   * buttons = throttle | brake << 1 | drift << 2 | item << 3; steer is in 1/50ths.
    * Worst case (analog touch steering changing every frame) is ~60 KB for 3 laps.
    */
   runs: number[];
 }
 
 /**
- * Bump whenever a change to the simulation could change the result of the
- * same inputs: the server only verifies replays of the current version.
- * v2: deterministic maths (core/detMath.ts), so replays reproduce on any engine.
+ * Bump when the replay format changes, or when the simulation starts giving
+ * different results for the same inputs in a way the ruleset fingerprint
+ * (sim/ruleset.ts) can't see. Tuning and track changes are already covered
+ * by the fingerprint. The server only verifies the current version.
+ * v2: item button. v3: deterministic maths (core/detMath.ts), so replays
+ * reproduce on every JS engine.
  */
-export const REPLAY_VERSION = 2;
+export const REPLAY_VERSION = 3;
 export const REPLAY_HZ = 60;
 /** Every race and time trial starts with this countdown, in seconds. */
 export const RACE_COUNTDOWN_S = 3;
@@ -44,6 +49,7 @@ export function quantizeInput(i: KartInput): KartInput {
     brake: i.brake > 0.5 ? 1 : 0,
     steer: Math.round(Math.max(-1, Math.min(1, i.steer)) * REPLAY_STEER_STEPS) / REPLAY_STEER_STEPS,
     drift: i.drift,
+    item: !!i.item,
   };
 }
 
@@ -52,7 +58,7 @@ export class ReplayRecorder {
   private steps = 0;
   private startPress: number | null = null;
 
-  constructor(private readonly track: string, private readonly hz = REPLAY_HZ) {}
+  constructor(private readonly track: string, private readonly ruleset: string, private readonly hz = REPLAY_HZ) {}
 
   /** Call before the step that will see the press. */
   pressStart() {
@@ -62,7 +68,7 @@ export class ReplayRecorder {
   /** Record the input used for one step (null = no input, e.g. the countdown). */
   record(i: KartInput | null) {
     const q = i ?? { throttle: 0, brake: 0, steer: 0, drift: false };
-    const buttons = (q.throttle > 0.5 ? 1 : 0) | (q.brake > 0.5 ? 2 : 0) | (q.drift ? 4 : 0);
+    const buttons = (q.throttle > 0.5 ? 1 : 0) | (q.brake > 0.5 ? 2 : 0) | (q.drift ? 4 : 0) | (q.item ? 8 : 0);
     const steer = Math.round(q.steer * REPLAY_STEER_STEPS);
     const n = this.runs.length;
     if (n > 0 && this.runs[n - 2] === buttons && this.runs[n - 1] === steer) this.runs[n - 3]!++;
@@ -71,7 +77,7 @@ export class ReplayRecorder {
   }
 
   finish(): Replay {
-    return { v: REPLAY_VERSION, track: this.track, hz: this.hz, startPress: this.startPress, runs: [...this.runs] };
+    return { v: REPLAY_VERSION, track: this.track, ruleset: this.ruleset, hz: this.hz, startPress: this.startPress, runs: [...this.runs] };
   }
 }
 
@@ -90,7 +96,7 @@ export function replayProblem(r: unknown, trackId: string, maxSteps: number): st
   for (let i = 0; i < runs.length; i += 3) {
     const [count, buttons, steer] = [runs[i], runs[i + 1], runs[i + 2]];
     if (!Number.isInteger(count) || (count as number) < 1) return 'Replay is malformed';
-    if (!Number.isInteger(buttons) || (buttons as number) < 0 || (buttons as number) > 7) return 'Replay is malformed';
+    if (!Number.isInteger(buttons) || (buttons as number) < 0 || (buttons as number) > 15) return 'Replay is malformed';
     if (!Number.isInteger(steer) || Math.abs(steer as number) > REPLAY_STEER_STEPS) return 'Replay is malformed';
     steps += count as number;
     if (steps > maxSteps) return 'Replay is longer than the race';
@@ -128,6 +134,7 @@ export function runReplay(
       brake: (buttons >> 1) & 1,
       steer: runs[r + 2]! / REPLAY_STEER_STEPS,
       drift: (buttons & 4) !== 0,
+      item: (buttons & 8) !== 0,
     };
     for (let i = 0; i < count && you.finishTime === null && step < maxSteps; i++, step++) {
       if (step === replay.startPress) sim.pressStart(you);

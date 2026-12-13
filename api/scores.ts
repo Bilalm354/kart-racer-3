@@ -20,12 +20,12 @@ function neonDb(url: string): Db {
       throw e;
     }));
   return {
-    async top(trackId, limit) {
+    async top(trackId, ruleset, limit) {
       await ensure();
       const rows = await sql`
         select name, total_ms, best_lap_ms, created_at from (
           select distinct on (lower(name)) name, total_ms, best_lap_ms, created_at
-          from scores where track_id = ${trackId}
+          from scores where track_id = ${trackId} and ruleset = ${ruleset}
           order by lower(name), total_ms, created_at
         ) best
         order by total_ms, created_at
@@ -45,8 +45,8 @@ function neonDb(url: string): Db {
     async insert(s) {
       await ensure();
       await sql`
-        insert into scores (track_id, name, total_ms, best_lap_ms, lap_ms, replay, ip_hash)
-        values (${s.trackId}, ${s.name}, ${s.totalMs}, ${s.bestLapMs}, ${s.lapTimes}, ${s.replay === undefined ? null : JSON.stringify(s.replay)}::jsonb, ${s.ipHash})`;
+        insert into scores (track_id, ruleset, name, total_ms, best_lap_ms, lap_ms, replay, ip_hash)
+        values (${s.trackId}, ${s.ruleset}, ${s.name}, ${s.totalMs}, ${s.bestLapMs}, ${s.lapTimes}, ${s.replay === undefined ? null : JSON.stringify(s.replay)}::jsonb, ${s.ipHash})`;
     },
   };
 }

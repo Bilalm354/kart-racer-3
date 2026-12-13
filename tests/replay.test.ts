@@ -10,6 +10,7 @@ const run = recordTimeTrial(meadow);
 
 describe('input replays', () => {
   it('re-simulating a recorded time trial reproduces its lap times exactly', () => {
+    expect(run.replay.runs.some((_, i, runs) => i % 3 === 1 && (runs[i]! & 8) !== 0)).toBe(true); // used a boost box
     // compact enough to send with a score
     expect(JSON.stringify(run.replay).length).toBeLessThan(60_000);
     const result = runReplay(meadow, run.replay);
@@ -18,7 +19,7 @@ describe('input replays', () => {
   });
 
   it('stays small enough to send even if steering changes every frame', () => {
-    const rec = new ReplayRecorder('meadow-loop');
+    const rec = new ReplayRecorder('meadow-loop', 'test');
     for (let i = 0; i < 60 * 120; i++) rec.record({ throttle: 1, brake: 0, steer: Math.sin(i * 0.7), drift: i % 90 < 40 });
     expect(JSON.stringify(rec.finish()).length).toBeLessThan(MAX_REPLAY_BYTES);
   });

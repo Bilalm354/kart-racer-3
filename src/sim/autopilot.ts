@@ -32,28 +32,39 @@ export function curvatureAhead(path: TrackPath, s: number, from: number, distanc
   return sum / count;
 }
 
-/** Tightest curvature (1/m) of the line between `from` and `to` metres ahead. */
-function tightestAhead(path: TrackPath, line: RacingLine, cut: number, s: number, from: number, to: number): { k: number; at: number } {
+/**
+ * Fastest speed allowed right now so the kart can still slow down in time for
+ * every bend up to `to` metres ahead: each point's cornering limit plus the
+ * braking room to reach it. (Planning against only the single tightest point
+ * brakes too late when that point is deep inside a hairpin.)
+ */
+function speedAllowedAhead(
+  path: TrackPath, line: RacingLine, cut: number, s: number, to: number,
+  limitFor: (radius: number) => number,
+): number {
   const n = path.samples.length;
   const step = path.length / n;
-  let best = 0;
-  let at = from;
-  for (let d = from; d <= to; d += step) {
+  let allowed = Infinity;
+  for (let d = 0; d <= to; d += step) {
     const i = Math.floor(path.wrap(s + d) / step) % n;
     const k = Math.abs(path.samples[i]!.curvature) * (1 - cut) + line.curvature[i]! * cut;
-    if (k > best) {
-      best = k;
-      at = d;
-    }
+    const limit = limitFor(1 / Math.max(1e-4, k));
+    const room = Math.max(0, d - 4);
+    allowed = Math.min(allowed, Math.sqrt(limit * limit + 2 * TUNING.brakeDecel * 0.8 * room));
   }
-  return { k: best, at };
+  return allowed;
 }
 
 /** Fastest speed the grip handling can hold on a circle of `radius` metres. */
 export function gripCornerSpeed(radius: number): number {
-  let v = TUNING.maxSpeed * TUNING.boostSpeedFactor;
-  while (v > 6 && v / radius > gripYawRate(v)) v -= 0.25;
-  return v;
+  // Solve v / r = gripYawRate(v) for v: below top speed the turn rate falls
+  // linearly with speed; above it, it stays at its top-speed value.
+  const T = TUNING;
+  const a = T.turnRate;
+  const b = T.highSpeedTurnLoss;
+  const below = (a * radius) / (1 + (a * b * radius) / T.maxSpeed);
+  const v = below <= T.maxSpeed ? below : a * (1 - b) * radius;
+  return Math.max(6, Math.min(T.maxSpeed * T.boostSpeedFactor, v));
 }
 
 /** Stick position (-1 out .. 1 into) that gives a drift circle of `radius` metres. */
@@ -139,15 +150,15 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
 
   // --- Speed: brake for corners the current handling can't take flat out.
   const horizon = 10 + (v * v) / (2 * TUNING.brakeDecel) + v * 0.4;
-  const { k, at } = tightestAhead(path, line, cornerCut, s, 0, horizon);
-  const lineRadius = 1 / Math.max(1e-4, k);
-  const canDrift = drift && lineRadius < driftBelowRadius;
   // A drift holds a tight circle at any normal speed, but a boost carried
   // into a hairpin slides wide, so even drifters come off the boost first.
-  const driftLimit = lineRadius > TUNING.driftRadiusIn * 1.1 ? TUNING.maxSpeed * (lineRadius < 40 ? 1.02 : 1.25) : 0;
-  const limit = (canDrift ? Math.max(gripCornerSpeed(lineRadius), driftLimit) : gripCornerSpeed(lineRadius)) * pace;
-  const brakeRoom = Math.max(0, at - 4);
-  const allowed = Math.sqrt(limit * limit + 2 * TUNING.brakeDecel * 0.8 * brakeRoom);
+  const limitFor = (radius: number) => {
+    const grip = gripCornerSpeed(radius);
+    if (!drift || radius >= driftBelowRadius) return grip * pace;
+    const driftLimit = radius > TUNING.driftRadiusIn * 1.1 ? TUNING.maxSpeed * (radius < 40 ? 1.02 : 1.25) : 0;
+    return Math.max(grip, driftLimit) * pace;
+  };
+  const allowed = speedAllowedAhead(path, line, cornerCut, s, horizon, limitFor);
   let thr = throttle;
   let brake = 0;
   if (v > allowed + 1.5) {

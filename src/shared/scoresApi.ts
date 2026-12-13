@@ -15,8 +15,8 @@ export interface ScoreRow {
 }
 
 export interface Db {
-  /** best time per name on a track, fastest first */
-  top(trackId: string, limit: number): Promise<ScoreRow[]>;
+  /** best time per name on a track under one ruleset, fastest first */
+  top(trackId: string, ruleset: string, limit: number): Promise<ScoreRow[]>;
   /** how many scores this IP hash posted since the given time */
   countSince(ipHash: string, since: Date): Promise<number>;
   insert(row: ScoreSubmission & { bestLapMs: number; ipHash: string }): Promise<void>;
@@ -69,7 +69,7 @@ export async function handleScores(
       const track = url.searchParams.get('track') ?? '';
       if (!Object.hasOwn(TRACK_RULES, track)) return json(400, { error: 'Unknown track' });
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
-      const entries = await db.top(track, limit);
+      const entries = await db.top(track, TRACK_RULES[track]!.ruleset, limit);
       return json(200, { entries }, { 'cache-control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=60' });
     }
     if (req.method === 'POST') {

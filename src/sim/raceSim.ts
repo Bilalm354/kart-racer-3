@@ -1,10 +1,12 @@
-import { hypot, sin } from '../core/detMath.js';
+import { cos, hypot, sin } from '../core/detMath.js';
 import { PhysicsWorld } from '../core/physics.js';
 import type { BoostPadSpot } from '../track/pads.js';
 import { onBoostPad } from '../track/pads.js';
 import type { TrackPath, Projection } from '../track/trackPath.js';
 import type { WallSegment } from '../track/walls.js';
-import { autopilot, type AutopilotOptions } from './autopilot.js';
+import { autopilot, curvatureAhead, type AutopilotOptions } from './autopilot.js';
+import { ITEM_RULES, placeItemBoxes, type ItemBox } from './items.js';
+import { lineLateralAt, racingLine } from '../track/racingLine.js';
 import {
   addBoost, applyResolvedMovement, createKartState, NO_INPUT, stepKart,
   type KartEvent, type KartInput, type KartState,
@@ -22,6 +24,8 @@ export interface AiProfile extends AutopilotOptions {
   rocketStart: number;
   /** how far the line wanders from side to side, metres */
   wander: number;
+  /** 0..1: how well it goes for boost boxes and times their use (default 0) */
+  itemSkill?: number;
 }
 
 export interface RacerSpec {
@@ -50,13 +54,20 @@ export interface Racer {
   speedScale: number;
   /** seed for the AI's wandering line */
   readonly seed: number;
+  /** stored boosts, 0..ITEM_RULES.maxItems */
+  items: number;
+  /** item button held last step, so holding it fires once */
+  itemHeld: boolean;
+  /** seconds until this kart can take another box */
+  pickupCooldown: number;
 }
 
 export type SimEvent =
   | { racer: number; kind: 'kart'; e: KartEvent }
   | { racer: number; kind: 'race'; e: RaceEvent }
   | { racer: number; kind: 'start'; e: StartResult }
-  | { racer: number; kind: 'bump'; impact: number; withKart: boolean };
+  | { racer: number; kind: 'bump'; impact: number; withKart: boolean }
+  | { racer: number; kind: 'item'; e: 'pickup' | 'use'; box?: number };
 
 /** Checkpoints per lap used by every race in the game (and replays). */
 export const RACE_CHECKPOINTS = 16;
@@ -79,6 +90,8 @@ export interface RaceSimOptions {
  */
 export class RaceSim {
   readonly racers: Racer[];
+  /** boost boxes, in a fixed layout per track */
+  readonly boxes: ItemBox[];
   time = 0;
   private readonly startS: number;
 
@@ -90,6 +103,7 @@ export class RaceSim {
     readonly opts: RaceSimOptions,
   ) {
     this.startS = path.def.startAt * path.length;
+    this.boxes = placeItemBoxes(path, pads.map((p) => p.s));
     this.racers = specs.map((spec, index) => ({
       index,
       spec,
@@ -110,6 +124,9 @@ export class RaceSim {
       place: index + 1,
       speedScale: spec.ai?.speed ?? 1,
       seed: index * 1.7 + 0.3,
+      items: 0,
+      itemHeld: false,
+      pickupCooldown: 0,
     }));
     this.placeOnGrid();
   }
@@ -176,6 +193,15 @@ export class RaceSim {
           : playerInput;
       r.lastInput = input;
       const k = r.kart;
+      // a fresh press of the item button fires one stored boost
+      const itemPressed = !!input.item && !r.itemHeld;
+      r.itemHeld = !!input.item;
+      if (itemPressed && r.items > 0 && r.finishTime === null) {
+        r.items--;
+        addBoost(k, Math.min(ITEM_RULES.maxStack, Math.max(0, k.boostTime) + ITEM_RULES.boost));
+        events.push({ racer: r.index, kind: 'item', e: 'use' });
+        events.push({ racer: r.index, kind: 'kart', e: { type: 'boost', source: 'item', duration: ITEM_RULES.boost } });
+      }
       const half = this.path.def.width / 2;
       const surface = Math.abs(r.proj.lateral) <= half + 0.6 ? 'road' : 'grass';
       const kartEvents = stepKart(k, input, { surface, onBoostPad: onBoostPad(this.pads, k.x, k.z), speedScale: r.speedScale }, dt);
@@ -187,6 +213,7 @@ export class RaceSim {
     }
 
     this.collideKarts(events);
+    this.updateBoxes(dt, events);
 
     for (const r of this.racers) {
       const prevS = r.proj.s;
@@ -206,6 +233,68 @@ export class RaceSim {
     this.updatePlaces();
     if (this.opts.rubberBand) this.rubberBand();
     return events;
+  }
+
+  /** Boxes come back after a while; karts with room for one take it. */
+  private updateBoxes(dt: number, events: SimEvent[]) {
+    const R = ITEM_RULES.pickupRadius;
+    for (const r of this.racers) r.pickupCooldown = Math.max(0, r.pickupCooldown - dt);
+    this.boxes.forEach((b, i) => {
+      if (b.respawn > 0) {
+        b.respawn = Math.max(0, b.respawn - dt);
+        return;
+      }
+      for (const r of this.racers) {
+        const k = r.kart;
+        if (Math.abs(k.x - b.x) > R || Math.abs(k.z - b.z) > R || hypot(k.x - b.x, k.z - b.z) > R) continue;
+        // full up (or finished): drive straight through and leave it for someone else
+        if (r.items >= ITEM_RULES.maxItems || r.finishTime !== null || r.pickupCooldown > 0) continue;
+        r.items++;
+        r.pickupCooldown = ITEM_RULES.pickupCooldown;
+        b.respawn = ITEM_RULES.respawn;
+        events.push({ racer: r.index, kind: 'item', e: 'pickup', box: i });
+        break;
+      }
+    });
+  }
+
+  /**
+   * Whether an AI driver should fire a stored boost now. Good drivers wait
+   * for a clear run (no real bend for the length of the boost); poor ones
+   * fire on any loosely straight bit. Public so tests can let a scripted
+   * player use items the same way.
+   */
+  wantsItem(r: Racer, skill: number): boolean {
+    if (r.items === 0 || r.race.phase !== 'racing' || r.kart.boostTime > 0.15) return false;
+    const v = Math.max(10, r.kart.vx * sin(r.kart.yaw) + r.kart.vz * cos(r.kart.yaw));
+    const reach = v * ITEM_RULES.boost * (0.6 + 0.9 * skill) + 10;
+    // full up: use one rather than waste the next box
+    const full = r.items >= ITEM_RULES.maxItems;
+    const maxCurv = 1 / (full ? 35 : 25 + 75 * skill);
+    const n = this.path.samples.length;
+    const step = this.path.length / n;
+    for (let d = 0; d <= reach; d += step * 2) {
+      if (Math.abs(curvatureAhead(this.path, r.proj.s, d, step)) > maxCurv) return false;
+    }
+    return true;
+  }
+
+  /** The nearest box ahead worth steering for, as a lateral offset (or null). */
+  private boxTarget(r: Racer): number | null {
+    if (r.items >= ITEM_RULES.maxItems || r.pickupCooldown > 0) return null;
+    let best: number | null = null;
+    let bestCost = Infinity;
+    for (const b of this.boxes) {
+      if (b.respawn > 0.6) continue;
+      const ahead = this.path.wrap(b.s - r.proj.s);
+      if (ahead < 8 || ahead > 45) continue;
+      const cost = Math.abs(b.lateral - r.proj.lateral) + ahead * 0.1;
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = b.lateral;
+      }
+    }
+    return best;
   }
 
   /** Circle-vs-circle pushes between karts, with a little bounce. */
@@ -283,11 +372,28 @@ export class RaceSim {
   }
 
   private aiInput(r: Racer): KartInput {
-    const ai = r.spec.ai;
-    if (!ai) return autopilot(r.kart, this.path, r.proj.s);
-    // a slow wander across the road so rivals don't drive in single file
-    const wander = sin(this.time * 0.23 + r.seed * 2.1) * ai.wander;
-    return autopilot(r.kart, this.path, r.proj.s, { ...ai, lateralBias: (ai.lateralBias ?? 0) + wander });
+    // the player's kart on autopilot (?bot, or after the finish) drives like a good rival
+    return this.driveLike(r, r.spec.ai ?? { itemSkill: 1 });
+  }
+
+  /**
+   * What an AI driver with these habits would do in racer `r`'s seat: follow
+   * its line (with a slow wander, so rivals don't drive in single file), line
+   * up with boost boxes if it's good enough, and fire stored boosts.
+   * Public so tests and the lab scripts can drive the player the same way.
+   */
+  driveLike(r: Racer, ai: AutopilotOptions & { itemSkill?: number; wander?: number }): KartInput {
+    const skill = ai.itemSkill ?? 0;
+    const item = this.wantsItem(r, skill) && !r.itemHeld;
+    const wander = sin(this.time * 0.23 + r.seed * 2.1) * (ai.wander ?? 0);
+    let lateralBias = (ai.lateralBias ?? 0) + wander;
+    const box = skill >= 0.5 ? this.boxTarget(r) : null;
+    if (box !== null) {
+      const cut = ai.cornerCut ?? 0.9;
+      const aimS = r.proj.s + 6 + Math.max(0, r.kart.vz * cos(r.kart.yaw) + r.kart.vx * sin(r.kart.yaw)) * 0.4;
+      lateralBias = box - lineLateralAt(this.path, racingLine(this.path), aimS) * cut;
+    }
+    return { ...autopilot(r.kart, this.path, r.proj.s, { ...ai, lateralBias }), item };
   }
 
   /** AI rocket starts: good drivers usually nail them. */

@@ -3,13 +3,29 @@ import type { ScoreEntry } from '../services/leaderboard';
 import { KART_COLORS } from '../render/kartModel';
 import { TrackPath } from '../track/trackPath';
 import type { TrackDef } from '../track/tracks';
+import type { SoundGroup } from '../audio/sound';
+import type { SteerMode, StickSize } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'results' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'settings' | 'results' | 'none';
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'results'];
-const DIALOGS: ScreenId[] = ['how', 'leaderboard', 'pause', 'results'];
+export interface GapInfo {
+  name: string;
+  color: number;
+  /** seconds */
+  s: number;
+}
+
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'settings', 'results'];
+/** later ones open on top of earlier ones (Settings over Pause) */
+const DIALOGS: ScreenId[] = ['how', 'leaderboard', 'pause', 'results', 'settings'];
+
+const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
+  { key: 'music', label: 'Music' },
+  { key: 'engine', label: 'Engine' },
+  { key: 'effects', label: 'Effects' },
+];
 const KART_COLOR_NAMES = ['Red', 'Blue', 'Green', 'Purple'];
 
 /**
@@ -44,7 +60,7 @@ export function syncRovingTabindex(root: HTMLElement) {
 export class UI {
   private calloutTimer = 0;
   private toastTimer = 0;
-  private lastHud = { lap: '', time: '', lapTime: '', speed: '', best: '', drift: -1, progress: '' };
+  private lastHud = { lap: '', time: '', lapTime: '', speed: '', best: '', drift: -1 };
 
   readonly hud = $('#hud');
   readonly touch = $('#touch');
@@ -124,13 +140,74 @@ export class UI {
     el.classList.toggle('hidden', !text);
   }
 
+  private hintShown: boolean | null = null;
   showHint(v: boolean) {
+    if (v === this.hintShown) return;
+    this.hintShown = v;
     this.hint.classList.toggle('hidden', !v);
+  }
+
+  private lastBoost = -1;
+  /** Active boost left, 0..1: a bar under the speedometer that drains. */
+  setBoost(frac: number) {
+    const f = Math.round(frac * 100);
+    if (f === this.lastBoost) return;
+    this.lastBoost = f;
+    $('#boost-meter').classList.toggle('on', f > 0);
+    $('#boost-fill').style.transform = `scaleX(${f / 100})`;
+  }
+
+  private stripDots: HTMLElement[] = [];
+  private stripFracs: string[] = [];
+  /** One dot per kart on the race strip, plus a tick for each lap line. */
+  setupStrip(karts: { color: number; you: boolean }[], laps: number) {
+    const dots = $('#strip-dots');
+    dots.innerHTML = '';
+    this.stripDots = karts.map((k) => {
+      const d = document.createElement('i');
+      d.className = k.you ? 'you' : '';
+      d.style.background = hex(KART_COLORS[k.color]?.body ?? 0xffffff);
+      dots.appendChild(d);
+      return d;
+    });
+    // draw the player on top
+    for (const d of this.stripDots) if (d.classList.contains('you')) dots.appendChild(d);
+    this.stripFracs = karts.map(() => '');
+    const ticks = $('#strip-laps');
+    ticks.innerHTML = '';
+    for (let i = 1; i < laps; i++) {
+      const t = document.createElement('i');
+      t.style.left = `${(i / laps) * 100}%`;
+      ticks.appendChild(t);
+    }
+    this.setGaps(null, null);
+  }
+
+  updateStrip(fracs: number[]) {
+    fracs.forEach((f, i) => {
+      const v = `${(f * 100).toFixed(1)}%`;
+      if (this.stripFracs[i] === v) return;
+      this.stripFracs[i] = v;
+      this.stripDots[i]!.style.left = v;
+    });
+  }
+
+  /** "Pip 0.8s" ahead and behind (race mode); null hides a line. */
+  setGaps(ahead: GapInfo | null, behind: GapInfo | null) {
+    const show = (sel: string, g: GapInfo | null, arrow: string) => {
+      const el = $(sel);
+      el.classList.toggle('hidden', !g);
+      if (!g) return;
+      el.style.setProperty('--kart', hex(KART_COLORS[g.color]?.body ?? 0xffffff));
+      el.textContent = `${arrow} ${g.name} ${g.s.toFixed(1)}s`;
+    };
+    show('#hud-gaps .ahead', ahead, '▲');
+    show('#hud-gaps .behind', behind, '▼');
   }
 
   updateHud(d: {
     lap: number; laps: number; raceMs: number; lapMs: number; speedKmh: number;
-    bestLapMs: number | null; driftLevel: number; progress: number;
+    bestLapMs: number | null; driftLevel: number;
   }) {
     const set = (key: keyof typeof this.lastHud, sel: string, value: string) => {
       if (this.lastHud[key] !== value) {
@@ -148,11 +225,6 @@ export class UI {
       this.lastHud.drift = d.driftLevel;
       const meter = $('.drift-meter');
       meter.className = `drift-meter${d.driftLevel > 0 ? ` l${d.driftLevel}` : ''}`;
-    }
-    const p = `${(d.progress * 100).toFixed(1)}%`;
-    if (this.lastHud.progress !== p) {
-      this.lastHud.progress = p;
-      $('#hud-progress').style.width = p;
     }
   }
 
@@ -205,6 +277,7 @@ export class UI {
   /** Race mode shows your position; time trial shows your best lap. */
   setHudMode(race: boolean, count: number) {
     $('#hud-pos-wrap').classList.toggle('hidden', !race);
+    $('#hud-gaps').classList.toggle('hidden', !race);
     $('#hud-best-wrap').classList.toggle('hidden', race);
     $('#hud-count').textContent = String(count);
   }
@@ -233,7 +306,7 @@ export class UI {
     document.querySelectorAll<HTMLElement>('[data-difficulty]').forEach((b) =>
       b.setAttribute('aria-checked', String(b.dataset.difficulty === d)),
     );
-    syncRovingTabindex($('.segmented'));
+    syncRovingTabindex($('[data-difficulty]').parentElement!);
   }
 
   setTitlePb(ms: number | null) {
@@ -386,6 +459,83 @@ export class UI {
     $('#submit-status').textContent = '';
     $('#results-lb').innerHTML = '';
     this.show('results');
+  }
+
+  /**
+   * Volume sliders (Music / Engine / Effects) in every .sound-settings box
+   * (the pause menu and the settings panel), kept in step with each other.
+   */
+  buildSoundSettings(volumes: Record<SoundGroup, number>, onChange: (group: SoundGroup, v: number) => void) {
+    document.querySelectorAll<HTMLElement>('.sound-settings').forEach((root, n) => {
+      root.innerHTML = '';
+      for (const { key, label } of SOUND_GROUPS) {
+        const row = document.createElement('label');
+        row.className = 'slider-row';
+        const name = document.createElement('span');
+        name.textContent = label;
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.min = '0';
+        input.max = '100';
+        input.step = '5';
+        input.value = String(Math.round(volumes[key] * 100));
+        input.dataset.volume = key;
+        input.id = `vol-${key}-${n}`;
+        input.addEventListener('input', () => {
+          const v = Number(input.value) / 100;
+          document.querySelectorAll<HTMLInputElement>(`[data-volume="${key}"]`).forEach((o) => {
+            if (o !== input) o.value = input.value;
+          });
+          onChange(key, v);
+        });
+        row.append(name, input);
+        root.appendChild(row);
+      }
+    });
+  }
+
+  /** Every mute button (HUD, title, pause) shows the same state. */
+  setMuted(muted: boolean) {
+    document.querySelectorAll<HTMLElement>('[data-action="mute"]').forEach((el) => {
+      // One name, one state each: the icon button is "Mute", pressed while
+      // muted; the chip says "Sound on/off" in its text and needs no more.
+      if (el.classList.contains('chip')) el.textContent = muted ? 'Sound off' : 'Sound on';
+      else el.setAttribute('aria-pressed', String(muted));
+    });
+    document.body.classList.toggle('muted', muted);
+  }
+
+  setSteerSettings(mode: SteerMode, size: StickSize) {
+    document.querySelectorAll<HTMLElement>('[data-steer-mode]').forEach((b) =>
+      b.setAttribute('aria-checked', String(b.dataset.steerMode === mode)),
+    );
+    document.querySelectorAll<HTMLElement>('[data-stick-size]').forEach((b) =>
+      b.setAttribute('aria-checked', String(b.dataset.stickSize === size)),
+    );
+    syncRovingTabindex($('[data-steer-mode]').parentElement!);
+    syncRovingTabindex($('[data-stick-size]').parentElement!);
+    $('#steer-note').textContent = {
+      floating: 'Put your thumb anywhere on the left half: the stick appears under it.',
+      fixed: 'The stick stays in the bottom-left corner. Drag its knob.',
+      dpad: 'Two arrow buttons in the bottom-left: hold to turn.',
+    }[mode];
+  }
+
+  private lastItems = -1;
+  /** Stored boosts: pips under the speedo and on the touch BOOST button. */
+  setItems(n: number) {
+    if (n === this.lastItems) return;
+    const gained = n > this.lastItems && this.lastItems >= 0;
+    this.lastItems = n;
+    for (const el of [$('#hud-items'), $('[data-touch="item"]')]) {
+      el.dataset.count = String(n);
+      el.classList.toggle('empty', n === 0);
+      if (gained) {
+        el.classList.remove('gain');
+        void el.offsetWidth;
+        el.classList.add('gain');
+      }
+    }
   }
 
   setSubmitStatus(text: string, hideForm = false) {

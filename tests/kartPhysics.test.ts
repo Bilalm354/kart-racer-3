@@ -95,6 +95,24 @@ describe('kart handling', () => {
     expect(forwardSpeed(s)).toBeGreaterThan(TUNING.maxSpeed * 1.2);
   });
 
+  it('drift boosts are gentler than pads, so the kart stays controllable on a corner exit', () => {
+    const peak = (give: (s: ReturnType<typeof createKartState>) => void) => {
+      const s = createKartState();
+      run(6, input({ throttle: 1 }), road, s);
+      give(s);
+      let best = 0;
+      for (let i = 0; i < 90; i++) {
+        run(DT, input({ throttle: 1 }), road, s);
+        best = Math.max(best, forwardSpeed(s));
+      }
+      return best;
+    };
+    const drift = peak((s) => addBoost(s, 1, TUNING.driftBoostStrength));
+    const full = peak((s) => addBoost(s, 1));
+    expect(drift).toBeGreaterThan(TUNING.maxSpeed * 1.15);
+    expect(drift).toBeLessThan(full - 4);
+  });
+
   it('eases off the line instead of jolting, but is still quick', () => {
     const { s: early } = run(0.1, input({ throttle: 1 }));
     const { s: later } = run(0.5, input({ throttle: 1 }));
