@@ -15,10 +15,10 @@ const RIVALS: { name: string; style: Partial<AiProfile> }[] = [
 
 const LEVELS: Record<Difficulty, { speed: [number, number, number]; pace: number; drift: number; rocket: number }> = {
   // a new player who keeps it on the road should beat these
-  easy: { speed: [0.87, 0.85, 0.86], pace: 0.86, drift: 0.4, rocket: 0 },
-  medium: { speed: [0.94, 0.925, 0.93], pace: 0.93, drift: 0.85, rocket: 0.35 },
+  easy: { speed: [0.87, 0.845, 0.86], pace: 0.86, drift: 0.4, rocket: 0 },
+  medium: { speed: [0.94, 0.91, 0.93], pace: 0.93, drift: 0.85, rocket: 0.35 },
   // need clean drifts and boosts to beat
-  hard: { speed: [0.985, 0.97, 0.98], pace: 0.99, drift: 1, rocket: 0.8 },
+  hard: { speed: [0.985, 0.95, 0.98], pace: 0.99, drift: 1, rocket: 0.8 },
 };
 
 export function rivalSpecs(difficulty: Difficulty, colors: number[]): RacerSpec[] {

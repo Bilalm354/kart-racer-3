@@ -70,9 +70,9 @@ export type KartEvent =
   | { type: 'boost'; source: 'drift' | 'pad'; duration: number };
 
 export const TUNING = {
-  maxSpeed: 30,
+  maxSpeed: 37.5,
   /** peak acceleration (m/s²); it eases off as the kart nears top speed */
-  accel: 25,
+  accel: 28,
   /** how quickly the throttle pedal follows the input (1/s), so launches build instead of jolting */
   throttleResponse: 7,
   brakeDecel: 40,
@@ -87,9 +87,9 @@ export const TUNING = {
   /** boost power ramps in at this rate (1/s)... */
   boostRiseRate: 7,
   /** ...and tapers out at this one, so speed eases back to normal */
-  boostFallRate: 1.5,
+  boostFallRate: 1.2,
   /** how quickly speed over the cap bleeds away (1/s, exponential) */
-  overspeedDecay: 1.8,
+  overspeedDecay: 1.6,
   /** grip turning: yaw rate at low speed (rad/s); it falls with speed so hairpins need a lift or a drift */
   turnRate: 2.7,
   highSpeedTurnLoss: 0.6,

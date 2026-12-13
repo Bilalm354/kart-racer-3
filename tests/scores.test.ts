@@ -22,9 +22,9 @@ describe('score rules', () => {
   });
 
   it('a real autopilot time is comfortably above the minimum lap', () => {
-    // sim-lab: drifting autopilot laps Meadow Loop in ~34 s
-    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeLessThan(30_000);
-    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeGreaterThan(20_000);
+    // sim-lab: drifting autopilot laps Meadow Loop in ~29 s
+    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeLessThan(25_000);
+    expect(TRACK_RULES['meadow-loop']!.minLapMs).toBeGreaterThan(15_000);
   });
 
   it('accepts a normal time trial', () => {
