@@ -1,4 +1,5 @@
-import type { WallSegment } from '../track/walls';
+import { cos, hypot, sin } from './detMath.js';
+import type { WallSegment } from '../track/walls.js';
 
 export const KART_RADIUS = 0.85;
 const WALL_HALF_THICKNESS = 0.5;
@@ -44,8 +45,8 @@ export class PhysicsWorld implements CollisionWorld {
 
   constructor(walls: WallSegment[]) {
     for (const w of walls) {
-      const hx = (Math.sin(w.yaw) * w.length) / 2;
-      const hz = (Math.cos(w.yaw) * w.length) / 2;
+      const hx = (sin(w.yaw) * w.length) / 2;
+      const hz = (cos(w.yaw) * w.length) / 2;
       const seg = { ax: w.x - hx, az: w.z - hz, bx: w.x + hx, bz: w.z + hz };
       const id = this.segs.push(seg) - 1;
       const pad = KART_RADIUS + WALL_HALF_THICKNESS;
@@ -78,7 +79,7 @@ export class PhysicsWorld implements CollisionWorld {
     const sx = this.x;
     const sy = this.y;
     const sz = this.z;
-    const dist = Math.hypot(desired.x, desired.z);
+    const dist = hypot(desired.x, desired.z);
     const steps = Math.max(1, Math.ceil(dist / MAX_SUBSTEP));
     let normal: { x: number; z: number } | null = null;
     for (let i = 0; i < steps; i++) {
@@ -120,7 +121,7 @@ export class PhysicsWorld implements CollisionWorld {
       const pz = s.az + ez * t;
       const dx = this.x - px;
       const dz = this.z - pz;
-      const d = Math.hypot(dx, dz);
+      const d = hypot(dx, dz);
       if (d < minDist && d > 1e-6) {
         const depth = minDist - d;
         if (!best || depth > best.depth) best = { x: dx / d, z: dz / d, depth };

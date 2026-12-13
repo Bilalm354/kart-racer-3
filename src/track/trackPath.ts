@@ -1,5 +1,5 @@
-import { CatmullRomCurve3, Vector3 } from 'three';
-import type { TrackDef, TrackPiece } from './tracks';
+import { asin, atan2, cos, hypot, sin } from '../core/detMath.js';
+import type { TrackDef, TrackPiece } from './tracks.js';
 
 export interface PathSample {
   x: number;
@@ -35,14 +35,10 @@ export class TrackPath {
     this.def = def;
     const scale = def.scale ?? 1;
     const raw = def.layout ? layoutPoints(def.layout).points : (def.points ?? []);
-    const curve = new CatmullRomCurve3(
-      raw.map(([x, z]) => new Vector3(x * scale, 0, z * scale)),
-      true,
-      'centripetal',
-    );
-    this.length = curve.getLength();
+    const curve = new CentripetalLoop(raw.map(([x, z]) => ({ x: x * scale, z: z * scale })));
+    this.length = curve.length;
     const count = Math.max(64, Math.round(this.length / spacing));
-    const pts = curve.getSpacedPoints(count).slice(0, count);
+    const pts = curve.spacedPoints(count);
     const n = pts.length;
     const samples: PathSample[] = [];
     for (let i = 0; i < n; i++) {
@@ -51,7 +47,7 @@ export class TrackPath {
       const next = pts[(i + 1) % n]!;
       let tx = next.x - prev.x;
       let tz = next.z - prev.z;
-      const len = Math.hypot(tx, tz) || 1;
+      const len = hypot(tx, tz) || 1;
       tx /= len;
       tz /= len;
       samples.push({ x: cur.x, z: cur.z, tx, tz, s: (i / n) * this.length, curvature: 0 });
@@ -63,7 +59,7 @@ export class TrackPath {
       // left rotates the tangent toward +X, which makes this cross product negative.
       const cross = a.tx * b.tz - a.tz * b.tx;
       const ds = (2 * this.length) / n;
-      samples[i]!.curvature = -Math.asin(Math.max(-1, Math.min(1, cross))) / ds;
+      samples[i]!.curvature = -asin(Math.max(-1, Math.min(1, cross))) / ds;
     }
     this.samples = samples;
   }
@@ -85,7 +81,7 @@ export class TrackPath {
     const b = this.samples[i1]!;
     let tx = a.tx + (b.tx - a.tx) * t;
     let tz = a.tz + (b.tz - a.tz) * t;
-    const len = Math.hypot(tx, tz) || 1;
+    const len = hypot(tx, tz) || 1;
     tx /= len;
     tz /= len;
     return {
@@ -102,7 +98,7 @@ export class TrackPath {
   /** Heading (yaw) that faces along the track at `s`. */
   yawAt(s: number): number {
     const f = this.frameAt(s);
-    return Math.atan2(f.tx, f.tz);
+    return atan2(f.tx, f.tz);
   }
 
   /**
@@ -116,7 +112,9 @@ export class TrackPath {
     let bestD = Infinity;
     const scan = (i: number) => {
       const p = this.samples[((i % n) + n) % n]!;
-      const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      const ex = p.x - x;
+      const ez = p.z - z;
+      const d = ex * ex + ez * ez;
       if (d < bestD) {
         bestD = d;
         best = ((i % n) + n) % n;
@@ -156,8 +154,8 @@ export function layoutPoints(pieces: TrackPiece[], step = 4): { points: [number,
     if ('straight' in p) {
       const n = Math.max(1, Math.round(p.straight / step));
       for (let i = 0; i < n; i++) {
-        x += (Math.sin(h) * p.straight) / n;
-        z += (Math.cos(h) * p.straight) / n;
+        x += (sin(h) * p.straight) / n;
+        z += (cos(h) * p.straight) / n;
         pts.push([x, z]);
       }
     } else {
@@ -165,11 +163,11 @@ export function layoutPoints(pieces: TrackPiece[], step = 4): { points: [number,
       const n = Math.max(2, Math.round((Math.abs(total) * p.r) / step));
       const dh = total / n;
       // exact chord of each sub-arc, so the polyline sits on the circle
-      const chord = 2 * p.r * Math.sin(Math.abs(dh) / 2);
+      const chord = 2 * p.r * sin(Math.abs(dh) / 2);
       for (let i = 0; i < n; i++) {
         const mid = h + dh / 2;
-        x += Math.sin(mid) * chord;
-        z += Math.cos(mid) * chord;
+        x += sin(mid) * chord;
+        z += cos(mid) * chord;
         h += dh;
         pts.push([x, z]);
       }
@@ -177,8 +175,8 @@ export function layoutPoints(pieces: TrackPiece[], step = 4): { points: [number,
   }
   const gx = x;
   const gz = z;
-  const gap = Math.hypot(gx, gz);
-  const headingError = Math.abs(Math.atan2(Math.sin(h), Math.cos(h)));
+  const gap = hypot(gx, gz);
+  const headingError = Math.abs(atan2(sin(h), cos(h)));
   // drop the duplicate end point and spread the gap over the lap
   pts.pop();
   const n = pts.length;
@@ -197,4 +195,103 @@ export function crossedForward(prevS: number, curS: number, markS: number, lengt
   if (delta <= 0 || delta > 40) return false;
   const toMark = (((markS - prevS) % length) + length) % length;
   return toMark > 0 && toMark <= delta;
+}
+
+interface Pt {
+  x: number;
+  z: number;
+}
+
+/**
+ * A closed centripetal Catmull-Rom loop with arc-length spacing. The same
+ * maths as three.js's CatmullRomCurve3 (200 arc-length divisions), ported so
+ * the simulation doesn't need three and so it is exactly reproducible on any
+ * JS engine: pow(d², 0.25) became sqrt(sqrt(d²)), which IEEE 754 fixes to the bit.
+ */
+class CentripetalLoop {
+  private readonly lengths: number[] = [0];
+  readonly length: number;
+
+  constructor(private readonly points: Pt[], divisions = 200) {
+    let last = this.point(0);
+    let sum = 0;
+    for (let i = 1; i <= divisions; i++) {
+      const cur = this.point(i / divisions);
+      const dx = cur.x - last.x;
+      const dz = cur.z - last.z;
+      sum += Math.sqrt(dx * dx + dz * dz);
+      this.lengths.push(sum);
+      last = cur;
+    }
+    this.length = sum;
+  }
+
+  /** `count` points evenly spaced by distance, starting at the first control point. */
+  spacedPoints(count: number): Pt[] {
+    const out: Pt[] = [];
+    for (let d = 0; d < count; d++) out.push(this.point(this.distanceToT((d / count) * this.length)));
+    return out;
+  }
+
+  private distanceToT(target: number): number {
+    const L = this.lengths;
+    const last = L.length - 1;
+    let low = 0;
+    let high = last;
+    while (low <= high) {
+      const i = Math.floor(low + (high - low) / 2);
+      const c = L[i]! - target;
+      if (c < 0) low = i + 1;
+      else if (c > 0) high = i - 1;
+      else {
+        high = i;
+        break;
+      }
+    }
+    const i = high;
+    if (L[i] === target) return i / last;
+    return (i + (target - L[i]!) / (L[i + 1]! - L[i]!)) / last;
+  }
+
+  /** Point at parameter t in 0..1 around the loop. */
+  private point(t: number): Pt {
+    const pts = this.points;
+    const l = pts.length;
+    const p = l * t;
+    let i = Math.floor(p);
+    const w = p - i;
+    i += i > 0 ? 0 : (Math.floor(Math.abs(i) / l) + 1) * l;
+    const p0 = pts[(i - 1) % l]!;
+    const p1 = pts[i % l]!;
+    const p2 = pts[(i + 1) % l]!;
+    const p3 = pts[(i + 2) % l]!;
+    let dt0 = quarterPowDist(p0, p1);
+    let dt1 = quarterPowDist(p1, p2);
+    let dt2 = quarterPowDist(p2, p3);
+    if (dt1 < 1e-4) dt1 = 1;
+    if (dt0 < 1e-4) dt0 = dt1;
+    if (dt2 < 1e-4) dt2 = dt1;
+    return {
+      x: cubic(p0.x, p1.x, p2.x, p3.x, dt0, dt1, dt2, w),
+      z: cubic(p0.z, p1.z, p2.z, p3.z, dt0, dt1, dt2, w),
+    };
+  }
+}
+
+/** |a - b|^0.5, the centripetal knot spacing */
+function quarterPowDist(a: Pt, b: Pt): number {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  return Math.sqrt(Math.sqrt(dx * dx + dz * dz));
+}
+
+function cubic(x0: number, x1: number, x2: number, x3: number, dt0: number, dt1: number, dt2: number, t: number): number {
+  let t1 = (x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1;
+  let t2 = (x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2;
+  t1 *= dt1;
+  t2 *= dt1;
+  const c2 = -3 * x1 + 3 * x2 - 2 * t1 - t2;
+  const c3 = 2 * x1 - 2 * x2 + t1 + t2;
+  const tt = t * t;
+  return x1 + t1 * t + c2 * tt + c3 * (tt * t);
 }

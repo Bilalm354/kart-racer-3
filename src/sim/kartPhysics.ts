@@ -9,6 +9,7 @@
  * Conventions: Y is up. Heading `yaw` 0 faces +Z, and the forward vector is
  * (sin yaw, 0, cos yaw). Steering right is a positive `steer`.
  */
+import { cos, exp, hypot, pow, sin } from '../core/detMath.js';
 
 export type Surface = 'road' | 'grass';
 
@@ -154,11 +155,11 @@ export function addBoost(s: KartState, duration: number) {
 }
 
 export function forwardSpeed(s: KartState): number {
-  return s.vx * Math.sin(s.yaw) + s.vz * Math.cos(s.yaw);
+  return s.vx * sin(s.yaw) + s.vz * cos(s.yaw);
 }
 
 export function horizontalSpeed(s: KartState): number {
-  return Math.hypot(s.vx, s.vz);
+  return hypot(s.vx, s.vz);
 }
 
 function levelForCharge(charge: number): DriftLevel {
@@ -182,8 +183,8 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   s.steer += (targetSteer - s.steer) * Math.min(1, dt * T.steerResponse);
 
   // Turning first, then work in the new heading's frame.
-  const sin0 = Math.sin(s.yaw);
-  const cos0 = Math.cos(s.yaw);
+  const sin0 = sin(s.yaw);
+  const cos0 = cos(s.yaw);
   const vF0 = s.vx * sin0 + s.vz * cos0;
 
   // --- Hop and drift (needs forward speed)
@@ -239,8 +240,8 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   }
   s.yaw += yawRate * dt;
 
-  const sinY = Math.sin(s.yaw);
-  const cosY = Math.cos(s.yaw);
+  const sinY = sin(s.yaw);
+  const cosY = cos(s.yaw);
   let vF = s.vx * sinY + s.vz * cosY; // forward
   let vR = -s.vx * cosY + s.vz * sinY; // right (lateral)
 
@@ -279,7 +280,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   } else if (s.pedal > 0) {
     // strong pull off the line that eases off near top speed
     const ratio = clamp(vF / cap, 0, 1);
-    vF += T.accel * s.pedal * (1 - Math.pow(ratio, 2.4)) * dt;
+    vF += T.accel * s.pedal * (1 - pow(ratio, 2.4)) * dt;
   } else {
     const drag = (T.coastDragLinear * Math.abs(vF) + T.coastDragConst) * dt;
     vF = Math.abs(vF) <= drag ? 0 : vF - Math.sign(vF) * drag;
@@ -288,7 +289,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   // --- Lateral grip. Most of the sideways momentum is turned into forward
   // speed instead of being thrown away, so cornering doesn't feel sluggish.
   const grip = s.driftDir !== 0 ? T.driftGrip : T.grip;
-  const newR = vR * Math.exp(-grip * dt);
+  const newR = vR * exp(-grip * dt);
   if (vF > 0) vF = Math.sqrt(vF * vF + 0.9 * (vR * vR - newR * newR));
   vR = newR;
 
@@ -296,7 +297,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   // extra off smoothly. Grass bites harder.
   if (vF > cap) {
     const over = vF - cap;
-    const bleed = over * (1 - Math.exp(-T.overspeedDecay * dt)) + (onGrass ? T.grassDecel * dt : 0);
+    const bleed = over * (1 - exp(-T.overspeedDecay * dt)) + (onGrass ? T.grassDecel * dt : 0);
     vF = Math.max(cap, vF - bleed);
   }
 
@@ -332,7 +333,7 @@ export function applyResolvedMovement(
   let impact = 0;
   const blockedX = desired.x - moved.x;
   const blockedZ = desired.z - moved.z;
-  if (wallNormal && Math.hypot(blockedX, blockedZ) > 1e-4) {
+  if (wallNormal && hypot(blockedX, blockedZ) > 1e-4) {
     const into = s.vx * wallNormal.x + s.vz * wallNormal.z; // negative when moving into wall
     if (into < 0) {
       impact = -into;
@@ -340,7 +341,7 @@ export function applyResolvedMovement(
       s.vx -= (1 + bounce) * into * wallNormal.x;
       s.vz -= (1 + bounce) * into * wallNormal.z;
       // scrub a bit of speed so wall-riding isn't faster than driving clean
-      const scrub = Math.exp(-dt * 2.5);
+      const scrub = exp(-dt * 2.5);
       s.vx *= scrub;
       s.vz *= scrub;
       if (impact > 8 && s.driftDir !== 0) {

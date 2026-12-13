@@ -1,9 +1,9 @@
-import type { KartInput } from './kartPhysics';
-import { RACE_CHECKPOINTS, RaceSim } from './raceSim';
-import { placePads } from '../track/pads';
-import { TrackPath } from '../track/trackPath';
-import type { TrackDef } from '../track/tracks';
-import { computeWalls } from '../track/walls';
+import type { KartInput } from './kartPhysics.js';
+import { RACE_CHECKPOINTS, RaceSim } from './raceSim.js';
+import { placePads } from '../track/pads.js';
+import { TrackPath } from '../track/trackPath.js';
+import type { TrackDef } from '../track/tracks.js';
+import { computeWalls } from '../track/walls.js';
 
 /**
  * A time trial as a list of inputs. The simulation is deterministic, so
@@ -12,7 +12,7 @@ import { computeWalls } from '../track/walls';
  * the number the browser sent.
  */
 export interface Replay {
-  v: 1;
+  v: typeof REPLAY_VERSION;
   track: string;
   /** fixed steps per second the race was simulated at */
   hz: number;
@@ -26,6 +26,15 @@ export interface Replay {
   runs: number[];
 }
 
+/**
+ * Bump whenever a change to the simulation could change the result of the
+ * same inputs: the server only verifies replays of the current version.
+ * v2: deterministic maths (core/detMath.ts), so replays reproduce on any engine.
+ */
+export const REPLAY_VERSION = 2;
+export const REPLAY_HZ = 60;
+/** Every race and time trial starts with this countdown, in seconds. */
+export const RACE_COUNTDOWN_S = 3;
 export const REPLAY_STEER_STEPS = 50;
 
 /** Round an input to what a replay can store, so live play and replay match exactly. */
@@ -43,7 +52,7 @@ export class ReplayRecorder {
   private steps = 0;
   private startPress: number | null = null;
 
-  constructor(private readonly track: string, private readonly hz = 60) {}
+  constructor(private readonly track: string, private readonly hz = REPLAY_HZ) {}
 
   /** Call before the step that will see the press. */
   pressStart() {
@@ -62,12 +71,45 @@ export class ReplayRecorder {
   }
 
   finish(): Replay {
-    return { v: 1, track: this.track, hz: this.hz, startPress: this.startPress, runs: [...this.runs] };
+    return { v: REPLAY_VERSION, track: this.track, hz: this.hz, startPress: this.startPress, runs: [...this.runs] };
   }
 }
 
-/** Re-simulate a time trial from its replay. */
-export function runReplay(def: TrackDef, replay: Replay, countdown = 3): { finished: boolean; lapTimes: number[]; totalMs: number } {
+/**
+ * Check that untrusted JSON (a score submission) is a well-formed replay of
+ * this version, without running it. Returns the reason if not.
+ */
+export function replayProblem(r: unknown, trackId: string, maxSteps: number): string | null {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return 'Replay missing';
+  const o = r as Record<string, unknown>;
+  if (o.v !== REPLAY_VERSION) return 'This version of the game is out of date: reload the page to submit times';
+  if (o.track !== trackId || o.hz !== REPLAY_HZ) return 'Replay does not match';
+  const runs = o.runs;
+  if (!Array.isArray(runs) || runs.length === 0 || runs.length % 3 !== 0) return 'Replay is malformed';
+  let steps = 0;
+  for (let i = 0; i < runs.length; i += 3) {
+    const [count, buttons, steer] = [runs[i], runs[i + 1], runs[i + 2]];
+    if (!Number.isInteger(count) || (count as number) < 1) return 'Replay is malformed';
+    if (!Number.isInteger(buttons) || (buttons as number) < 0 || (buttons as number) > 7) return 'Replay is malformed';
+    if (!Number.isInteger(steer) || Math.abs(steer as number) > REPLAY_STEER_STEPS) return 'Replay is malformed';
+    steps += count as number;
+    if (steps > maxSteps) return 'Replay is longer than the race';
+  }
+  const sp = o.startPress;
+  if (sp !== null && (!Number.isInteger(sp) || (sp as number) < 0 || (sp as number) >= steps)) return 'Replay is malformed';
+  return null;
+}
+
+/**
+ * Re-simulate a time trial from its replay. Stops when the kart finishes, the
+ * inputs run out or after `maxSteps` steps, whichever is first.
+ */
+export function runReplay(
+  def: TrackDef,
+  replay: Replay,
+  countdown = RACE_COUNTDOWN_S,
+  maxSteps = Infinity,
+): { finished: boolean; lapTimes: number[]; totalMs: number; steps: number } {
   const path = new TrackPath(def);
   const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'replay', color: 0, ai: null }], {
     laps: def.laps,
@@ -78,7 +120,7 @@ export function runReplay(def: TrackDef, replay: Replay, countdown = 3): { finis
   const dt = 1 / replay.hz;
   let step = 0;
   const runs = replay.runs;
-  for (let r = 0; r + 2 < runs.length; r += 3) {
+  for (let r = 0; r + 2 < runs.length && you.finishTime === null && step < maxSteps; r += 3) {
     const count = runs[r]!;
     const buttons = runs[r + 1]!;
     const input: KartInput = {
@@ -87,11 +129,11 @@ export function runReplay(def: TrackDef, replay: Replay, countdown = 3): { finis
       steer: runs[r + 2]! / REPLAY_STEER_STEPS,
       drift: (buttons & 4) !== 0,
     };
-    for (let i = 0; i < count && you.finishTime === null; i++, step++) {
+    for (let i = 0; i < count && you.finishTime === null && step < maxSteps; i++, step++) {
       if (step === replay.startPress) sim.pressStart(you);
       sim.step(dt, input);
     }
   }
   const lapTimes = [...you.race.lapTimes];
-  return { finished: you.finishTime !== null, lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0) };
+  return { finished: you.finishTime !== null, lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0), steps: step };
 }

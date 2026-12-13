@@ -17,6 +17,7 @@ npx tsx scripts/sim-lab.ts     # autopilot laps per track: lap times, drifts, bo
 node scripts/svg-to-png.mjs scripts/out/<id>.svg   # view a track plan as PNG
 npx tsx scripts/race-lab.ts    # 4-kart races per difficulty: who wins, gaps (calibrating rivals)
 npx tsx scripts/gen-track-rules.ts   # after changing a track: regenerate src/shared/trackRules.ts
+npx tsx scripts/verify-replay.ts sub.json   # re-simulate a score submission as the server does
 node scripts/og-image.mjs [track] [ms]   # re-render public/og.png from a running preview
 ```
 
@@ -26,7 +27,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on pushes t
 - In cloud sessions Playwright and Chromium are installed globally, but ESM `import 'playwright'` won't find them. Once per session: `ln -sf "$(npm root -g)/playwright" node_modules/playwright`.
 - Build, then start `npx vite preview --port 4173 --strictPort` as a background task (a plain `&` gets killed with the shell; background tasks also time out, so restart it if e2e reports `ERR_CONNECTION_REFUSED`).
 - `npm run e2e`, or `FULL=1 npm run e2e` to also race 3 laps with the autopilot (about 2 minutes).
-- It checks a phone driving with no autopilot, a keyboard rocket start, drift and pause, then desktop and two phone sizes. Screenshots go to `e2e/screenshots/` (gitignored); only look at the ones you need, since images are expensive.
+- It checks a phone driving with no autopilot, a keyboard rocket start, drift and pause, then desktop and two phone sizes. With `FULL=1` the Time Trial's submission is answered by `scripts/verify-replay.ts`, so a replay recorded in Chromium must verify in Node. Screenshots go to `e2e/screenshots/` (gitignored); only look at the ones you need, since images are expensive.
 
 URL flags: `?test` exposes `window.__game`; `?bot` lets the autopilot drive the race.
 
@@ -43,7 +44,8 @@ input (core/input.ts) / autopilot (sim/autopilot.ts, follows track/racingLine.ts
    -> game.ts              glue -> render/* (three.js), ui/ui.ts (DOM HUD), audio/sound.ts (Web Audio synth)
 ```
 
-- **The simulation is pure TS.** `src/sim`, `src/core/physics.ts`, `track/trackPath.ts`, `track/walls.ts` and `track/racingLine.ts` must not touch three.js scene objects, the DOM or `window`. (`trackPath.ts` uses three's `CatmullRomCurve3` maths only.) This lets tests run whole races in Node and could later run on a server for multiplayer.
+- **The simulation is pure TS.** `src/sim`, `src/core/physics.ts`, `track/trackPath.ts`, `track/walls.ts`, `track/pads.ts` and `track/racingLine.ts` must not import three.js or touch the DOM or `window`. This lets tests run whole races in Node, and the API re-runs replays with it.
+- **The simulation is bit-exact on every JS engine.** Use `core/detMath.ts` (`sin`, `cos`, `atan2`, `asin`, `exp`, `pow`, `hypot`), never `Math.sin` & co., `Math.random` or `**`: those are engine-approximated, and a replay recorded in Safari must re-simulate identically in Node. `+ − × ÷`, `Math.sqrt/floor/round/abs/min/max` are exact and fine. `tests/determinism.test.ts` enforces it. `trackPath.ts` has its own port of three's centripetal Catmull-Rom for the same reason.
 - **Fixed 60 Hz timestep** (`STEP` in `game.ts`); rendering interpolates between steps. Race time counts sim steps, never wall-clock time. Never feed frame `dt` into simulation code.
 - **No physics engine, on purpose.** Rapier was tried and dropped: about 1.2 MB gzipped of WASM, and the game must load fast on phones. Collision goes through the `CollisionWorld` interface in `core/physics.ts`, the seam for an engine if ramps or kart-to-kart contact ever need one.
 - **Tracks are data** (`src/track/tracks.ts`). Two ways to describe one:
@@ -79,8 +81,8 @@ Add a test with any new mechanic. Add an e2e check for anything that only breaks
 - Repo `Bilalm354/kart-racer-3`, default branch `main`. Commit with the session's identity, never as the owner.
 - Vercel project `kart-racer-3` (team `bilal-and-haffi`) builds every push to `main` to production at https://kart-racer-3.vercel.app; other branches get preview URLs. `vercel.json`: Vite, `dist/`, immutable cache for `/assets/*`. After pushing, check the deployment reaches READY (Vercel MCP tools, if connected).
 - **Production (https://kart-racer-3.vercel.app) is public**, which is the owner's intent: it's the portfolio link, so keep it that way. Preview deployments stay behind Vercel login. The GitHub repo is public.
-- Leaderboard: `api/scores.ts` (Vercel function, GET/POST) → Neon via `DATABASE_URL`. The request logic lives in `src/shared/scoresApi.ts` against a `Db` interface (unit tested with a fake). Files under `src/shared/` and `api/` are loaded by Node as ES modules: relative imports there **must end in `.js`**, and they must not import three.js or the DOM. Track limits come from the generated `src/shared/trackRules.ts`; run `npx tsx scripts/gen-track-rules.ts` after changing a track (a test fails otherwise). Schema: `src/shared/schema.ts`, applied idempotently by the function on first use (`db/migrations/0001_scores.sql` is the same SQL, kept equal by a test). Without `DATABASE_URL`, GET answers `{configured:false}` and the game uses localStorage. `api/` is typechecked by `tsc -p api`.
-- Time Trial records an input replay (`sim/replay.ts`: RLE triples, inputs quantized before they reach the sim, so a re-run is bit-exact) and sends it with the score. Anything that changes the sim invalidates old replays; bump `Replay.v` if that matters.
+- Leaderboard: `api/scores.ts` (Vercel function, GET/POST) → Neon via `DATABASE_URL`. The request logic lives in `src/shared/scoresApi.ts` against a `Db` interface (unit tested with a fake). Every POST must carry a replay, which `src/shared/verifyReplay.ts` re-simulates; the score is stored only if the lap times match exactly (~20 ms). Everything the function imports (`src/shared/`, `src/sim/`, `core/physics.ts`, `core/detMath.ts`, the pure track modules) is loaded by Node as ES modules: relative imports there **must end in `.js`**, and nothing there may import three.js or the DOM. `tsc -p api` uses NodeNext resolution and fails on a missing `.js`. Track limits come from the generated `src/shared/trackRules.ts`; run `npx tsx scripts/gen-track-rules.ts` after changing a track (a test fails otherwise). Schema: `src/shared/schema.ts`, applied idempotently by the function on first use (`db/migrations/0001_scores.sql` is the same SQL, kept equal by a test). Without `DATABASE_URL`, GET answers `{configured:false}` and the game uses localStorage. `api/` is typechecked by `tsc -p api`.
+- Time Trial records an input replay (`sim/replay.ts`: RLE triples; every player input, the `?bot` autopilot's too, is quantized before it reaches the sim, so a re-run is bit-exact) and sends it with the score. **Any change to the sim's results (tuning, tracks, physics) needs `REPLAY_VERSION` bumped**: the server only verifies the current version, and tells older clients to reload. `npx tsx scripts/verify-replay.ts file.json` verifies a submission from the command line.
 
 ## Map of `src/game.ts` (largest file, ~880 lines)
 

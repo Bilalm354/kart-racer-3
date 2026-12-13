@@ -5,6 +5,7 @@
  */
 import { TRACK_RULES } from './trackRules.js';
 import { MAX_REPLAY_BYTES, validateSubmission, type ScoreSubmission } from './scoreRules.js';
+import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
 
 export interface ScoreRow {
   name: string;
@@ -45,7 +46,16 @@ export async function hashIp(ip: string, salt: string): Promise<string> {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function handleScores(req: Request, db: Db | null, salt = 'kart-racer-3'): Promise<Response> {
+/**
+ * `verify` re-simulates the replay (see verifyReplay.ts); tests may swap in a
+ * fake to keep unrelated cases fast.
+ */
+export async function handleScores(
+  req: Request,
+  db: Db | null,
+  salt = 'kart-racer-3',
+  verify: VerifyReplay = realVerify,
+): Promise<Response> {
   // No database yet: listing answers quietly (no red console error for players)
   // and the game keeps scores on the device.
   if (!db) {
@@ -82,6 +92,10 @@ export async function handleScores(req: Request, db: Db | null, salt = 'kart-rac
           return json(429, { error: 'Too many times posted, try again later' }, { 'retry-after': String(windowMs / 1000) });
         }
       }
+      // Only after the cheap checks: re-running a race costs real CPU.
+      if (check.value.replay === undefined) return json(422, { error: 'A replay is required' });
+      const verdict = verify(check.value.trackId, check.value.lapTimes, check.value.replay);
+      if (!verdict.ok) return json(422, { error: verdict.error });
       await db.insert({ ...check.value, ipHash });
       return json(201, { ok: true });
     }

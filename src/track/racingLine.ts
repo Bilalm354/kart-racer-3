@@ -1,4 +1,5 @@
-import type { TrackPath } from './trackPath';
+import { hypot } from '../core/detMath.js';
+import type { TrackPath } from './trackPath.js';
 
 export interface RacingLine {
   /** metres right of the centerline at each path sample */
@@ -46,9 +47,9 @@ export function racingLine(path: TrackPath, margin = 3): RacingLine {
     // circle through three points: curvature = 4 * area / (|ab| |bc| |ca|)
     const ax = px(a), az = pz(a), bx = px(i), bz = pz(i), cx = px(b), cz = pz(b);
     const cross = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
-    const d1 = Math.hypot(bx - ax, bz - az);
-    const d2 = Math.hypot(cx - bx, cz - bz);
-    const d3 = Math.hypot(cx - ax, cz - az);
+    const d1 = hypot(bx - ax, bz - az);
+    const d2 = hypot(cx - bx, cz - bz);
+    const d3 = hypot(cx - ax, cz - az);
     curvature[i] = Math.abs((2 * cross) / Math.max(1e-6, d1 * d2 * d3));
   }
   const line = { lateral: lat, curvature };

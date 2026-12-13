@@ -5,6 +5,9 @@ import { computeTrackRules } from '../src/shared/computeTrackRules';
 import { cleanName, validateSubmission } from '../src/shared/scoreRules';
 import { handleScores, RATE_LIMITS, type Db, type ScoreRow } from '../src/shared/scoresApi';
 import { TRACK_RULES } from '../src/shared/trackRules';
+import type { VerifyReplay } from '../src/shared/verifyReplay';
+import { TRACKS } from '../src/track/tracks';
+import { recordTimeTrial } from './timeTrial';
 
 const good = { trackId: 'meadow-loop', name: 'Ada', totalMs: 104_850, lapTimes: [36_050, 34_400, 34_400] };
 
@@ -55,7 +58,7 @@ describe('score rules', () => {
 });
 
 class FakeDb implements Db {
-  rows: (ScoreRow & { trackId: string; ipHash: string; at: number })[] = [];
+  rows: (ScoreRow & { trackId: string; ipHash: string; at: number; lapTimes: number[] })[] = [];
   async top(trackId: string, limit: number) {
     return this.rows.filter((r) => r.trackId === trackId).sort((a, b) => a.totalMs - b.totalMs).slice(0, limit);
   }
@@ -70,19 +73,46 @@ class FakeDb implements Db {
 const post = (body: unknown, ip = '1.2.3.4') =>
   new Request('https://x/api/scores', { method: 'POST', body: JSON.stringify(body), headers: { 'x-forwarded-for': ip } });
 
+// Unrelated handler cases skip the re-simulation (covered below and in replay.test.ts).
+const trusting: VerifyReplay = (_, lapTimes) => ({ ok: true, lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0) });
+const withReplay = { ...good, replay: { v: 2, track: 'meadow-loop', hz: 60, startPress: null, runs: [1, 1, 0] } };
+const handle = (req: Request, db: Db | null) => handleScores(req, db, 'salt', trusting);
+
+describe('/api/scores re-simulates every replay', () => {
+  const def = TRACKS[0]!;
+  const run = recordTimeTrial(def);
+  const real = (lapTimes: number[], replay: unknown = run.replay) =>
+    post({ trackId: def.id, name: 'Ada', lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0), replay });
+
+  it('stores a genuine time trial', async () => {
+    const db = new FakeDb();
+    expect((await handleScores(real(run.lapTimes), db)).status).toBe(201);
+    expect(db.rows[0]!.lapTimes).toEqual(run.lapTimes);
+  });
+
+  it('rejects an edited time, and a score with no replay, with a reason', async () => {
+    const db = new FakeDb();
+    const edited = await handleScores(real([run.lapTimes[0]! - 1000, ...run.lapTimes.slice(1)]), db);
+    expect(edited.status).toBe(422);
+    expect(((await edited.json()) as { error: string }).error).toMatch(/reproduce/);
+    expect((await handleScores(post(good), db)).status).toBe(422);
+    expect(db.rows).toHaveLength(0);
+  });
+});
+
 describe('/api/scores handler', () => {
   it('stores a valid time and lists it, never storing the raw IP', async () => {
     const db = new FakeDb();
-    expect((await handleScores(post(good), db)).status).toBe(201);
+    expect((await handle(post(withReplay), db)).status).toBe(201);
     expect(db.rows[0]!.ipHash).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(db.rows)).not.toContain('1.2.3.4');
-    const res = await handleScores(new Request('https://x/api/scores?track=meadow-loop'), db);
+    const res = await handle(new Request('https://x/api/scores?track=meadow-loop'), db);
     const { entries } = (await res.json()) as { entries: ScoreRow[] };
     expect(entries.map((e) => e.name)).toEqual(['Ada']);
   });
 
   it('rejects implausible times with a reason', async () => {
-    const res = await handleScores(post({ ...good, totalMs: 1 }), new FakeDb());
+    const res = await handle(post({ ...withReplay, totalMs: 1 }), new FakeDb());
     expect(res.status).toBe(422);
     expect(((await res.json()) as { error: string }).error).toMatch(/plausible/);
   });
@@ -90,23 +120,23 @@ describe('/api/scores handler', () => {
   it('rate-limits by IP', async () => {
     const db = new FakeDb();
     const max = RATE_LIMITS[0]!.max;
-    for (let i = 0; i < max; i++) expect((await handleScores(post(good), db)).status).toBe(201);
-    expect((await handleScores(post(good), db)).status).toBe(429);
+    for (let i = 0; i < max; i++) expect((await handle(post(withReplay), db)).status).toBe(201);
+    expect((await handle(post(withReplay), db)).status).toBe(429);
     // someone else is unaffected
-    expect((await handleScores(post(good, '5.6.7.8'), db)).status).toBe(201);
+    expect((await handle(post(withReplay, '5.6.7.8'), db)).status).toBe(201);
   });
 
   it('without a database: listing says so quietly, posting answers 503', async () => {
-    const res = await handleScores(new Request('https://x/api/scores?track=meadow-loop'), null);
+    const res = await handle(new Request('https://x/api/scores?track=meadow-loop'), null);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ configured: false });
-    expect((await handleScores(post(good), null)).status).toBe(503);
+    expect((await handle(post(withReplay), null)).status).toBe(503);
   });
 
   it('rejects bad JSON, unknown tracks and other methods', async () => {
     const db = new FakeDb();
-    expect((await handleScores(new Request('https://x/api/scores', { method: 'POST', body: '{nope' }), db)).status).toBe(400);
-    expect((await handleScores(new Request('https://x/api/scores?track=moon'), db)).status).toBe(400);
-    expect((await handleScores(new Request('https://x/api/scores', { method: 'DELETE' }), db)).status).toBe(405);
+    expect((await handle(new Request('https://x/api/scores', { method: 'POST', body: '{nope' }), db)).status).toBe(400);
+    expect((await handle(new Request('https://x/api/scores?track=moon'), db)).status).toBe(400);
+    expect((await handle(new Request('https://x/api/scores', { method: 'DELETE' }), db)).status).toBe(405);
   });
 });

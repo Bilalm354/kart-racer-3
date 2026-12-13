@@ -1,15 +1,16 @@
-import { PhysicsWorld } from '../core/physics';
-import type { BoostPadSpot } from '../track/pads';
-import { onBoostPad } from '../track/pads';
-import type { TrackPath, Projection } from '../track/trackPath';
-import type { WallSegment } from '../track/walls';
-import { autopilot, type AutopilotOptions } from './autopilot';
+import { hypot, sin } from '../core/detMath.js';
+import { PhysicsWorld } from '../core/physics.js';
+import type { BoostPadSpot } from '../track/pads.js';
+import { onBoostPad } from '../track/pads.js';
+import type { TrackPath, Projection } from '../track/trackPath.js';
+import type { WallSegment } from '../track/walls.js';
+import { autopilot, type AutopilotOptions } from './autopilot.js';
 import {
   addBoost, applyResolvedMovement, createKartState, NO_INPUT, stepKart,
   type KartEvent, type KartInput, type KartState,
-} from './kartPhysics';
-import { Race, type RaceEvent } from './race';
-import { StartTimer, type StartResult } from './startBoost';
+} from './kartPhysics.js';
+import { Race, type RaceEvent } from './race.js';
+import { StartTimer, type StartResult } from './startBoost.js';
 
 /** Distance at which two karts touch (their circles overlap). */
 export const KART_CONTACT = 2.1;
@@ -216,7 +217,7 @@ export class RaceSim {
         const b = rs[j]!.kart;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
-        const d = Math.hypot(dx, dz);
+        const d = hypot(dx, dz);
         if (d >= KART_CONTACT || d < 1e-6) continue;
         const nx = dx / d;
         const nz = dz / d;
@@ -285,7 +286,7 @@ export class RaceSim {
     const ai = r.spec.ai;
     if (!ai) return autopilot(r.kart, this.path, r.proj.s);
     // a slow wander across the road so rivals don't drive in single file
-    const wander = Math.sin(this.time * 0.23 + r.seed * 2.1) * ai.wander;
+    const wander = sin(this.time * 0.23 + r.seed * 2.1) * ai.wander;
     return autopilot(r.kart, this.path, r.proj.s, { ...ai, lateralBias: (ai.lateralBias ?? 0) + wander });
   }
 
@@ -294,7 +295,7 @@ export class RaceSim {
     if (r.start.pressed) return;
     const t = this.sinceGo;
     // deterministic per racer: decide once from the seed
-    const roll = (Math.sin(r.seed * 91.7) + 1) / 2;
+    const roll = (sin(r.seed * 91.7) + 1) / 2;
     const target = roll < (r.spec.ai?.rocketStart ?? 0) ? -0.05 : -0.42;
     if (t >= target) this.pressStart(r);
   }

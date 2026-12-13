@@ -48,6 +48,10 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 - the tests run whole 4-kart races in Node in a fraction of a second;
 - a Time Trial is saved as its inputs (run-length encoded, about 15 KB for three laps). Re-running them reproduces the lap times to the millisecond (`tests/replay.test.ts`). Each leaderboard submission carries its replay.
 
+**A leaderboard the server checks by re-running your race.** `/api/scores` doesn't trust the time the browser sends. It replays the submitted inputs through the same simulation in Node (about 20 ms for three laps) and stores the score only if the lap times come out identical (`src/shared/verifyReplay.ts`). An edited time, or inputs that never reach the finish line, get a 422 with the reason. The CPU each submission can cost is capped: the simulation stops a second after the claimed finish.
+
+For that to work, a race recorded on an iPhone has to replay the same in Node, to the bit. JavaScript only guarantees exact results for `+ − × ÷` and `Math.sqrt`. `Math.sin`, `cos`, `atan2`, `exp` and `pow` are "implementation-approximated", so Safari's engine and Chrome's (and Node's) may round the last bit differently, and over 7,000 steps one bit can move a lap time. So the simulation does its maths with `core/detMath.ts`, which builds those functions from exact operations only (fdlibm's polynomials; within a couple of ulps of `Math`). The track spline is a port of three.js's centripetal Catmull-Rom that matches it to 3×10⁻¹⁴ m, with `pow(d², 0.25)` replaced by `√√d²`. A test fails if anyone uses a non-deterministic `Math` function, `**` or three.js in the sim, and `tsc -p api` checks everything the function imports with Node's own module rules. The E2E run drives a Time Trial in Chromium, and the replay has to verify in Node before the game shows "Saved".
+
 **Data-driven tracks.** A track is a list of turtle-style pieces (`straight 260`, `left 180° r17`, …) plus width, colours, pads and theme (`track/tracks.ts`). From that one definition the code builds:
 - the spline;
 - the road mesh, curbs and barriers (pulled in on tight bends so they never cut the road);
@@ -58,7 +62,7 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 
 **AI rivals on the same physics as you.** Each rival runs a pure-pursuit autopilot along the racing line. It plans braking from the curvature ahead and decides when to drift and when to release. Rivals have their own line (one cuts corners, one runs wide), wander and pace. Difficulty is a small table of speed, pace, drift skill and rocket-start odds (`sim/rivals.ts`), and light rubber-banding applies only on Easy.
 
-**Tests that encode game feel.** 83 unit tests, many of which are design rules rather than code checks:
+**Tests that encode game feel.** 108 unit tests, many of which are design rules rather than code checks:
 
 | Rule | Where |
 |------|-------|
@@ -69,6 +73,8 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 | Easy is beatable by a sloppy driver; Hard beats anyone who doesn't drift; an expert with a rocket start is within 2% of the Hard winner | `tests/raceSim.test.ts` |
 | Mashing the start doesn't help | `tests/startBoost.test.ts` |
 | The server rejects impossible laps, bad names and floods | `tests/scores.test.ts` |
+| A submitted replay must reproduce its lap times exactly, or it's rejected | `tests/replay.test.ts`, `tests/scores.test.ts` |
+| The sim only uses maths that every JS engine computes to the same bits | `tests/determinism.test.ts` |
 
 `scripts/sim-lab.ts`, `race-lab.ts` and `track-lab.ts` print lap times, drift counts and track plans while tuning.
 
@@ -77,7 +83,7 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 - an iPhone in portrait and in landscape;
 - a Pixel 7 in portrait.
 
-It checks real touch steering with no autopilot, a keyboard rocket start, drift, pause, kart counts and both tracks. With `FULL=1` it also races three laps to the podium and submits a Time Trial with its replay. It fails on any console error. This caught bugs no unit test could, such as a phone kart that wouldn't accelerate.
+It checks real touch steering with no autopilot, a keyboard rocket start, drift, pause, kart counts and both tracks. With `FULL=1` it also races three laps to the podium and submits a Time Trial with its replay, which the server-side verifier has to accept. It fails on any console error. This caught bugs no unit test could, such as a phone kart that wouldn't accelerate.
 
 **A small, careful backend.**
 - `api/scores.ts` is the only code that talks to the database.
@@ -101,7 +107,7 @@ Lighthouse (mobile): Accessibility 100, Best Practices 100, SEO 100, First Conte
 src/
   sim/       kartPhysics, raceSim, race, autopilot, rivals, startBoost, replay, ghost   (pure)
   track/     tracks (data), trackPath, walls, racingLine, pads, buildTrack             (pure, except buildTrack)
-  core/      physics (collision), input
+  core/      physics (collision), detMath (bit-exact sin/cos/exp…), input
   render/    three.js: karts, scenery (meadow / canyon), camera, effects
   ui/        DOM HUD and screens
   shared/    rules shared by the game and the API (no browser or Node APIs)
@@ -143,7 +149,6 @@ Only Time Trial times are submitted. The track limits the server checks are gene
 
 ## Roadmap
 
-- **Verify replays on the server.** The sim is pure and deterministic, so the API can re-run each submitted replay and accept only the time it reproduces. That makes the leaderboard cheat-proof rather than just plausible.
 - **Online multiplayer.** The same sim on a server (authoritative, 60 Hz), with clients sending inputs and interpolating, as the ghost and replay already do.
 - **More tracks** from the piece-based format, maybe a simple in-browser track editor that shares a track as a URL.
 - **Items and hazards**, gamepad support, an installable PWA for offline play.

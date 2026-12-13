@@ -1,7 +1,8 @@
-import type { KartInput, KartState } from './kartPhysics';
-import { forwardSpeed, gripYawRate, TUNING } from './kartPhysics';
-import type { TrackPath } from '../track/trackPath';
-import { lineLateralAt, racingLine, type RacingLine } from '../track/racingLine';
+import { atan2, cos, hypot, sin } from '../core/detMath.js';
+import type { KartInput, KartState } from './kartPhysics.js';
+import { forwardSpeed, gripYawRate, TUNING } from './kartPhysics.js';
+import type { TrackPath } from '../track/trackPath.js';
+import { lineLateralAt, racingLine, type RacingLine } from '../track/racingLine.js';
 
 export interface AutopilotOptions {
   /** drift through corners that are tight enough (on by default) */
@@ -88,16 +89,16 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
 
   // Steer by where the kart is going (its velocity), not where its nose
   // points, so it doesn't under-steer when sliding.
-  const hs = Math.hypot(kart.vx, kart.vz);
+  const hs = hypot(kart.vx, kart.vz);
   // In a drift, aim with a heading between the two: the velocity swings to
   // the nose the moment the drift ends.
-  let heading = hs > 3 && speed > 0 ? Math.atan2(kart.vx, kart.vz) : kart.yaw;
+  let heading = hs > 3 && speed > 0 ? atan2(kart.vx, kart.vz) : kart.yaw;
   if (kart.driftDir !== 0) {
-    const d = Math.atan2(Math.sin(kart.yaw - heading), Math.cos(kart.yaw - heading));
+    const d = atan2(sin(kart.yaw - heading), cos(kart.yaw - heading));
     heading += d * 0.3;
   }
-  const fx = Math.sin(heading);
-  const fz = Math.cos(heading);
+  const fx = sin(heading);
+  const fz = cos(heading);
   const along = tx * fx + tz * fz;
   const right = tx * -fz + tz * fx;
   const dist2 = Math.max(1, tx * tx + tz * tz);
@@ -116,9 +117,9 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
       // keep drifting while the bend lasts and the line still wants this way
       // ...and let go early if the nose already points past the exit, so
       // the boost fires down the road instead of into the barrier.
-      const aimYaw = Math.atan2(tx, tz);
+      const aimYaw = atan2(tx, tz);
       let noseErr = aimYaw - kart.yaw;
-      noseErr = Math.atan2(Math.sin(noseErr), Math.cos(noseErr)) * -kart.driftDir; // + = still turning in
+      noseErr = atan2(sin(noseErr), cos(noseErr)) * -kart.driftDir; // + = still turning in
       const ending = Math.abs(curvatureAhead(path, s, 8, 14)) < Math.abs(bend) * 0.6;
       wantDrift = kart.driftDir === bendDir && bendRadius < driftBelowRadius * 1.6
         && kRight * kart.driftDir > -0.004 && !(ending && noseErr < -0.05);

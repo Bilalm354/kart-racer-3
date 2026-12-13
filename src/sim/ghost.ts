@@ -3,6 +3,7 @@
  * "ghost" to race against. Samples every few simulation steps and
  * interpolates on playback, which keeps a saved lap down to a few KB.
  */
+import { atan2, cos, sin } from '../core/detMath.js';
 export interface GhostPose {
   x: number;
   y: number;
@@ -62,7 +63,7 @@ export function ghostPoseAt(g: GhostLap, t: number, out: GhostPose): GhostPose {
   out.y = at(i0, 1) + (at(i1, 1) - at(i0, 1)) * a;
   out.z = at(i0, 2) + (at(i1, 2) - at(i0, 2)) * a;
   let dy = at(i1, 3) - at(i0, 3);
-  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  dy = atan2(sin(dy), cos(dy));
   out.yaw = at(i0, 3) + dy * a;
   out.drift = at(i0, 4);
   return out;

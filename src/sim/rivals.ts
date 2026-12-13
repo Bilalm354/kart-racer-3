@@ -1,4 +1,4 @@
-import type { AiProfile, RacerSpec } from './raceSim';
+import type { AiProfile, RacerSpec } from './raceSim.js';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];

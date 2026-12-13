@@ -16,7 +16,8 @@ import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSi
 import { rivalSpecs, type Difficulty } from './sim/rivals';
 import type { StartResult } from './sim/startBoost';
 import { createLeaderboard, cleanName, ScoreRejected } from './services/leaderboard';
-import { quantizeInput, ReplayRecorder, type Replay } from './sim/replay';
+import { autopilot } from './sim/autopilot';
+import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder, type Replay } from './sim/replay';
 import {
   load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
   type PersonalBest, type Settings,
@@ -399,7 +400,7 @@ export class Game {
     const you: RacerSpec = { name: this.settings.name || 'You', color: colors[0]!, ai: null };
     const difficulty = this.settings.difficulty;
     const specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
-    this.newSim(specs, { laps: this.world.def.laps, countdown: 3, rubberBand: mode === 'race' && difficulty === 'easy' });
+    this.newSim(specs, { laps: this.world.def.laps, countdown: RACE_COUNTDOWN_S, rubberBand: mode === 'race' && difficulty === 'easy' });
     this.recorder.reset();
     this.replay = mode === 'timetrial' ? new ReplayRecorder(this.world.def.id) : null;
     this.wrongWay = 0;
@@ -498,9 +499,15 @@ export class Game {
   }
 
   private tick(dt: number) {
-    const humanDriving = this.screen === 'race' && !BOT && this.player.finishTime === null;
-    const recording = this.replay && this.screen === 'race' && this.player.finishTime === null;
-    const events = this.sim.step(dt, humanDriving ? quantizeInput(this.input.read()) : null);
+    const p0 = this.player;
+    const driving = this.screen === 'race' && p0.finishTime === null;
+    const recording = this.replay && driving;
+    // Quantized like a replay stores it, so the recording reproduces exactly
+    // (the ?bot autopilot too: the e2e test submits its time trial).
+    const playerInput = !driving
+      ? null
+      : quantizeInput(BOT ? autopilot(p0.kart, this.world.path, p0.proj.s) : this.input.read());
+    const events = this.sim.step(dt, playerInput);
     if (recording) this.replay!.record(this.player.lastInput);
     if (this.screen !== 'title') {
       for (const e of events) this.onSimEvent(e);

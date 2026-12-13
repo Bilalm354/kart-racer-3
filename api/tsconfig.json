@@ -2,7 +2,11 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2022", "DOM"],
-    "types": ["node"]
+    "types": ["node"],
+    // Vercel runs these files as Node ES modules: every relative import they
+    // reach (src/shared, src/sim, the pure track modules) must end in .js.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext"
   },
   "include": ["."]
 }

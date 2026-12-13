@@ -1,4 +1,5 @@
-import type { TrackPath } from './trackPath';
+import { atan2, hypot } from '../core/detMath.js';
+import type { TrackPath } from './trackPath.js';
 
 export interface WallSegment {
   x: number;
@@ -34,9 +35,9 @@ export function computeWalls(path: TrackPath, stride = 2): WallSegment[] {
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i]!;
       const b = pts[(i + 1) % pts.length]!;
-      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      const length = hypot(b.x - a.x, b.z - a.z);
       if (length < 0.05) continue;
-      walls.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(b.x - a.x, b.z - a.z), length });
+      walls.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: atan2(b.x - a.x, b.z - a.z), length });
     }
   }
   return walls;

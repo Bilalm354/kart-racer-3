@@ -1,7 +1,7 @@
 import { TUNING } from '../sim/kartPhysics';
 import { TrackPath } from '../track/trackPath';
 import { TRACKS } from '../track/tracks';
-import type { TrackRule } from './scoreRules';
+import type { TrackRule } from './scoreRules.js';
 
 /**
  * The fastest a lap could possibly be: the whole lap at full boost speed,

@@ -3,6 +3,7 @@
 // Usage: npm run build && node e2e/smoke.mjs [baseUrl]
 import { chromium, devices } from 'playwright';
 import { mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 const base = process.argv[2] ?? 'http://localhost:4173/';
 const out = new URL('./screenshots/', import.meta.url).pathname;
@@ -15,6 +16,7 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  if (mode === 'timetrial') await serveScores(page, name);
   await page.goto(`${base}?test&bot`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
   if (track) await page.click(`[data-track="${track}"]`);
@@ -49,7 +51,7 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${out}${name}-results-submitted.png` });
       const status = await page.textContent('#submit-status');
-      if (!/Saved/.test(status ?? '')) errors.push(`${name}: submit said "${status}"`);
+      if (!/Saved to the global/.test(status ?? '')) errors.push(`${name}: submit said "${status}"`);
     }
     const res = await page.evaluate(() => {
       const r = window.__game.lastResult;
@@ -59,6 +61,24 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
     if (mode === 'timetrial' && !(res?.replayBytes > 100)) errors.push(`${name}: no input replay recorded`);
   }
   await browser.close();
+}
+
+/**
+ * Stand in for /api/scores (vite preview has no functions): a POST is
+ * re-simulated in Node by the same verifier the server uses, so a time
+ * recorded in the browser must reproduce exactly to be "saved".
+ */
+async function serveScores(page, name) {
+  await page.route('**/api/scores**', async (route) => {
+    const req = route.request();
+    if (req.method() !== 'POST') return route.fulfill({ json: { entries: [] } });
+    const v = spawnSync('npx', ['tsx', 'scripts/verify-replay.ts'], { input: req.postData() ?? '', encoding: 'utf8' });
+    console.log(name, 'server verification', v.stdout.trim() || v.stderr.trim());
+    if (v.status === 0) return route.fulfill({ status: 201, json: { ok: true } });
+    const error = (() => { try { return JSON.parse(v.stdout).error; } catch { return v.stderr; } })();
+    errors.push(`${name}: server rejected the browser's replay: ${error}`);
+    return route.fulfill({ status: 422, json: { error } });
+  });
 }
 
 async function keyboardDrift() {

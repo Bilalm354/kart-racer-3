@@ -1,4 +1,4 @@
-import { crossedForward } from '../track/trackPath';
+import { crossedForward } from '../track/trackPath.js';
 
 export type RacePhase = 'countdown' | 'racing' | 'finished';
 
