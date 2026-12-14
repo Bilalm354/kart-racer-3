@@ -56,8 +56,8 @@ export class CreatorClient {
     return r.lapMs === null ? null : { lapMs: r.lapMs, stored: r.stored };
   }
 
-  challenge(trackId: string, ruleset: string, name: string, lapMs: number, replay: unknown): Promise<CreatorChallenge> {
-    return this.call(`${this.base}/challenge`, { trackId, ruleset, name, deviceId: deviceId(), lapMs, replay });
+  challenge(trackId: string, ruleset: string, name: string, lapMs: number, replay: unknown, liveCode?: string): Promise<CreatorChallenge> {
+    return this.call(`${this.base}/challenge`, { trackId, ruleset, name, deviceId: deviceId(), lapMs, replay, liveCode });
   }
 
   private async call<T>(url: string, body: unknown): Promise<T> {

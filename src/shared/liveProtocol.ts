@@ -25,6 +25,8 @@ export const RIVAL_DELAY_S = 0.25;
 /** frames bigger than this, or more of them than this a second, are dropped */
 export const MAX_FRAME_BYTES = 1024;
 export const MAX_FRAMES_PER_S = 20;
+/** a finished race's input replay (3 laps is ~20-60 KB), relayed once to the rival */
+export const MAX_REPLAY_FRAME_BYTES = 100_000;
 export const MAX_NAME = 16;
 
 export type RoomPhase = 'lobby' | 'countdown' | 'racing' | 'done';
@@ -46,6 +48,11 @@ export type ClientMsg =
   | { t: 'ping'; c: number }
   | { t: 'ready'; ready: boolean }
   | { t: 'finish'; ms: number }
+  /**
+   * After the finish: lap times and input replay, relayed to the rival, whose
+   * phone re-simulates it (src/shared/verifyReplay.ts) to check the time
+   */
+  | { t: 'replay'; lapTimes: number[]; replay: unknown }
   | { t: 'leave' };
 
 export type LiveError =
@@ -73,6 +80,8 @@ export type ServerMsg =
       slots: (PublicSlot | null)[];
     }
   | { t: 'pong'; c: number; s: number }
+  /** the rival's replay (see ClientMsg 'replay'); `goAt` says which race it was */
+  | { t: 'replay'; slot: number; goAt: number | null; lapTimes: number[]; replay: unknown }
   | { t: 'error'; error: LiveError };
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
@@ -86,6 +95,8 @@ export function cleanLiveName(raw: unknown): string {
 
 /** Parse and check a client's JSON message; null if it isn't one. */
 export function parseClientMsg(text: string): ClientMsg | null {
+  // only a replay may be big
+  if (text.length > MAX_FRAME_BYTES && (text.length > MAX_REPLAY_FRAME_BYTES || !text.startsWith('{"t":"replay"'))) return null;
   let m: unknown;
   try {
     m = JSON.parse(text);
@@ -112,6 +123,12 @@ export function parseClientMsg(text: string): ClientMsg | null {
       return { t: 'ready', ready: o.ready !== false };
     case 'finish':
       return typeof o.ms === 'number' && o.ms > 0 && o.ms < 30 * 60 * 1000 ? { t: 'finish', ms: Math.round(o.ms) } : null;
+    case 'replay': {
+      const laps = o.lapTimes;
+      if (!Array.isArray(laps) || laps.length > 10 || !laps.every((x) => Number.isInteger(x) && x > 0)) return null;
+      if (!o.replay || typeof o.replay !== 'object') return null;
+      return { t: 'replay', lapTimes: laps as number[], replay: o.replay };
+    }
     case 'leave':
       return { t: 'leave' };
     default:

@@ -70,9 +70,19 @@ export class Room extends DurableObject<Env> {
       }
       return;
     }
-    if (data.length > MAX_FRAME_BYTES) return;
     const msg = parseClientMsg(data);
     if (!msg) return;
+    // a finished race's replay: on to the rival, whose phone checks it
+    if (msg.t === 'replay') {
+      if (att.slot === null) return;
+      const goAt = (await this.ctx.storage.get<RoomState>(KEY))?.goAt ?? null;
+      const out = JSON.stringify({ ...msg, slot: att.slot, goAt } satisfies ServerMsg);
+      for (const w of this.ctx.getWebSockets()) {
+        const a = w.deserializeAttachment() as Attachment;
+        if (a.slot !== null && a.slot !== att.slot) safeSend(w, out);
+      }
+      return;
+    }
     // pings set the clock: answer at once, no storage
     if (msg.t === 'ping') {
       safeSend(ws, JSON.stringify({ t: 'pong', c: msg.c, s: Date.now() } satisfies ServerMsg));

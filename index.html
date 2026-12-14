@@ -251,6 +251,11 @@
               <button class="btn" data-action="cr-race" id="cr-race">Race the creator</button>
             </div>
             <p class="setting-note">Race the creator: one lap against the best lap of the person who made this game. Then challenge them to beat yours.</p>
+            <h3>Race a friend live</h3>
+            <div class="menu row">
+              <button class="btn" data-action="live-open">Live race</button>
+            </div>
+            <p class="setting-note">Two players at the same time, 3 laps, on your phones.</p>
             <h3><label for="ch-code">Join with a code</label></h3>
             <form id="ch-join" class="submit">
               <input id="ch-code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" />
@@ -272,6 +277,38 @@
           <div class="menu row">
             <button class="btn small hidden" data-action="ch-back">All challenges</button>
             <button class="btn small" data-action="close">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="live" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="live-title">
+        <div class="panel challenge-panel">
+          <h2 id="live-title">Live race</h2>
+          <section class="live-view" data-view="home" aria-label="Start or join a live race">
+            <label class="field"><span>Your name</span><input id="live-name" maxlength="16" placeholder="Your name" autocomplete="nickname" /></label>
+            <p class="setting-note">Race a friend at the same time: 3 laps, side by side. Karts pass through each other.</p>
+            <h3 id="live-track-label">Pick a track</h3>
+            <div class="track-picker ch-tracks live-tracks" role="radiogroup" aria-labelledby="live-track-label"></div>
+            <div class="menu row">
+              <button class="btn primary" data-action="live-create">Create race</button>
+            </div>
+            <h3><label for="live-code">Join with a code</label></h3>
+            <form id="live-join" class="submit">
+              <input id="live-code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <button class="btn" type="submit">Join</button>
+            </form>
+          </section>
+          <section class="live-view hidden" data-view="lobby" aria-label="Live race lobby">
+            <p id="live-meta" class="ch-meta"></p>
+            <ol id="live-players" class="lb live-players" aria-label="Racers"></ol>
+            <div class="menu row">
+              <button class="btn primary" data-action="live-ready">Ready</button>
+              <button class="btn" data-action="live-share">Invite</button>
+            </div>
+          </section>
+          <p id="live-status" class="status" role="status"></p>
+          <div class="menu row">
+            <button class="btn small" data-action="close">Leave</button>
           </div>
         </div>
       </div>

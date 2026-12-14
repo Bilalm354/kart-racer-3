@@ -1,6 +1,6 @@
 # Multiplayer plan
 
-Decided with the owner on 2026-12-14. Async first, live later. Phases 1 and 2 are merged to `main` (2026-12-14). Phase 3 is designed (see its section) and next; tick tickets off as they merge.
+Decided with the owner on 2026-12-14. Async first, live later. Phases 1 and 2 are merged to `main` (2026-12-14). Phase 3 is built (see its section); it merges once the owner has raced it on two phones.
 
 ## Decisions
 
@@ -54,9 +54,9 @@ Notes from building it: the upload route is `POST /api/creator/ghost` (with `GET
 4. Tests: guard logic (rate limit, off switch, lap required) with a fake clock and fake webhook
 5. Owner setup steps (in the PR description): create the Discord webhook, add `DISCORD_WEBHOOK_URL`, `CREATOR_KEY`, optional `CREATOR_PINGS` in Vercel, open the creator link on your phone
 
-## Phase 3: live 2-player races (designed 2026-12-14, not started)
+## Phase 3: live 2-player races (built 2026-12-14)
 
-Decided with the owner: **Cloudflare** (PartyServer on the owner's own free account), **3 laps**, rooms by **link/code only** (no public queue), **just the 2 players** (no AI fill).
+Decided with the owner: **Cloudflare** (Durable Objects on the owner's own free account), **3 laps**, rooms by **link/code only** (no public queue), **just the 2 players** (no AI fill).
 
 ### Free limits (checked 2026-12-14, cloudflare-docs source on GitHub)
 
@@ -79,23 +79,33 @@ Decided with the owner: **Cloudflare** (PartyServer on the owner's own free acco
 - **Race the creator, live:** the Discord ping also carries a live link `?r=CODE`. The visitor's results screen shows "Waiting for Bilal" for 10 minutes; if the owner joins they race 3 laps live, otherwise it stays an async challenge.
 - **Abuse limits:** 4-consonant room codes (same alphabet as challenges), 2 sockets per room, frames over 1 KB or over 20/s per socket dropped, room closes after 10 idle minutes (DO alarm). No personal data beyond the typed name.
 
+### Changes made while building (2026-12-14)
+
+- **No PartyServer:** the worker uses Durable Objects' own hibernation WebSocket API directly (~150 lines, no dependency). `party/` has its own `package.json` (wrangler, workers types).
+- **Results checked on the phones, not on Vercel:** at the finish each phone sends its replay through the room (one message), and the rival's phone re-simulates it with `verifyReplay(..., { laps: 3, grid: { size: 2, slot } })`. Same proof, but no new API route, table or migration. Live results aren't stored.
+- **No Node mock server:** `wrangler dev` runs the real worker locally (port 8790) for `npm run dev` and e2e.
+- **Wall clock:** a live race steps the sim from the room's GO time, not from frame time, so a slow phone catches up instead of falling behind (the first e2e run had two browsers 277 ms apart; now ~30 ms).
+- **Grid:** each phone puts both karts on a 2-kart grid by seat (`gridSlot`), and replays of a live race verify from that seat.
+- Pause in a live race opens the menu but the race goes on (the kart coasts).
+- Worker URLs: `kart-racer-3-live.bilalm354.workers.dev` (production, from `main`), `kart-racer-3-live-staging.bilalm354.workers.dev` (every other branch). The game picks one by hostname.
+
 ### Tickets
 
-1. `src/shared/liveRoom.ts` + `liveProtocol.ts` (encode/decode, state machine: lobby → countdown → racing → finished, limits) with unit tests
-2. `party/` worker + `wrangler.toml` + GitHub Actions deploy (prod + staging); `scripts/dev-live.ts`
-3. Client: `services/live.ts` (reconnect, clock sync), pose buffer/interpolation (pure, tested), rival kart render
-4. `GameMode 'live'`, `ui/liveFlow.ts` (Challenge menu → Live race: create, share link/code, join, lobby, results), axe-clean, touch + keyboard
-5. `RaceSim.addRacer` + AI takeover on disconnect, with tests
-6. `POST/GET /api/live/result` (verify both replays), schema + migration
-7. Race the creator live link + 10-minute wait
-8. e2e: two contexts race 3 laps live via `dev-live.ts` (autopilot), disconnect one, check AI takeover and verified result
-9. Update `AGENTS.md` and `README.md`
+1. [x] `src/shared/liveRoom.ts` + `liveProtocol.ts` (encode/decode, state machine: lobby → countdown → racing → finished, limits) with unit tests
+2. [x] `party/` worker + `wrangler.toml` + GitHub Actions deploy (prod + staging) (`wrangler dev` instead of `scripts/dev-live.ts`)
+3. [x] Client: `services/live.ts` (reconnect, clock sync), pose buffer/interpolation (pure, tested), rival kart render
+4. [x] `GameMode 'live'`, `ui/liveFlow.ts` (Challenge menu → Live race: create, share link/code, join, lobby, results), axe-clean, touch + keyboard
+5. [x] Remote racers (`setRemotePose`) + AI takeover (`takeOver`) on disconnect, with tests
+6. [x] Both results verified, by each phone re-simulating the other's replay (no API or migration, see above)
+7. [x] Race the creator live link + 10-minute wait
+8. [x] e2e: two contexts race 3 laps live via `wrangler dev` (autopilot), disconnect one, check AI takeover and verified result
+9. [x] Update `AGENTS.md` and `README.md`
 
-### Owner setup (only these need you)
+### Owner setup (done 2026-12-14)
 
 1. Create a free Cloudflare account: https://dash.cloudflare.com/sign-up (an account needs your sign-up)
 2. Create an API token with the "Edit Cloudflare Workers" template: https://dash.cloudflare.com/profile/api-tokens
-3. Add it as repo secret `CLOUDFLARE_API_TOKEN`, plus `CLOUDFLARE_ACCOUNT_ID` (shown on the dashboard's Workers page): https://github.com/Bilalm354/kart-racer-3/settings/secrets/actions/new (a secret value must not pass through chat). Claude does the rest (worker deploy, live URL in Vercel env).
+3. Add it as repo secret `CLOUDFLARE_API_TOKEN`, plus `CLOUDFLARE_ACCOUNT_ID` (shown on the dashboard's Workers page): https://github.com/Bilalm354/kart-racer-3/settings/secrets/actions/new (a secret value must not pass through chat). The deploy workflow does the rest; the game finds the worker by hostname, so no Vercel env is needed.
 
 ## Hand-off prompts
 
@@ -105,5 +115,4 @@ Decided with the owner: **Cloudflare** (PartyServer on the owner's own free acco
 **Phase 2:**
 > Read AGENTS.md and docs/multiplayer-plan.md. Phase 1 is merged. Build Phase 2 (race the creator + Discord ping). Give me numbered setup steps with direct links for the Discord webhook and the Vercel env vars. Send the preview link and ask before merging.
 
-**Phase 3:**
-> Read AGENTS.md and docs/multiplayer-plan.md. Phase 3 is designed. Build it ticket by ticket, with tests. Give me the Cloudflare setup steps first. Send the preview link and ask before merging.
+**Phase 3:** built in one session (see above).

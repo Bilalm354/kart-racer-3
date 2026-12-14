@@ -8,7 +8,7 @@ import type { SteerMode, StickSize } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'settings' | 'results' | 'challenge' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'none';
 
 export interface GapInfo {
   name: string;
@@ -17,9 +17,9 @@ export interface GapInfo {
   s: number;
 }
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'settings', 'results', 'challenge'];
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'settings', 'results', 'challenge', 'live'];
 /** later ones open on top of earlier ones (Settings over Pause) */
-const DIALOGS: ScreenId[] = ['how', 'leaderboard', 'pause', 'results', 'challenge', 'settings'];
+const DIALOGS: ScreenId[] = ['how', 'leaderboard', 'pause', 'results', 'challenge', 'live', 'settings'];
 
 const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'music', label: 'Music' },

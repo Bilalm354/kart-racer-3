@@ -1,8 +1,8 @@
 // Two fake players against a live race server: create, join, ready, relay a
-// pose frame, finish both. Used on `wrangler dev`, scripts/dev-live.ts and,
+// pose frame, finish both. Used on `wrangler dev` (npm run dev in party/) and,
 // after each deploy, the real worker (.github/workflows/live.yml).
-//   node scripts/live-smoke.mjs ws://localhost:8788 [origin]
-const base = process.argv[2] ?? 'ws://localhost:8788';
+//   node scripts/live-smoke.mjs ws://127.0.0.1:8790 [origin]
+const base = process.argv[2] ?? 'ws://127.0.0.1:8790';
 const origin = process.argv[3] ?? 'http://localhost:5173';
 const LETTERS = 'BCDFGHJKMNPQRSTVWXYZ';
 const code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');

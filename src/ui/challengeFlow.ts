@@ -43,7 +43,7 @@ export class ChallengeFlow {
 
   constructor(private readonly ui: UI, private readonly host: ChallengeHost) {
     this.createTrack = host.currentTrackId();
-    ui.buildTrackPicker(host.tracks, this.createTrack, (id) => (this.createTrack = id), $('.ch-tracks'), 'chTrack');
+    ui.buildTrackPicker(host.tracks, this.createTrack, (id) => (this.createTrack = id), $('#challenge .ch-tracks'), 'chTrack');
     $('#ch-join').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = normalizeCode($<HTMLInputElement>('#ch-code').value);

@@ -181,6 +181,9 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
   if (!s || !x) return out({ reply: { t: 'error', error: 'bad' } });
 
   switch (msg.t) {
+    // relayed by the host, never kept
+    case 'replay':
+      return out({});
     case 'ready': {
       if (s.phase !== 'lobby' && s.phase !== 'done') return out({});
       x.ready = msg.ready;
