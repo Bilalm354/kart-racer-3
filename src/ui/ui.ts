@@ -656,6 +656,17 @@ export class UI {
     hud.dataset.level = String(level);
   }
 
+  private lastTip: string | null = '';
+  /** A speech bubble on the BOOST button (and by the HUD boosts on desktop): TAP!, AGAIN!, or nothing. */
+  setItemTip(text: string | null) {
+    if (text === this.lastTip) return;
+    this.lastTip = text;
+    for (const el of document.querySelectorAll<HTMLElement>('.item-tip')) {
+      el.textContent = text ?? '';
+      el.classList.toggle('show', !!text);
+    }
+  }
+
   /** Pulse the BOOST button during the countdown: press it on GO. */
   startCue(on: boolean) {
     $('[data-touch="item"]').classList.toggle('cue', on);

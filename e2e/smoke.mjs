@@ -192,6 +192,10 @@ async function phoneDrive() {
   await touch('touchEnd', 230);
   console.log('phone-drive: steering', steering);
   if (steering.steer < 0.3) errors.push('phone-drive: dragging right did not steer right');
+  // sitting on a stored boost: the BOOST button gets a TAP! bubble
+  await page.evaluate(() => { window.__game.sim.player.items = 1; });
+  await page.waitForFunction(() => document.querySelector('[data-touch="item"] .item-tip.show')?.textContent === 'TAP!', null, { timeout: 6000 })
+    .catch(() => errors.push('phone-drive: no TAP! bubble on BOOST while holding a boost'));
   await browser.close();
 }
 

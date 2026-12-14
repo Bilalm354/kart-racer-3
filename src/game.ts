@@ -148,6 +148,11 @@ export class Game {
   private time = 0;
   private wrongWay = 0;
   private itemHintShown = false;
+  /** seconds the player has held a stored boost without firing one (for the TAP! bubble) */
+  private boostIdle = 0;
+  /** combo tips already shown this race (2 = "tap twice", 3 = "tap 3 times") */
+  private comboTips = new Set<number>();
+  private lastReadyToast = -99;
   private stripTimer = 0;
   private finishTimer = 0;
   private celebrate = 0;
@@ -691,6 +696,9 @@ export class Game {
     this.ui.showHint(!this.input.touchActive);
     this.ui.setupStrip(this.sim.racers.map((r) => ({ color: r.spec.color, you: r === this.sim.player })), laps);
     this.stripTimer = 0;
+    this.boostIdle = 0;
+    this.comboTips.clear();
+    this.lastReadyToast = -99;
     document.body.classList.remove('winner');
   }
 
@@ -853,11 +861,12 @@ export class Game {
         if (ev.e === 'pickup' && ev.box !== undefined) this.boxBurst(ev.box);
         if (mine && this.screen === 'race' && ev.e === 'pickup') {
           this.sound.pickup();
-          // the first box of a session: say how to use it
-          if (!this.itemHintShown) {
-            this.itemHintShown = true;
-            this.ui.toast(this.input.touchActive ? 'Boost stored! Tap BOOST to use it' : 'Boost stored! Press Shift to use it', 2200);
-          }
+          this.boostPrompt(this.sim.player!.items);
+        }
+        if (mine && this.screen === 'race' && ev.e === 'use') {
+          this.boostIdle = 0;
+          if (ev.level === 2) this.ui.callout('DOUBLE BOOST!', 'big', 900);
+          else if (ev.level === 3) this.ui.callout('TRIPLE BOOST!', 'big', 1100);
         }
         break;
       case 'bump':
@@ -867,6 +876,20 @@ export class Game {
         }
         break;
     }
+  }
+
+  /** Words on screen when a box is picked up: how to fire it, and how to combo. */
+  private boostPrompt(items: number) {
+    const touch = this.input.touchActive;
+    const now = this.sim.time;
+    if (items >= 2 && !this.comboTips.has(items)) {
+      this.comboTips.add(items);
+      this.ui.toast(items === 2 ? `2 boosts! ${touch ? 'Tap' : 'Press'} twice fast for X2` : `3 boosts! ${touch ? 'Tap' : 'Press'} 3 times fast for X3`, 2200);
+    } else if (items === 1 && (!this.itemHintShown || now - this.lastReadyToast > 12)) {
+      this.itemHintShown = true;
+      this.ui.toast(touch ? 'Boost ready! Tap BOOST' : 'Boost ready! Press Shift', 1800);
+    } else return;
+    this.lastReadyToast = now;
   }
 
   private onStart(r: StartResult) {
@@ -1137,6 +1160,10 @@ export class Game {
       const level = k.boostTime > 0 && k.boostStrength > 1.3 ? 3 : k.boostTime > 0 && k.boostStrength > 1.1 ? 2 : 1;
       const next = p.comboTimer > 0 && p.items > 0 && p.comboLevel < 3 ? p.comboLevel + 1 : 0;
       this.ui.setCombo(next, level);
+      // nudge a player who sits on stored boosts: a TAP! bubble on the button
+      this.boostIdle = p.items > 0 && r.phase === 'racing' && k.boostTime <= 0 ? this.boostIdle + dt : 0;
+      const key = this.input.touchActive ? 'TAP!' : 'SHIFT!';
+      this.ui.setItemTip(next > 1 ? 'AGAIN!' : this.boostIdle > 3 ? key : null);
       this.ui.boostVignette(k.boostPower > 0.3, level);
       // the key guide stays up on keyboards (and goes if they switch to touch)
       this.ui.showHint(!this.input.touchActive);
