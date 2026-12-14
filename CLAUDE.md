@@ -4,7 +4,7 @@
 
 **Keep this file current.** When a change makes anything here wrong or incomplete (new module, command, architecture rule, deploy step, or a lesson worth not relearning), update this file in the same commit. Keep it short: facts a new session needs, not a changelog.
 
-**Plans:** roadmap and tickets live in `docs/*-plan.md` (current: `docs/multiplayer-plan.md`; phase 1, async challenges, is built). Read the relevant one before starting planned work.
+**Plans:** roadmap and tickets live in `docs/*-plan.md` (current: `docs/multiplayer-plan.md`; phase 1, async challenges, is merged; phase 2 is next). Read the relevant one before starting planned work.
 
 ## Commands
 

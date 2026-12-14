@@ -1,6 +1,6 @@
 # Multiplayer plan
 
-Decided with the owner on 2026-12-14. Async first, live later. Phase 1 is built (branch `claude/modest-wozniak-97b24k`, waiting for the owner's review before merging); tick tickets off as they merge to `main`.
+Decided with the owner on 2026-12-14. Async first, live later. Phase 1 is merged to `main` (2026-12-14); tick tickets off as they merge.
 
 ## Decisions
 
@@ -27,7 +27,7 @@ Decided with the owner on 2026-12-14. Async first, live later. Phase 1 is built 
 - Ghosts already exist (`sim/ghost.ts`, 20 Hz). The leader's ghost is stored as JSON with their best attempt.
 - No new runtime dependency in phases 1–2 (Discord webhook is one `fetch` from the API).
 
-## Phase 1: async challenges (built, awaiting review)
+## Phase 1: async challenges (done, merged)
 
 Notes from building it: codes use 20 consonants (no vowels, so no words); attempt numbers are assigned by the server; the leader ghost is recorded server-side from the verified replay instead of being uploaded; a try can be quit but not restarted mid-lap (a reload still escapes it: real enforcement would need a server-issued start token).
 
