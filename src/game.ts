@@ -33,13 +33,19 @@ import { ITEM_RULES } from './sim/items';
 import { STICK_SIZES, type SteerMode, type StickSize } from './core/input';
 import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
 import { ChallengeFlow } from './ui/challengeFlow';
+import { CreatorFlow } from './ui/creatorFlow';
+import { takeCreatorParam } from './services/creator';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
 
 type Screen = 'title' | 'race' | 'finished';
-/** challenge: a 1-lap time trial against the leader's ghost (ui/challengeFlow.ts) */
-export type GameMode = 'race' | 'timetrial' | 'challenge';
+/**
+ * challenge: a 1-lap time trial against the leader's ghost (ui/challengeFlow.ts);
+ * creator: the same against the game's creator's best lap (ui/creatorFlow.ts)
+ */
+export type GameMode = 'race' | 'timetrial' | 'challenge' | 'creator';
+const ONE_LAP: readonly GameMode[] = ['challenge', 'creator'];
 
 const params = new URLSearchParams(location.search);
 /** ?bot lets the autopilot race for the player (used by automated browser tests) */
@@ -90,6 +96,7 @@ export class Game {
   private readonly leaderboard = createLeaderboard();
   private readonly touch = isTouchDevice();
   private challenge!: ChallengeFlow;
+  private creator!: CreatorFlow;
 
   private screen: Screen = 'title';
   private gameMode: GameMode = 'race';
@@ -316,6 +323,16 @@ export class Game {
     on('[data-action="restart"]', () => this.startRace(this.gameMode));
     on('[data-action="quit"]', () => this.toTitle());
     on('[data-action="again"]', () => (this.gameMode === 'challenge' ? this.challenge.raceAgain() : this.startRace(this.gameMode)));
+    this.creator = new CreatorFlow(ui, {
+      tracks: this.tracks,
+      selectTrack: (id) => this.selectTrack(id),
+      name: () => this.settings.name,
+      toast: (t) => ui.toast(t, 3500),
+      openChallenge: (view, note) => {
+        this.toTitle();
+        this.challenge.adopt(view, note);
+      },
+    });
     this.challenge = new ChallengeFlow(ui, {
       tracks: this.tracks,
       currentTrackId: () => this.world.def.id,
@@ -326,6 +343,7 @@ export class Game {
         saveSettings(this.settings);
       },
       race: () => this.startRace('challenge'),
+      raceCreator: () => this.startRace('creator'),
       toast: (t) => ui.toast(t, 3500),
     });
     on('[data-action="challenge"]', () => this.challenge.open());
@@ -333,6 +351,8 @@ export class Game {
     on('[data-action="ch-race"]', () => this.challenge.race());
     on('[data-action="ch-share"]', () => void this.challenge.share());
     on('[data-action="ch-back"]', () => this.challenge.back());
+    on('[data-action="cr-race"]', () => void this.challenge.raceCreator((id, status) => this.creator.load(id, status)));
+    on('[data-action="cr-challenge"]', () => void this.creator.challenge());
     on('#challenge [data-action="close"]', () => this.challenge.close());
     on('[data-action="menu"]', () => this.toTitle());
     on('[data-action="fullscreen"]', () => toggleFullscreen());
@@ -490,6 +510,12 @@ export class Game {
 
   showTitle() {
     this.toTitle();
+    // the owner's device: ?creator=<CREATOR_KEY> (or =off)
+    if (takeCreatorParam(params)) {
+      const q = params.toString();
+      history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
+      void this.creator.checkKey(this.world.def.id);
+    }
     // a challenge link: ?c=KQXT
     const code = normalizeCode(params.get('c'));
     if (code) {
@@ -533,7 +559,7 @@ export class Game {
     const you: RacerSpec = { name: this.settings.name || 'You', color: colors[0]!, ai: null };
     const difficulty = this.settings.difficulty;
     const specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
-    const laps = mode === 'challenge' ? CHALLENGE_LAPS : this.world.def.laps;
+    const laps = ONE_LAP.includes(mode) ? CHALLENGE_LAPS : this.world.def.laps;
     this.newSim(specs, { laps, countdown: RACE_COUNTDOWN_S, rubberBand: mode === 'race' && difficulty === 'easy' });
     this.recorder.reset();
     this.replay = mode !== 'race' ? new ReplayRecorder(this.world.def.id, this.world.ruleset) : null;
@@ -544,7 +570,7 @@ export class Game {
     this.input.clear();
     this.ui.show('none');
     this.ui.setRacing(true, this.touch);
-    this.ui.setHudMode(mode === 'race', specs.length, mode === 'challenge' ? 'To beat' : 'Best lap');
+    this.ui.setHudMode(mode === 'race', specs.length, ONE_LAP.includes(mode) ? 'To beat' : 'Best lap');
     this.ui.resetPlace();
     this.ui.boostVignette(false);
     this.ui.warn(null);
@@ -793,8 +819,13 @@ export class Game {
           this.ui.setRacing(false, this.touch);
           this.ui.boostVignette(false);
           this.resultsShown = true;
-          if (this.gameMode === 'challenge') {
-            void this.challenge.finished(e.lapTimes[0]!, this.lastResult?.replay);
+          const replay = this.lastResult?.replay;
+          // the owner's device keeps the creator's ghost up to date (time trials count their first lap)
+          if (this.gameMode === 'challenge' || tt) void this.creator.offer(this.world.def.id, e.lapTimes[0]!, replay);
+          if (this.gameMode === 'creator') {
+            void this.creator.finished(e.lapTimes[0]!, replay);
+          } else if (this.gameMode === 'challenge') {
+            void this.challenge.finished(e.lapTimes[0]!, replay);
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
             void this.leaderboard.top(this.world.def.id, this.world.ruleset, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
@@ -871,7 +902,7 @@ export class Game {
         raceMs: r.raceTime * 1000,
         lapMs: r.currentLapTime * 1000,
         speedKmh: (forwardSpeed(k) >= 0 ? horizontalSpeed(k) : 0) * 3.6,
-        bestLapMs: this.gameMode === 'challenge' ? this.challenge.leaderLapMs : this.pb.bestLapMs,
+        bestLapMs: this.gameMode === 'challenge' ? this.challenge.leaderLapMs : this.gameMode === 'creator' ? this.creator.lapMs : this.pb.bestLapMs,
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
       });
       if (this.gameMode === 'race') this.ui.setPlace(p.place);
@@ -909,8 +940,8 @@ export class Game {
 
   private updateGhost(dt: number) {
     const race = this.race;
-    // a challenge races the leader's ghost; a time trial, your own best lap
-    const g = this.gameMode === 'challenge' ? this.challenge.ghost : this.ghostLap;
+    // a challenge races the leader's ghost, racing the creator theirs; a time trial, your own best lap
+    const g = this.gameMode === 'challenge' ? this.challenge.ghost : this.gameMode === 'creator' ? this.creator.ghost : this.ghostLap;
     const show = !!g && !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race'
       && race.phase === 'racing' && race.currentLapTime < g.lapMs / 1000 + 0.5;
     this.ghostModel.setVisible(show);

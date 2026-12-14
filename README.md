@@ -128,7 +128,7 @@ src/
   ui/        DOM HUD and screens
   shared/    rules shared by the game and the API (no browser or Node APIs)
   services/  leaderboard (API + localStorage fallback), challenges client, settings storage
-api/         Vercel Functions: /api/scores, /api/challenges
+api/         Vercel Functions: /api/scores, /api/challenges, /api/creator
 db/          SQL migrations
 tests/       Vitest unit tests        e2e/  Playwright smoke test        scripts/  tuning labs
 ```
@@ -138,7 +138,7 @@ tests/       Vitest unit tests        e2e/  Playwright smoke test        scripts
 ```bash
 npm install
 npm run dev        # http://localhost:5173 (no /api/scores here: scores stay on the device)
-npx tsx scripts/dev-api.ts   # optional: challenges in memory, proxied by npm run dev
+npx tsx scripts/dev-api.ts   # optional: challenges + creator API in memory, proxied by npm run dev
 npm test           # unit tests (Vitest)
 npm run lint
 npm run typecheck  # app + API
@@ -162,7 +162,7 @@ Without a database, times are saved on the player's device. To share one leaderb
 2. Optional: add `SCORES_IP_SALT` (any random string) under Settings → Environment Variables.
 3. Redeploy. The API creates its `scores` table itself on first use (`src/shared/schema.ts`, same as `db/migrations/0001_scores.sql`), so there's nothing to run by hand. `GET /api/scores?track=meadow-loop` should return `{"entries":[]}` instead of `{"configured":false,...}`.
 
-The same database holds **challenges** (`challenges` and `challenge_attempts`, `db/migrations/0003_challenges.sql`), also created on first use.
+The same database holds **challenges** (`challenges` and `challenge_attempts`, `db/migrations/0003_challenges.sql`) and the creator's laps and pings (`db/migrations/0004_creator.sql`), also created on first use.
 
 Only Time Trial times are submitted. The track limits the server checks are generated from the track data (`npx tsx scripts/gen-track-rules.ts`, kept in sync by a test).
 
@@ -172,9 +172,17 @@ Only Time Trial times are submitted. The track limits the server checks are gene
 
 Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), and the leader's ghost is recorded by the server from that replay, so neither the time nor the ghost can be faked. Players are a name plus a random device id in localStorage (stored only as a salted hash), no accounts. Locally, `npx tsx scripts/dev-api.ts` serves challenges from memory and `npm run dev` proxies to it.
 
+## Race the creator
+
+**Challenge → Race the creator** puts you on a track against the best lap of the person who made the game: one lap from a standing start, their ghost alongside. Afterwards, **Challenge Bilal** turns your lap into a normal challenge (it counts as your first try) and pings the owner on Discord with the link.
+
+- The owner's laps come from their own device: opening the game once with `?creator=<CREATOR_KEY>` marks it, and from then on its fastest 1-lap runs (challenge tries, races against itself, and the first lap of a Time Trial) are re-simulated by the server and kept per track (`POST /api/creator/ghost`).
+- Pings (`POST /api/creator/challenge`, `src/shared/creatorApi.ts`) need a finished, verified lap against the owner's ghost, are limited to one per visitor an hour and 20 a day in total, and stop with `CREATOR_PINGS=off`. The message carries only the name the player typed.
+- Server env: `CREATOR_KEY` (a long random string), `DISCORD_WEBHOOK_URL`, optional `CREATOR_NAME` (default Bilal) and `CREATOR_PINGS`.
+
 ## Roadmap
 
-- **Multiplayer**, see `docs/multiplayer-plan.md`: race the creator with a Discord ping next, live 2-player races later.
+- **Multiplayer**, see `docs/multiplayer-plan.md`: live 2-player races next.
 - **More tracks** from the piece-based format, maybe a simple in-browser track editor that shares a track as a URL.
 - **Items and hazards**, gamepad support.
 

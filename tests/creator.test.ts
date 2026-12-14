@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import { MemoryChallengeDb } from '../src/shared/challengesMemoryDb';
+import {
+  discordWebhook, handleCreator, PING_LIMITS, pingText, type CreatorOptions, type CreatorView, type PingResult,
+} from '../src/shared/creatorApi';
+import { MemoryCreatorDb } from '../src/shared/creatorMemoryDb';
+import { TRACK_RULES } from '../src/shared/trackRules';
+import { verifyReplay, type VerifyReplay } from '../src/shared/verifyReplay';
+import { TRACKS } from '../src/track/tracks';
+import { recordTimeTrial } from './timeTrial';
+
+const meadow = TRACKS[0]!;
+const RULESET = TRACK_RULES[meadow.id]!.ruleset;
+const KEY = 'creator-key-1234567890';
+const DEV_A = 'device-aaaaaaaaaaaaaaaa';
+const DEV_B = 'device-bbbbbbbbbbbbbbbb';
+const T0 = Date.UTC(2026, 11, 14, 12);
+const HOUR = 3600 * 1000;
+
+const trusting: VerifyReplay = (_, lapTimes, _r, opts) => ({
+  ok: true, lapTimes, totalMs: lapTimes[0]!, ghost: opts?.ghost ? { lapMs: lapTimes[0]!, interval: 0.05, data: [] } : undefined,
+});
+
+type Body = CreatorView & { error?: string; stored?: boolean; ping?: PingResult; code?: string; board?: { name: string; laps: number[] }[] };
+
+function api(opts: Partial<CreatorOptions> = {}) {
+  const db = new MemoryCreatorDb();
+  const chDb = new MemoryChallengeDb();
+  const sent: string[] = [];
+  let now = T0;
+  let up = true;
+  const notify = async (text: string) => {
+    if (up) sent.push(text);
+    return up;
+  };
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const res = await handleCreator(
+      new Request(`https://kart.test${path}`, {
+        method, body: body === undefined ? undefined : JSON.stringify(body), headers: { 'x-forwarded-for': '1.2.3.4', ...headers },
+      }),
+      db, chDb,
+      { key: KEY, notify, verify: trusting, now: () => now, salt: 'salt', ...opts },
+    );
+    return { status: res.status, body: (await res.json()) as Body };
+  };
+  return {
+    db, chDb, sent, call,
+    tick: (ms: number) => (now += ms),
+    discordDown: () => (up = false),
+    upload: (lapMs: number, key = KEY, extra: object = {}) =>
+      call('POST', '/api/creator/ghost', { trackId: meadow.id, ruleset: RULESET, lapMs, replay: { v: 3 }, ...extra }, { 'x-creator-key': key }),
+    get: (key?: string) => call('GET', `/api/creator?t=${meadow.id}`, undefined, key ? { 'x-creator-key': key } : {}),
+    challenge: (lapMs: number, deviceId = DEV_B, ip = '5.6.7.8', extra: object = {}) =>
+      call('POST', '/api/creator/challenge', { trackId: meadow.id, ruleset: RULESET, name: 'Bo', deviceId, lapMs, replay: { v: 3 }, ...extra }, { 'x-forwarded-for': ip }),
+  };
+}
+
+describe('creator ghost', () => {
+  it('only the device with the key uploads, and only a faster lap replaces the stored one', async () => {
+    const t = api();
+    expect((await t.get()).body).toMatchObject({ name: 'Bilal', lapMs: null, ghost: null, creator: false });
+    expect((await t.upload(30_000, 'wrong-key-wrong-key')).status).toBe(401);
+    expect((await t.upload(30_000, '')).status).toBe(401);
+    expect((await t.upload(30_000)).body).toMatchObject({ stored: true, lapMs: 30_000 });
+    expect((await t.upload(31_000)).body).toMatchObject({ stored: false, lapMs: 30_000 });
+    expect((await t.upload(29_500)).body).toMatchObject({ stored: true, lapMs: 29_500 });
+    const view = (await t.get(KEY)).body;
+    expect(view).toMatchObject({ lapMs: 29_500, creator: true, ruleset: RULESET });
+    expect(view.ghost).toMatchObject({ lapMs: 29_500 });
+  });
+
+  it('is off without a (long enough) CREATOR_KEY, and refuses old rules or silly laps', async () => {
+    expect((await api({ key: undefined }).upload(30_000, 'x')).status).toBe(503);
+    expect((await api({ key: 'short' }).upload(30_000, 'short')).status).toBe(503);
+    const t = api();
+    expect((await t.upload(30_000, KEY, { ruleset: 'old00000' })).body.error).toMatch(/Reload/);
+    expect((await t.upload(10)).status).toBe(422);
+    expect((await t.call('GET', '/api/creator?t=nope')).status).toBe(404);
+  });
+
+  it('a real 1-lap run verifies and the server records the ghost; a time trial counts its first lap', async () => {
+    const t = api({ verify: verifyReplay });
+    const one = recordTimeTrial(meadow, 1);
+    const res = await t.upload(one.lapTimes[0]!, KEY, { replay: JSON.parse(JSON.stringify(one.replay)) });
+    expect(res.status).toBe(201);
+    expect((await t.get()).body.ghost).toMatchObject({ lapMs: one.lapTimes[0] });
+    expect((await t.upload(one.lapTimes[0]! - 400, KEY, { replay: one.replay })).body.error).toMatch(/reproduce/);
+    const tt = recordTimeTrial(meadow);
+    expect(tt.lapTimes.length).toBeGreaterThan(1);
+    expect((await t.upload(tt.lapTimes[0]!, KEY, { replay: tt.replay })).status).toBeLessThan(300);
+  });
+});
+
+describe('challenge the creator', () => {
+  it('needs the creator to have a lap there first', async () => {
+    const t = api();
+    const res = await t.challenge(31_000);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/Bilal hasn't set a lap/);
+    expect(t.sent).toHaveLength(0);
+  });
+
+  it('makes a normal challenge with the lap as attempt 1, and pings once with the link', async () => {
+    const t = api();
+    await t.upload(30_000);
+    const res = await t.challenge(31_234);
+    expect(res.status).toBe(201);
+    expect(res.body.ping).toBe('sent');
+    expect(res.body.code).toMatch(/^[A-Z]{4}$/);
+    expect(res.body.board).toEqual([{ name: 'Bo', laps: [31_234], you: true }]);
+    const ch = t.chDb.challenges.get(res.body.code!)!;
+    expect(ch).toMatchObject({ trackId: meadow.id, creatorName: 'Bo' });
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0]).toContain(`https://kart.test/?c=${res.body.code}`);
+    expect(t.sent[0]).toContain('**Bo** challenged you on Meadow Loop: 31.234s (1.234s behind you)');
+    // nothing personal in the stored ping row
+    expect(JSON.stringify(t.db.pings)).not.toContain(DEV_B);
+    expect(JSON.stringify(t.db.pings)).not.toContain('5.6.7.8');
+  });
+
+  it('rate limits: one ping per visitor an hour (device or IP), 20 a day from everyone', async () => {
+    const t = api();
+    await t.upload(30_000);
+    expect((await t.challenge(31_000)).body.ping).toBe('sent');
+    // same device, new IP; same IP, new device: both limited, but the challenge is still made
+    const again = await t.challenge(31_000, DEV_B, '9.9.9.9');
+    expect(again.status).toBe(201);
+    expect(again.body.ping).toBe('limited');
+    expect((await t.challenge(31_000, DEV_A, '5.6.7.8')).body.ping).toBe('limited');
+    t.tick(PING_LIMITS.perVisitorMs + 1);
+    expect((await t.challenge(31_000)).body.ping).toBe('sent');
+    expect(t.sent).toHaveLength(2);
+
+    const day = api();
+    await day.upload(30_000);
+    for (let i = 0; i < PING_LIMITS.dayMax; i++) {
+      const dev = `device-${String(i).padStart(16, '0')}`;
+      expect((await day.challenge(31_000, dev, `10.0.0.${i}`)).body.ping).toBe('sent');
+      day.tick(60 * 1000);
+    }
+    expect((await day.challenge(31_000, DEV_A, '10.0.1.1')).body.ping).toBe('limited');
+    day.tick(24 * HOUR);
+    expect((await day.challenge(31_000, DEV_A, '10.0.1.1')).body.ping).toBe('sent');
+  });
+
+  it('CREATOR_PINGS=off and a missing webhook stop the ping, not the challenge', async () => {
+    for (const opts of [{ pings: 'off' }, { pings: ' OFF ' }, { notify: null }]) {
+      const t = api(opts);
+      await t.upload(30_000);
+      const res = await t.challenge(31_000);
+      expect(res.status).toBe(201);
+      expect(res.body.ping).toBe('off');
+      expect(t.sent).toHaveLength(0);
+    }
+  });
+
+  it('a webhook that fails is reported and does not use up the hour', async () => {
+    const t = api();
+    await t.upload(30_000);
+    t.discordDown();
+    expect((await t.challenge(31_000)).body.ping).toBe('failed');
+    expect(t.db.pings).toHaveLength(0);
+  });
+
+  it('no lap, no ping: a replay that does not verify makes nothing', async () => {
+    const t = api({ verify: () => ({ ok: false, error: 'Replay does not finish the race' }) });
+    await t.db.putGhost({ trackId: meadow.id, ruleset: RULESET, lapMs: 30_000, replay: {}, ghost: {}, updatedAt: '' });
+    const res = await t.challenge(31_000);
+    expect(res.status).toBe(422);
+    expect(t.chDb.challenges.size).toBe(0);
+    expect(t.sent).toHaveLength(0);
+    expect((await t.challenge(31_000, DEV_B, '5.6.7.8', { name: '' })).status).toBe(422);
+  });
+});
+
+describe('discord webhook', () => {
+  it('posts the text with mentions switched off', async () => {
+    let got: { url: string; body: unknown } | null = null;
+    const fake = (async (url: string, init: RequestInit) => {
+      got = { url, body: JSON.parse(String(init.body)) };
+      return new Response(null, { status: 204 });
+    }) as unknown as typeof fetch;
+    expect(await discordWebhook('https://discord.test/hook', fake)('hi @everyone')).toBe(true);
+    expect(got).toEqual({ url: 'https://discord.test/hook', body: { content: 'hi @everyone', allowed_mentions: { parse: [] } } });
+    const broken = (async () => {
+      throw new Error('down');
+    }) as unknown as typeof fetch;
+    expect(await discordWebhook('https://discord.test/hook', broken)('x')).toBe(false);
+  });
+
+  it('says faster, behind or level', () => {
+    const base = { player: 'Bo', trackId: meadow.id, creatorLapMs: 30_000, url: 'u' };
+    expect(pingText({ ...base, lapMs: 29_000 })).toContain('1.000s faster than you');
+    expect(pingText({ ...base, lapMs: 30_000 })).toContain('dead level');
+  });
+});

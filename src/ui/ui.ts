@@ -466,12 +466,34 @@ export class UI {
     this.show('results');
   }
 
-  /** "Race again" (null hides it, for a challenge with no tries left) and whether Share shows. */
-  resultButtons(again: string | null, share: boolean) {
+  /**
+   * "Race again" (null hides it, for a challenge with no tries left), whether
+   * Share shows, and "Challenge <creator>" after racing the creator (null hides it).
+   */
+  resultButtons(again: string | null, share: boolean, challengeCreator: string | null = null) {
     const btn = $('#results-again');
     btn.classList.toggle('hidden', again === null);
     if (again !== null) btn.textContent = again;
+    btn.classList.toggle('primary', challengeCreator === null);
     $('#results-share').classList.toggle('hidden', !share);
+    const cr = $('#results-creator');
+    cr.classList.toggle('hidden', challengeCreator === null);
+    if (challengeCreator !== null) cr.textContent = challengeCreator;
+  }
+
+  /** "You  0:31.204" / "Bilal  0:30.902": a lap against the creator's, the faster highlighted. */
+  fillVersus(sel: string, rows: { label: string; ms: number | null; you?: boolean }[]) {
+    const list = $(sel);
+    list.innerHTML = '';
+    const times = rows.map((r) => r.ms).filter((m): m is number => m !== null);
+    const best = Math.min(...times);
+    for (const r of rows) {
+      const li = document.createElement('li');
+      li.textContent = `${r.label}  ${formatTime(r.ms)}`;
+      if (r.ms === best && times.length > 1) li.className = 'best';
+      if (r.you) li.setAttribute('aria-current', 'true');
+      list.appendChild(li);
+    }
   }
 
   /**

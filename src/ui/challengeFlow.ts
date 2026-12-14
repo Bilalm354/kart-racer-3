@@ -24,6 +24,8 @@ export interface ChallengeHost {
   setName(name: string): void;
   /** start a 1-lap attempt on the challenge's (already selected) track */
   race(): void;
+  /** start a 1-lap run against the creator's ghost on the selected track */
+  raceCreator(): void;
   toast(text: string): void;
 }
 
@@ -73,6 +75,28 @@ export class ChallengeFlow {
 
   get attemptsLeft(): number {
     return this.view ? Math.max(0, this.view.maxAttempts - this.view.mine.length) : 0;
+  }
+
+  /** the track picked in the dialog */
+  get pickedTrack(): string {
+    return this.createTrack;
+  }
+
+  /** Show a challenge made elsewhere (Challenge the creator), with a note. */
+  adopt(v: ChallengeView, note: string) {
+    this.setView(v, true);
+    this.ui.overlay('challenge', true);
+    this.showLobby();
+    this.status(note);
+    $<HTMLElement>('#challenge [data-action="ch-share"]').focus({ preventScroll: true });
+  }
+
+  /** Dialog → Race the creator: needs a name (for the challenge after), then the creator's lap. */
+  async raceCreator(load: (trackId: string, status: (t: string) => void) => Promise<boolean>) {
+    if (!this.takeName()) return;
+    if (!(await load(this.createTrack, (t) => this.status(t)))) return;
+    this.close();
+    this.host.raceCreator();
   }
 
   /** Title screen → Challenge. */
