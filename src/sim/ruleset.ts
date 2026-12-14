@@ -27,7 +27,7 @@ import { computeWalls } from '../track/walls.js';
  */
 export function rulesetId(def: TrackDef): string {
   // what drives the race, not how it looks (undefined fields drop out of JSON)
-  const shape = { ...def, name: undefined, palette: undefined, theme: undefined };
+  const shape = { ...def, name: undefined, palette: undefined, theme: undefined, scenery: undefined };
   const config = JSON.stringify({ shape, TUNING, ITEM_RULES, RACE_CHECKPOINTS, REPLAY_VERSION });
   return (hashString(`${config}|${probe(def)}`) >>> 0).toString(16).padStart(8, '0');
 }

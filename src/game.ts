@@ -1125,7 +1125,7 @@ export class Game {
     this.chase.update(v, dt, this.time);
     this.world.track.update(this.time);
     this.boxView?.update(this.time, dt, this.chase.camera.position);
-    this.world.scenery.update(this.time);
+    this.world.scenery.update(this.time, this.chase.camera.position);
     if (dt > 0 && this.celebrate > 0) this.confetti(v, dt);
     this.sparks.update(dt, 9);
     this.smoke.update(dt, -1.5);

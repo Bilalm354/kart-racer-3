@@ -21,7 +21,7 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 - **Desktop:** arrow keys: <kbd>↑</kbd> go, <kbd>←</kbd>/<kbd>→</kbd> steer, <kbd>↓</kbd> brake. Hold <kbd>Space</kbd> while turning to drift and release to boost, <kbd>Shift</kbd> fires a stored boost, <kbd>A</kbd> looks back, <kbd>Esc</kbd> pause, <kbd>R</kbd> restart. A key guide stays in the corner while you race. Press <kbd>Shift</kbd> on **GO!** for a rocket start (too early and you stall).
 - **Sound:** mute from the HUD, pause menu or title screen; separate Music, Engine and Effects volumes.
 
-**Easy to pick up:** on Easy the rivals ease off when you fall behind, and the kart never needs a throttle on a phone. **Hard to master:** a drift charges through three spark colours (blue, orange, purple), each a longer boost. Steering into the drift charges faster but tightens the line. On Hard you need clean drifts *and* a rocket start to win. **Boost boxes** sit in loose groups across the road: grab every one you can steer through, up to three stored. Tap boost again quickly to chain them into a faster **X2** and then **X3** boost, which burns pink, then purple. Two tracks: **Meadow Loop** (two hairpins and a long straight) and **Dune Canyon** (sunset switchbacks).
+**Easy to pick up:** on Easy the rivals ease off when you fall behind, and the kart never needs a throttle on a phone. **Hard to master:** a drift charges through three spark colours (blue, orange, purple), each a longer boost. Steering into the drift charges faster but tightens the line. On Hard you need clean drifts *and* a rocket start to win. **Boost boxes** sit in loose groups across the road: grab every one you can steer through, up to three stored. Tap boost again quickly to chain them into a faster **X2** and then **X3** boost, which burns pink, then purple. Four tracks, each with its own scenery and music: **Meadow Loop** (two hairpins and a long straight), **Dune Canyon** (sunset switchbacks), **Jungle Ruins** (the small one: a Monaco-style street lap through temple ruins, with the Loews and Rascasse hairpins, a pool chicane and a stone-arch tunnel) and **Alpine Pass** (the big one, in the snow: Suzuka's S-curves, Maggotts-Becketts, Istanbul's three-apex Turn 8 and a Parabolica onto the straight).
 
 ## How it works
 
@@ -85,7 +85,7 @@ For that to work, a race recorded on an iPhone has to replay the same in Node, t
 - an iPhone in portrait and in landscape;
 - a Pixel 7 in portrait.
 
-It checks real touch steering with no autopilot, a keyboard rocket start, drift, pause, kart counts and both tracks. It also checks accessibility and the installable app (below). With `FULL=1` it also races three laps to the podium and submits a Time Trial with its replay, which the server-side verifier has to accept. It fails on any console error. This caught bugs no unit test could, such as a phone kart that wouldn't accelerate.
+It checks real touch steering with no autopilot, a keyboard rocket start, drift, pause, kart counts and the tracks. It also checks accessibility and the installable app (below). With `FULL=1` it also races three laps to the podium and submits a Time Trial with its replay, which the server-side verifier has to accept. It fails on any console error. This caught bugs no unit test could, such as a phone kart that wouldn't accelerate.
 
 **A small, careful backend.**
 - `api/scores.ts` is the only code that talks to the database.
@@ -95,7 +95,7 @@ It checks real touch steering with no autopilot, a keyboard rocket start, drift,
 - Without a database, the game quietly keeps scores on the device.
 
 **Performance.** The build has:
-- instanced trees and barriers, merged canyon props and pooled particles;
+- instanced trees and barriers, merged scenery props, snow that falls in the vertex shader and pooled particles;
 - shaders precompiled before the first frame;
 - automatic quality scaling (resolution, then shadows) when the frame rate drops.
 
@@ -124,7 +124,7 @@ src/
   sim/       kartPhysics, raceSim, race, autopilot, rivals, startBoost, replay, ghost   (pure)
   track/     tracks (data), trackPath, walls, racingLine, pads, buildTrack             (pure, except buildTrack)
   core/      physics (collision), detMath (bit-exact sin/cos/exp…), input
-  render/    three.js: karts, scenery (meadow / canyon), camera, effects
+  render/    three.js: karts, scenery (meadow / canyon / jungle / alpine), camera, effects
   ui/        DOM HUD and screens
   shared/    rules shared by the game and the API (no browser or Node APIs)
   services/  leaderboard (API + localStorage fallback), challenges + live race clients, settings storage
