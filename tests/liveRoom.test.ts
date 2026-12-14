@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import {
+  decodePoses,
+  encodePoses,
+  parseClientMsg,
+  RECONNECT_GRACE_MS,
+  ROOM_IDLE_MS,
+  START_LEAD_MS,
+  type ClientMsg,
+  type LivePose,
+} from '../src/shared/liveProtocol';
+import { handle, isExpired, roomView, type RoomState } from '../src/shared/liveRoom';
+
+const TOK_A = 'aaaaaaaaaaaaaaaa';
+const TOK_B = 'bbbbbbbbbbbbbbbb';
+const TOK_C = 'cccccccccccccccc';
+const CREATE = { trackId: 'meadow-loop', ruleset: 'r1' };
+
+/** A tiny host: state plus the slot each connection holds, like the DO keeps. */
+function host() {
+  let state: RoomState | null = null;
+  let now = 1_000_000;
+  const conns = new Map<string, number | null>();
+  const api = {
+    get state() { return state; },
+    tick(ms: number) { now += ms; },
+    get now() { return now; },
+    send(conn: string, msg: ClientMsg) {
+      if (!conns.has(conn)) conns.set(conn, null);
+      const r = handle('KQXT', state, { type: 'msg', slot: conns.get(conn)!, msg }, now);
+      state = r.state;
+      if (r.bind !== undefined) conns.set(conn, r.bind);
+      if (r.drop) conns.delete(conn);
+      return r;
+    },
+    close(conn: string) {
+      const r = handle('KQXT', state, { type: 'close', slot: conns.get(conn) ?? null }, now);
+      conns.delete(conn);
+      state = r.state;
+      return r;
+    },
+    slot: (conn: string) => conns.get(conn),
+  };
+  return api;
+}
+
+function twoInLobby() {
+  const h = host();
+  h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, create: CREATE });
+  h.send('b', { t: 'hello', name: 'Bo', token: TOK_B });
+  return h;
+}
+
+function racing() {
+  const h = twoInLobby();
+  h.send('a', { t: 'ready', ready: true });
+  h.send('b', { t: 'ready', ready: true });
+  h.tick(START_LEAD_MS + 1);
+  return h;
+}
+
+describe('live room', () => {
+  it('creates, lets one more in, and turns the rest away', () => {
+    const h = twoInLobby();
+    expect(h.slot('a')).toBe(0);
+    expect(h.slot('b')).toBe(1);
+    expect(h.send('c', { t: 'hello', name: 'Cy', token: TOK_C }).reply).toEqual({ t: 'error', error: 'full' });
+    // a second create on the same code is refused
+    expect(h.send('d', { t: 'hello', name: 'Di', token: TOK_C, create: CREATE }).reply).toEqual({ t: 'error', error: 'taken' });
+  });
+
+  it('a code nobody made is missing', () => {
+    expect(host().send('a', { t: 'hello', name: 'Ann', token: TOK_A }).reply).toEqual({ t: 'error', error: 'missing' });
+  });
+
+  it('starts a countdown when both are ready, then races', () => {
+    const h = twoInLobby();
+    h.send('a', { t: 'ready', ready: true });
+    expect(h.state!.phase).toBe('lobby');
+    h.send('b', { t: 'ready', ready: true });
+    expect(h.state!.phase).toBe('countdown');
+    expect(h.state!.goAt).toBe(h.now + START_LEAD_MS);
+    h.tick(START_LEAD_MS + 1);
+    h.send('a', { t: 'ping', c: 1 });
+    expect(h.state!.phase).toBe('racing');
+  });
+
+  it('answers pings with the server clock', () => {
+    const h = twoInLobby();
+    expect(h.send('a', { t: 'ping', c: 42 }).reply).toEqual({ t: 'pong', c: 42, s: h.now });
+  });
+
+  it('is done when both finish, and a rematch starts a new race', () => {
+    const h = racing();
+    h.send('a', { t: 'finish', ms: 61_000 });
+    expect(h.state!.phase).toBe('racing');
+    h.send('b', { t: 'finish', ms: 60_500 });
+    expect(h.state!.phase).toBe('done');
+    expect(h.state!.slots.map((s) => s!.finishMs)).toEqual([61_000, 60_500]);
+    const firstGo = h.state!.goAt;
+    h.tick(5000);
+    h.send('a', { t: 'ready', ready: true });
+    h.send('b', { t: 'ready', ready: true });
+    expect(h.state!.phase).toBe('countdown');
+    expect(h.state!.goAt).not.toBe(firstGo);
+    expect(h.state!.slots.every((s) => s!.finishMs === null)).toBe(true);
+  });
+
+  it('keeps a dropped racer’s seat for their token, and nobody else can take it mid-race', () => {
+    const h = racing();
+    h.close('b');
+    expect(h.state!.slots[1]!.connected).toBe(false);
+    expect(h.send('c', { t: 'hello', name: 'Cy', token: TOK_C }).reply?.t).toBe('error');
+    h.send('b2', { t: 'hello', name: 'Bo', token: TOK_B });
+    expect(h.slot('b2')).toBe(1);
+    expect(h.state!.slots[1]!.connected).toBe(true);
+  });
+
+  it('a racer who quits counts as out, so the other finishing ends the race', () => {
+    const h = racing();
+    h.send('b', { t: 'leave' });
+    h.send('a', { t: 'finish', ms: 60_000 });
+    expect(h.state!.phase).toBe('done');
+  });
+
+  it('a seat left empty in the lobby can be taken after the grace time', () => {
+    const h = twoInLobby();
+    h.close('b');
+    expect(h.send('c', { t: 'hello', name: 'Cy', token: TOK_C }).reply?.t).toBe('error');
+    h.tick(RECONNECT_GRACE_MS + 1);
+    h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
+    expect(h.slot('c')).toBe(1);
+  });
+
+  it('closes when everyone leaves, and expires when idle', () => {
+    const h = twoInLobby();
+    expect(isExpired(h.state!, h.now + ROOM_IDLE_MS + 1)).toBe(true);
+    h.send('a', { t: 'leave' });
+    h.send('b', { t: 'leave' });
+    expect(h.state).toBeNull();
+  });
+
+  it('a view hides the tokens', () => {
+    const h = twoInLobby();
+    expect(JSON.stringify(roomView(h.state!, 0))).not.toContain(TOK_A);
+  });
+
+  it('rejects malformed messages', () => {
+    expect(parseClientMsg('nope')).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'hello', name: 'x', token: 'short' }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'hello', name: 'x', token: TOK_A, create: { trackId: '../x', ruleset: 'r' } }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'finish', ms: -1 }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'hello', name: '<b>Ann</b>!!', token: TOK_A }))).toEqual({ t: 'hello', name: 'bAnnb', token: TOK_A });
+  });
+});
+
+describe('pose frames', () => {
+  const pose = (t: number): LivePose => ({ t, x: 12.5, y: 0.25, z: -40.75, yaw: 1.5, speed: 22, drift: -1, progress: 310.5 });
+
+  it('round-trip three poses in about 100 bytes', () => {
+    const buf = encodePoses([pose(1), pose(1.05), pose(1.1)]);
+    expect(buf.byteLength).toBeLessThan(110);
+    const back = decodePoses(buf)!;
+    expect(back).toHaveLength(3);
+    expect(back[0]!.x).toBeCloseTo(12.5);
+    expect(back[2]!.t).toBeCloseTo(1.1);
+    expect(back[0]!.drift).toBe(-1);
+  });
+
+  it('reject junk', () => {
+    expect(decodePoses(new ArrayBuffer(7))).toBeNull();
+    expect(decodePoses(new Float32Array([9, 1, 0, 0, 0, 0, 0, 0, 0, 0]).buffer)).toBeNull();
+    expect(decodePoses(new Float32Array([1, 2, 0, 0, 0, 0, 0, 0, 0, 0]).buffer)).toBeNull();
+    expect(decodePoses(new Float32Array([1, 1, NaN, 0, 0, 0, 0, 0, 0, 0]).buffer)).toBeNull();
+  });
+});

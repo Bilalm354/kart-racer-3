@@ -33,11 +33,36 @@ export interface RacerSpec {
   color: number;
   /** null = the player */
   ai: AiProfile | null;
+  /**
+   * A live rival driven on another phone: its pose is set from the network
+   * (`setRemotePose`) instead of simulated here.
+   */
+  remote?: boolean;
+  /** grid position, when it isn't the racer's index (a live race on each phone) */
+  gridSlot?: number;
+}
+
+/** A pose received for a live rival. */
+export interface RemotePose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** forward speed, m/s */
+  speed: number;
+  drift: -1 | 0 | 1;
 }
 
 export interface Racer {
   readonly index: number;
-  readonly spec: RacerSpec;
+  /** replaced by `takeOver` when a live rival's AI stand-in takes the wheel */
+  spec: RacerSpec;
+  /**
+   * Touches nothing: no kart contact, no boost boxes. Live rivals (and the AI
+   * that takes over from one) are ghostly, so the player's run is the same
+   * as alone and its replay still verifies.
+   */
+  readonly ghostly: boolean;
   readonly kart: KartState;
   /** pose at the previous step, for interpolated rendering */
   readonly prev: { x: number; y: number; z: number; yaw: number };
@@ -80,6 +105,8 @@ export interface RaceSimOptions {
   gridBack?: number;
   /** nudge the AI's speed toward the player's position (Easy) */
   rubberBand?: boolean;
+  /** karts on the grid, when not every one is in this sim (live races, their replays) */
+  gridSize?: number;
 }
 
 /**
@@ -107,6 +134,7 @@ export class RaceSim {
     this.racers = specs.map((spec, index) => ({
       index,
       spec,
+      ghostly: !!spec.remote,
       kart: createKartState(),
       prev: { x: 0, y: 0, z: 0, yaw: 0 },
       proj: { s: 0, lateral: 0, index: 0 },
@@ -132,15 +160,42 @@ export class RaceSim {
   }
 
   get player(): Racer | undefined {
-    return this.racers.find((r) => !r.spec.ai);
+    return this.racers.find((r) => !r.spec.ai && !r.spec.remote);
+  }
+
+  /** Move a live rival to where the network says it is (call before `step`). */
+  setRemotePose(r: Racer, p: RemotePose) {
+    // remembered here, not in step(), so rendering interpolates between poses
+    this.snapshot(r);
+    const k = r.kart;
+    k.x = p.x;
+    k.y = p.y;
+    k.z = p.z;
+    k.yaw = p.yaw;
+    k.vx = sin(p.yaw) * p.speed;
+    k.vz = cos(p.yaw) * p.speed;
+    k.vy = 0;
+    k.driftDir = p.drift;
+    r.world.teleport(p.x, p.y, p.z);
+  }
+
+  /**
+   * A live rival dropped out: from now on the AI drives their kart from
+   * where it is. It stays ghostly, so the player's race is unchanged.
+   */
+  takeOver(r: Racer, ai: AiProfile) {
+    r.spec = { ...r.spec, ai, remote: false };
+    r.speedScale = ai.speed;
+    r.world.teleport(r.kart.x, r.kart.y, r.kart.z);
   }
 
   /** A staggered two-wide grid behind the line. Racer 0 starts at the back. */
   private placeOnGrid() {
-    const n = this.racers.length;
+    const n = this.opts.gridSize ?? this.racers.length;
     const back = this.opts.gridBack ?? 9;
     const half = this.path.def.width / 2;
-    this.racers.forEach((r, i) => {
+    this.racers.forEach((r, index) => {
+      const i = r.spec.gridSlot ?? index;
       // index 0 is last on the grid; the rest fill in ahead of it
       const row = n - 1 - i;
       const s = this.path.wrap(this.startS - back - row * 7);
@@ -184,6 +239,8 @@ export class RaceSim {
     this.time += dt;
 
     for (const r of this.racers) {
+      // a live rival's pose comes from the network
+      if (r.spec.remote) continue;
       this.snapshot(r);
       if (r.spec.ai && countdown) this.aiStartPress(r);
       const input = countdown
@@ -248,7 +305,7 @@ export class RaceSim {
         const k = r.kart;
         if (Math.abs(k.x - b.x) > R || Math.abs(k.z - b.z) > R || hypot(k.x - b.x, k.z - b.z) > R) continue;
         // full up (or finished): drive straight through and leave it for someone else
-        if (r.items >= ITEM_RULES.maxItems || r.finishTime !== null || r.pickupCooldown > 0) continue;
+        if (r.ghostly || r.items >= ITEM_RULES.maxItems || r.finishTime !== null || r.pickupCooldown > 0) continue;
         r.items++;
         r.pickupCooldown = ITEM_RULES.pickupCooldown;
         b.respawn = ITEM_RULES.respawn;
@@ -301,7 +358,9 @@ export class RaceSim {
   private collideKarts(events: SimEvent[]) {
     const rs = this.racers;
     for (let i = 0; i < rs.length; i++) {
+      if (rs[i]!.ghostly) continue;
       for (let j = i + 1; j < rs.length; j++) {
+        if (rs[j]!.ghostly) continue;
         const a = rs[i]!.kart;
         const b = rs[j]!.kart;
         const dx = b.x - a.x;
