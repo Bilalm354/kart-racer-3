@@ -6,10 +6,15 @@
  *   the cached copy when offline.
  * - /assets/*: content-hashed and immutable, so cache first. Each time a new
  *   page is cached, assets it no longer references are deleted.
+ * - Manifest and icons: network first too, so a new icon replaces the old
+ *   one; the cached copy when offline.
  * - /api/*: never cached. Offline, the game keeps scores on the device.
  */
-const CACHE = 'kart-racer-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/favicon.png', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'kart-racer-v2';
+const SHELL = [
+  '/', '/manifest.webmanifest', '/favicon.png', '/favicon.ico', '/apple-touch-icon.png',
+  '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
+];
 
 const assetsIn = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
 
@@ -66,7 +71,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || SHELL.includes(url.pathname)) {
+  if (SHELL.includes(url.pathname)) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE);
+        try {
+          const fresh = await fetch(req);
+          if (fresh.ok) event.waitUntil(cache.put(url.pathname, fresh.clone()));
+          return fresh;
+        } catch {
+          return (await cache.match(url.pathname, { ignoreVary: true })) ?? Response.error();
+        }
+      })(),
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE);
