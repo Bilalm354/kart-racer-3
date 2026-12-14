@@ -194,3 +194,32 @@ describe('discord webhook', () => {
     expect(pingText({ ...base, lapMs: 30_000 })).toContain('dead level');
   });
 });
+
+describe('ntfy and test pings', () => {
+  it('ntfy posts the text to the topic, with the link as the tap action', async () => {
+    const { ntfyTopic, allOf } = await import('../src/shared/creatorApi');
+    let got: { url: string; init: RequestInit } | null = null;
+    const fake = (async (url: string, init: RequestInit) => {
+      got = { url, init };
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await ntfyTopic('kr3-secret', 'https://ntfy.sh/', fake)('Bo challenged you\nhttps://k/?c=BCDF', 'https://k/?c=BCDF')).toBe(true);
+    expect(got!.url).toBe('https://ntfy.sh/kr3-secret');
+    expect(got!.init.body).toBe('Bo challenged you');
+    expect((got!.init.headers as Record<string, string>).click).toBe('https://k/?c=BCDF');
+    expect(allOf([])).toBeNull();
+    const no = async () => false;
+    const yes = async () => true;
+    expect(await allOf([no, yes])!('x')).toBe(true);
+    expect(await allOf([no])!('x')).toBe(false);
+  });
+
+  it('the owner can send a test ping with the key, nobody else can', async () => {
+    const t = api();
+    expect((await t.call('POST', '/api/creator/test', {})).status).toBe(401);
+    const res = await t.call('POST', '/api/creator/test', {}, { 'x-creator-key': KEY });
+    expect(res.body.ping).toBe('sent');
+    expect(t.sent[0]).toMatch(/Test ping/);
+    expect(t.db.pings).toHaveLength(0);
+  });
+});

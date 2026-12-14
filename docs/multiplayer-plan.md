@@ -15,7 +15,7 @@ Decided with the owner on 2026-12-14. Async first, live later. Phases 1 and 2 ar
 | Sharing | Link `?c=K7QX` opened with the phone's share sheet (`navigator.share`, copy fallback) + a 4-letter code typed in on the title screen |
 | Menu | New **Challenge** button on the title screen: Create challenge, Race the creator, My challenges |
 | Race the creator | Visitor races the owner's best lap on the chosen track (uploaded automatically from the owner's device), then can tap **Challenge Bilal** |
-| Owner ping | **Discord webhook** to a private channel: "X challenged you on <track>: <time>" with the challenge link |
+| Owner ping | **ntfy.sh push** to a secret topic (changed from Discord on 2026-12-14: no setup on the owner's side beyond the app). Discord webhook still supported. "X challenged you on <track>: <time>", tap opens the challenge |
 | Ping spam guards | Rate limit per visitor (1/hour, 20/day in total) · only after finishing a lap against the ghost · server on/off switch (`CREATOR_PINGS=off`). No quiet hours |
 | Live rooms (phase 3) | **2 players** only. PartyServer on Cloudflare (confirmed 2026-12-14), 3 laps, link/code rooms, no AI fill |
 | Merging | Owner reviews a preview link before each phase merges to `main` |
