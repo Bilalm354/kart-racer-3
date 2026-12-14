@@ -59,11 +59,12 @@
         </div>
       </div>
 
+      <div id="rival-tag" class="hidden" aria-hidden="true"></div>
       <div id="callout" aria-live="assertive"></div>
       <div id="start-hint" class="hidden"></div>
       <div id="toast"></div>
       <div id="hint" class="hidden" aria-label="Keyboard controls">
-        <div><span class="keys"><kbd>↑</kbd></span> go</div>
+        <div>Your kart drives itself</div>
         <div><span class="keys"><kbd>↓</kbd></span> brake</div>
         <div><span class="keys"><kbd>←</kbd><kbd>→</kbd></span> steer</div>
         <div><span class="keys"><kbd class="wide">Space</kbd></span> drift (hold, release to boost)</div>
@@ -156,7 +157,7 @@
           <h2 id="how-title">How to play</h2>
           <p class="touch-only">Your kart drives itself. Put your thumb anywhere on the left side and drag to steer (or pick a fixed stick or arrow buttons in Settings). Hold <b>DRIFT</b> while turning, then let go to boost. <b>BRAKE</b> slows you down, <b>LOOK BACK</b> shows who's behind you. Tap <b>BOOST</b> right on <b>GO!</b> for a rocket start.</p>
           <ul class="desktop-only">
-            <li><kbd>↑</kbd> accelerate &nbsp; <kbd>↓</kbd> brake / reverse</li>
+            <li>Your kart drives itself &nbsp; <kbd>↓</kbd> brake / reverse</li>
             <li><kbd>←</kbd> <kbd>→</kbd> steer</li>
             <li><kbd>Space</kbd> hop and drift, hold it through a corner</li>
             <li><kbd>Shift</kbd> right on <b>GO!</b> for a rocket start (too early stalls)</li>
@@ -267,6 +268,7 @@
             </div>
             <p class="setting-note">Two players at the same time, 3 laps, on your phones.</p>
             <h3><label for="ch-code">Join with a code</label></h3>
+            <p class="setting-note">Any code works here: a challenge or a live race.</p>
             <form id="ch-join" class="submit">
               <input id="ch-code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" />
               <button class="btn" type="submit">Join</button>
@@ -303,6 +305,7 @@
               <button class="btn primary" data-action="live-create">Create race</button>
             </div>
             <h3><label for="live-code">Join with a code</label></h3>
+            <p class="setting-note">Any code works here: a live race or a challenge.</p>
             <form id="live-join" class="submit">
               <input id="live-code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" />
               <button class="btn" type="submit">Join</button>

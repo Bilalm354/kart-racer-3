@@ -673,6 +673,7 @@ body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !
 
 /* live race lobby */
 .live-players li { display: flex; justify-content: space-between; gap: 12px; }
+.live-players .kart-dot { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border-radius: 50%; border: 2px solid var(--ink); }
 .live-players .state { font-weight: 800; color: var(--ink-2); }
 .live-players .state.ok { color: #12703a; }
 .live-code { font-size: 2rem; letter-spacing: 0.25em; font-weight: 900; display: block; }
@@ -705,3 +706,8 @@ body.reduce-motion .item-tip.show { animation: none; }
 .hud-items .item-tip { left: auto; right: -6px; transform: none; bottom: calc(100% + 6px); }
 .hud-items .item-tip.show { animation: none; }
 body.is-touch .hud-items .item-tip { display: none; }
+
+/* a live rival's name over their kart (game.ts updateRivalTag) */
+#rival-tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; padding: 2px 9px 2px 7px; border-radius: 10px; background: rgba(31, 42, 68, 0.78); color: #fff; font-weight: 800; font-size: 0.85rem; white-space: nowrap; display: flex; align-items: center; gap: 6px; will-change: transform; }
+#rival-tag::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--kart); border: 2px solid #fff; }
+#rival-tag::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: rgba(31, 42, 68, 0.78); }

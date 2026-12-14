@@ -65,7 +65,7 @@ export class LiveClient {
 
   constructor(
     readonly code: string,
-    private readonly hello: { name: string; create?: { trackId: string; ruleset: string; creator?: boolean } },
+    private readonly hello: { name: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean } },
     private readonly on: LiveHandlers,
   ) {
     this.token = roomToken(code);
@@ -99,7 +99,7 @@ export class LiveClient {
       this.on.status('open');
       // once a room exists, a reconnect is a rejoin, never a second create
       const create = this.view ? undefined : this.hello.create;
-      this.send({ t: 'hello', name: this.hello.name, token: this.token, ...(create ? { create } : {}) });
+      this.send({ t: 'hello', name: this.hello.name, token: this.token, color: this.hello.color, ...(create ? { create } : {}) });
       this.syncClock();
     });
     ws.addEventListener('message', (e) => this.message(e.data));

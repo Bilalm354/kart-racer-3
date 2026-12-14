@@ -174,3 +174,24 @@ describe('pose frames', () => {
     expect(decodePoses(new Float32Array([1, 1, NaN, 0, 0, 0, 0, 0, 0, 0]).buffer)).toBeNull();
   });
 });
+
+describe('kart colours', () => {
+  it('each seat keeps the colour its player picked, even the same one', () => {
+    const h = host();
+    h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, color: 2, create: CREATE });
+    h.send('b', { t: 'hello', name: 'Bo', token: TOK_B, color: 2 });
+    const v = roomView(h.state!, 0);
+    if (v.t !== 'room') throw new Error('not a room view');
+    expect(v.slots.map((s) => s?.color)).toEqual([2, 2]);
+  });
+
+  it('an older game without a colour gets null; a bad colour is dropped', () => {
+    const h = host();
+    h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, create: CREATE });
+    const v = roomView(h.state!, 0);
+    if (v.t !== 'room') throw new Error('not a room view');
+    expect(v.slots[0]?.color).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'hello', name: 'X', token: TOK_C, color: 99 }))).not.toHaveProperty('color');
+    expect(parseClientMsg(JSON.stringify({ t: 'hello', name: 'X', token: TOK_C, color: 3 }))).toMatchObject({ color: 3 });
+  });
+});

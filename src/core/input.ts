@@ -30,8 +30,8 @@ const held = (keys: Set<string>, codes: readonly string[]) => codes.some((c) => 
 
 /**
  * Keyboard (arrows + Space + home row) and on-screen touch controls, merged into one
- * KartInput. On touch screens the kart accelerates on its own, so a phone
- * player only has to steer, drift and brake.
+ * KartInput. The kart always accelerates on its own, so a player only has to
+ * steer, drift and brake (↑ still works, it just changes nothing).
  */
 export class Input {
   private keys = new Set<string>();
@@ -46,8 +46,8 @@ export class Input {
   private range = STICK_SIZES.medium.range;
   private root: HTMLElement | null = null;
   /**
-   * True when the player is using the touch controls: the kart then
-   * accelerates on its own. Starts on for phones/tablets, and follows whichever
+   * True when the player is using the touch controls (which prompts and
+   * buttons to show). Starts on for phones/tablets, and follows whichever
    * input was used last (touch-screen laptops can use either).
    */
   touchActive = isPrimaryTouch();
@@ -91,7 +91,6 @@ export class Input {
   read(): KartInput {
     const k = this.keys;
     const keySteer = (held(k, KEYS.right) ? 1 : 0) - (held(k, KEYS.left) ? 1 : 0);
-    const keyThrottle = held(k, KEYS.accel) ? 1 : 0;
     const keyBrake = held(k, KEYS.brake) ? 1 : 0;
     const keyDrift = held(k, KEYS.drift);
     const keyItem = held(k, KEYS.boost);
@@ -107,7 +106,8 @@ export class Input {
         item: this.touchItem || keyItem,
       };
     }
-    return { throttle: keyThrottle, brake: keyBrake, steer: keySteer, drift: keyDrift, item: keyItem };
+    // the kart accelerates on its own with a keyboard too: ↓ brakes (and reverses)
+    return { throttle: keyBrake ? 0 : 1, brake: keyBrake, steer: keySteer, drift: keyDrift, item: keyItem };
   }
 
   /** Held to look behind (A on a keyboard, LOOK BACK on touch). View only: not part of the race input. */

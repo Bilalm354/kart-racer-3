@@ -27,6 +27,8 @@ export interface ChallengeHost {
   /** start a 1-lap run against the creator's ghost on the selected track */
   raceCreator(): void;
   toast(text: string): void;
+  /** no challenge has this code: try it as a live race; `notFound` runs if there's none either */
+  tryLive(code: string, notFound: () => void): void;
 }
 
 /** The rules this build plays a track under. */
@@ -110,7 +112,10 @@ export class ChallengeFlow {
     this.ui.overlay('challenge', false);
   }
 
-  /** From a ?c= link, the code box or My challenges. */
+  /**
+   * From a ?c= link, the code box or My challenges. Codes look the same for
+   * challenges and live races, so a code with no challenge is tried as a live race.
+   */
   async openCode(code: string) {
     this.ui.overlay('challenge', true);
     this.status('Loading…');
@@ -120,7 +125,35 @@ export class ChallengeFlow {
       this.status('');
     } catch (e) {
       this.showHome();
+      // not a challenge (or the challenge server can't say): maybe it's a live race
+      const why = e instanceof ChallengeError && e.status === 404
+        ? `No challenge or live race with code ${code}. Check it, or create one.`
+        : message(e);
+      this.status('Looking for a live race…');
+      this.close();
+      this.host.tryLive(code, () => {
+        this.ui.overlay('challenge', true);
+        this.showHome();
+        this.status(why);
+      });
+    }
+  }
+
+  /** A code typed in the live race dialog that isn't a live race: open it as a challenge if it is one. */
+  async find(code: string): Promise<boolean> {
+    try {
+      const v = await this.client.get(code);
+      this.setView(v, false);
+      this.showLobby();
+      this.status('');
+      this.ui.overlay('challenge', true);
+      return true;
+    } catch (e) {
+      if (e instanceof ChallengeError && e.status === 404) return false;
+      this.showHome();
+      this.ui.overlay('challenge', true);
       this.status(message(e));
+      return true;
     }
   }
 

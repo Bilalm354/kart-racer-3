@@ -63,7 +63,11 @@ export function asGhost(raw: unknown): GhostLap | null {
 }
 
 /** Ask the server, with the reason it gave if it said no. */
-export class ChallengeError extends Error {}
+export class ChallengeError extends Error {
+  constructor(message: string, readonly status = 0) {
+    super(message);
+  }
+}
 
 export class ChallengeClient {
   constructor(private readonly base = '/api/challenges') {}
@@ -94,7 +98,7 @@ export class ChallengeClient {
     }
     const data = (await res.json().catch(() => null)) as (ChallengeView & { error?: string }) | null;
     if (!data) throw new ChallengeError('Challenges are not available here');
-    if (!res.ok) throw new ChallengeError(data.error ?? `Something went wrong (${res.status})`);
+    if (!res.ok) throw new ChallengeError(data.error ?? `Something went wrong (${res.status})`, res.status);
     return data;
   }
 }

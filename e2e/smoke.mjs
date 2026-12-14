@@ -117,7 +117,7 @@ async function keyboardDrift() {
   await page.click('[data-action="timetrial"]');
   // rocket start: press boost (Shift) right as the countdown ends
   await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
-  await page.keyboard.down('ArrowUp');
+  // no ↑: the kart accelerates on its own with a keyboard too
   await page.keyboard.press('ShiftLeft');
   await page.waitForTimeout(400);
   const rocket = await page.evaluate(() => window.__game.kart.boostTime);
@@ -259,11 +259,9 @@ async function keyboardAndA11y() {
   await page.focus('[data-action="timetrial"]');
   await page.keyboard.press('Space');
   await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 10000 }).catch(() => fail('Space on Time Trial did not start a race'));
-  await page.keyboard.down('ArrowUp');
   await page.waitForTimeout(800);
   const speed = await page.evaluate(() => Math.hypot(window.__game.kart.vx, window.__game.kart.vz));
-  await page.keyboard.up('ArrowUp');
-  if (speed < 3) fail(`ArrowUp did not drive after starting from the keyboard (speed ${speed.toFixed(1)})`);
+  if (speed < 3) fail(`the kart did not drive itself after starting from the keyboard (speed ${speed.toFixed(1)})`);
   await page.keyboard.press('Escape');
   await page.waitForSelector('#pause:not(.hidden)', { timeout: 3000 }).catch(() => fail('Escape did not pause the race'));
   if ((await focused()) !== 'resume') fail(`pause menu focus is on ${await focused()}, expected Resume`);
@@ -529,7 +527,8 @@ async function liveRace() {
   const open = async (who, options, query) => {
     const ctx = await browser.newContext(options);
     const page = await ctx.newPage();
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(`live ${who}: ${m.text()}`); });
+    // Cy tries codes that aren't challenges: the browser logs those 404s
+    page.on('console', (m) => { if (m.type() === 'error' && !(who === 'cy' && /status of 404/.test(m.text()))) errors.push(`live ${who}: ${m.text()}`); });
     page.on('pageerror', (e) => errors.push(`live ${who}: ${e.message}`));
     await page.goto(`${base}?test&${query}`);
     await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
@@ -549,6 +548,27 @@ async function liveRace() {
     if (!/^[A-Z]{4}$/.test(code)) fail(`no room code in the lobby: "${code}"`);
     await axeScan(ada, 'live lobby');
 
+    // a live code typed in the Challenge dialog's code box still joins the race
+    {
+      const { page: cy, ctx: cyCtx } = await open('cy', { viewport: { width: 1280, height: 720 } }, '');
+      // no challenge has these codes (the challenge part of this test checks the real API)
+      await cy.route(/\/api\/challenges/, (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"No challenge"}' }));
+      await openMore(cy);
+      await cy.click('[data-action="challenge"]');
+      await cy.fill('#ch-code', code);
+      await cy.click('#ch-join button[type="submit"]');
+      await cy.waitForSelector('#live [data-view="lobby"]:not(.hidden)', { timeout: 15000 }).catch(() => fail('a live code in the Challenge box did not join the race'));
+      await cy.click('#live [data-action="close"]');
+      // and a code that is neither says so in the box it was typed in
+      await cy.click('[data-action="challenge"]');
+      await cy.fill('#ch-code', 'ZZZZ');
+      await cy.click('#ch-join button[type="submit"]');
+      await cy.waitForFunction(() => /No challenge or live race/.test(document.querySelector('#ch-status').textContent), null, { timeout: 15000 })
+        .catch(async () => fail(`unknown code: "${await cy.textContent('#ch-status')}"`));
+      await cyCtx.close();
+      await ada.waitForFunction(() => document.querySelectorAll('#live-players li .state').length === 1, null, { timeout: 10000 }).catch(() => {});
+    }
+
     const { page: bo, ctx: boCtx } = await open('bo', { ...devices['iPhone 13 landscape'] }, `bot=0&r=${code}`);
     await bo.waitForSelector('#live [data-view="lobby"]:not(.hidden)', { timeout: 15000 });
     if (new URL(bo.url()).searchParams.has('r')) fail('the ?r= code stays in the address bar');
@@ -564,6 +584,9 @@ async function liveRace() {
     if (Math.abs(ga - gb) > 250) fail(`the two phones started ${Math.round(ga - gb)} ms apart`);
     const setup = await ada.evaluate(() => ({ karts: window.__game.racers.length, laps: window.__game.race.config.laps, remote: !!window.__game.racers[1].spec.remote }));
     if (setup.karts !== 2 || setup.laps !== 3 || !setup.remote) fail(`race setup ${JSON.stringify(setup)}`);
+    // both kept the default colour: the rival drives it too, told apart by a name tag
+    const colors = await Promise.all([ada, bo].map((p) => p.evaluate(() => window.__game.racers.map((r) => r.spec.color))));
+    if (colors[0][1] !== colors[1][0] || colors[1][1] !== colors[0][0]) fail(`rival colours don't match their picks: ${JSON.stringify(colors)}`);
     await ada.waitForTimeout(8000);
     // Ada sees Bo's kart about where Bo's phone has it (drawn a quarter second behind)
     const [seen, real] = await Promise.all([
@@ -573,7 +596,13 @@ async function liveRace() {
     const off = Math.hypot(seen.x - real.x, seen.z - real.z);
     console.log('live rival offset m', off.toFixed(1), 'at', real.v.toFixed(1), 'm/s');
     if (off > 25) fail(`Ada sees Bo ${off.toFixed(1)} m from where Bo is`);
+    if (!(await ada.textContent('#rival-tag')).trim()) fail('no name tag over the rival');
     await ada.screenshot({ path: `${out}live-racing.png` });
+    // looking back at Bo: the name tag is over Bo's kart
+    await ada.keyboard.down('KeyA');
+    await ada.waitForTimeout(400);
+    await ada.screenshot({ path: `${out}live-look-back.png` });
+    await ada.keyboard.up('KeyA');
     await bo.screenshot({ path: `${out}live-racing-phone.png` });
 
     if (process.env.FULL === '1') {
