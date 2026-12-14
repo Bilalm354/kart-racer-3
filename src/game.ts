@@ -182,7 +182,7 @@ export class Game {
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.scene.add(this.skids.mesh, this.sparks.points, this.smoke.points);
 
-    this.ghostModel = new KartModel({ body: 0xffffff, accent: 0xbfe6ff, helmet: 0xffffff }, true);
+    this.ghostModel = new KartModel({ body: 0xffffff, accent: 0xbfe6ff }, true);
     this.ghostModel.setVisible(false);
     this.scene.add(this.ghostModel.root);
 
