@@ -42,7 +42,7 @@ Notes from building it: codes use 20 consonants (no vowels, so no words); attemp
    - "My challenges" list from localStorage (codes you created or joined)
    - Axe-clean, keyboard + touch playable, reduced motion respected
 4. **e2e**: create a challenge, open the link in a second browser context, do an attempt in each, check the board order
-5. Update `CLAUDE.md` (new modules, API, schema) and `README.md`
+5. Update `AGENTS.md` (new modules, API, schema) and `README.md`
 
 ## Phase 2: race the creator + Discord ping (done, merged)
 
@@ -65,10 +65,10 @@ Notes from building it: the upload route is `POST /api/creator/ghost` (with `GET
 ## Hand-off prompts
 
 **Phase 1:**
-> Read CLAUDE.md and docs/multiplayer-plan.md. Build Phase 1 (async challenges) exactly as the plan says, ticket by ticket, with tests. Run lint, typecheck, test, build and the e2e smoke test. Push to a branch, send me the preview link, and ask before merging to main.
+> Read AGENTS.md and docs/multiplayer-plan.md. Build Phase 1 (async challenges) exactly as the plan says, ticket by ticket, with tests. Run lint, typecheck, test, build and the e2e smoke test. Push to a branch, send me the preview link, and ask before merging to main.
 
 **Phase 2:**
-> Read CLAUDE.md and docs/multiplayer-plan.md. Phase 1 is merged. Build Phase 2 (race the creator + Discord ping). Give me numbered setup steps with direct links for the Discord webhook and the Vercel env vars. Send the preview link and ask before merging.
+> Read AGENTS.md and docs/multiplayer-plan.md. Phase 1 is merged. Build Phase 2 (race the creator + Discord ping). Give me numbered setup steps with direct links for the Discord webhook and the Vercel env vars. Send the preview link and ask before merging.
 
 **Phase 3:**
-> Read CLAUDE.md and docs/multiplayer-plan.md. Phases 1–2 are merged. Check PartyKit/Cloudflare's current free limits, then propose the Phase 3 design for live 2-player races before writing code.
+> Read AGENTS.md and docs/multiplayer-plan.md. Phases 1–2 are merged. Check PartyKit/Cloudflare's current free limits, then propose the Phase 3 design for live 2-player races before writing code.

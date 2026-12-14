@@ -1,4 +1,4 @@
-/** Shared by api/creator/*: the Neon tables and the env (see CLAUDE.md, Race the creator). */
+/** Shared by api/creator/*: the Neon tables and the env (see AGENTS.md, Race the creator). */
 import { discordWebhook, handleCreator } from '../src/shared/creatorApi.js';
 import { neonChallengeDb } from './_challengesDb.js';
 import { neonCreatorDb } from './_creatorDb.js';
