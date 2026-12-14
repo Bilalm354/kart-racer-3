@@ -46,5 +46,12 @@ jobs:
           [ -n "$url" ] || { echo "::error::no workers.dev URL in the deploy output"; exit 1; }
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "::notice title=Live server ($TARGET)::$url"
+      - name: Wait for the worker to answer
+        run: |
+          for i in $(seq 1 36); do
+            curl -sf "${{ steps.deploy.outputs.url }}/health" && exit 0
+            sleep 5
+          done
+          echo "::error::the worker never answered /health"; exit 1
       - name: Smoke test the deployed rooms
         run: node scripts/live-smoke.mjs "$(echo '${{ steps.deploy.outputs.url }}' | sed 's/^https/wss/')" https://kart-racer-3.vercel.app
