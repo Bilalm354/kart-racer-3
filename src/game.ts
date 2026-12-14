@@ -730,6 +730,7 @@ export class Game {
     this.ui.startHint(this.touch ? 'Tap BOOST right on GO! for a rocket start' : 'Press Shift right on GO! for a rocket start');
     this.ui.startCue(true);
     this.ui.showHint(!this.input.touchActive);
+    this.ui.compactHint(false);
     this.ui.setupStrip(this.sim.racers.map((r) => ({ color: r.spec.color, you: r === this.sim.player })), laps);
     this.stripTimer = 0;
     this.boostIdle = 0;
@@ -743,9 +744,20 @@ export class Game {
     // a live race can't stop for one player: the menu opens, the kart coasts
     this.paused = p && this.gameMode !== 'live';
     this.livePauseMenu = p && this.gameMode === 'live';
+    if (p) $('#pause-info').textContent = this.pauseInfo();
     this.ui.overlay('pause', p);
     this.input.clear();
     this.lastFrame = performance.now();
+  }
+
+  /** "Meadow Loop · Lap 2/3 · 2nd of 4" for the pause menu. */
+  private pauseInfo(): string {
+    const parts = [this.world.def.name];
+    const race = this.race;
+    if (race) parts.push(`Lap ${Math.min(race.lap, race.config.laps)}/${race.config.laps}`);
+    const n = this.racers.length;
+    if (n > 1) parts.push(`${UI.ordinal(this.liveRace ? this.livePlace() : this.player.place)} of ${n}`);
+    return parts.join(' · ');
   }
 
   private async openLeaderboard() {
@@ -982,6 +994,7 @@ export class Game {
         break;
       case 'lap': {
         this.sound.lap(e.best);
+        this.ui.compactHint(true);
         let isPbLap = false;
         if (tt) {
           isPbLap = this.pb.bestLapMs === null || e.lapMs < this.pb.bestLapMs;

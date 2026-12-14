@@ -105,7 +105,9 @@ h1.logo { margin: 0; }
   font-weight: 800;
   font-size: 0.9rem;
 }
-.chip[aria-pressed='false'] { opacity: 0.55; text-decoration: line-through; }
+.chip[aria-pressed]::before { content: ''; display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.45em; border-radius: 50%; border: 2px solid currentColor; vertical-align: -0.05em; }
+.chip[aria-pressed='true'] { background: var(--sun); border-color: var(--sun); color: var(--ink); }
+.chip[aria-pressed='true']::before { background: var(--ink); border-color: var(--ink); }
 
 .icon-btn {
   pointer-events: auto;
@@ -202,6 +204,18 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .title-side { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .title-more { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .title-more.hidden, .title-main.hidden { display: none; }
+/* one frosted panel holds the menu, so it reads as a menu over the busy scene */
+.title-main, .title-more {
+  padding: 18px 22px;
+  border-radius: 24px;
+  background: rgba(31, 42, 68, 0.5);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.25);
+}
+@media (pointer: fine) {
+  .title-main, .title-more { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(31, 42, 68, 0.4); }
+}
+.menu-row .btn { white-space: nowrap; }
 .title-mute { flex: 0 0 auto; height: auto; min-height: 44px; }
 .menu-row { display: flex; gap: 10px; }
 .menu-row .btn { flex: 1; }
@@ -226,7 +240,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 }
 .segmented button[aria-checked='true'] { background: #fff; color: var(--ink); box-shadow: 0 3px 0 #c9cfdb; }
 .segmented button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-.tagline { margin: 6px 0 0; font-weight: 900; font-size: 1.2rem; text-shadow: 0 2px 0 var(--ink); }
+.tagline { margin: 6px 0 0; padding: 3px 14px; border-radius: 999px; background: rgba(31, 42, 68, 0.5); font-weight: 900; font-size: 1.2rem; text-shadow: 0 2px 0 var(--ink); }
 .menu { display: flex; flex-direction: column; gap: 12px; min-width: 240px; }
 .menu.row { flex-direction: row; justify-content: center; min-width: 0; }
 .toggles { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
@@ -437,6 +451,14 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   pointer-events: none;
 }
 #hint .keys { display: inline-flex; gap: 3px; min-width: 4.6em; }
+#hint { transition: opacity 0.3s; }
+#hint .hint-short { display: none; }
+/* after the first lap the guide folds to one line */
+#hint.compact { opacity: 0.8; padding: 6px 12px; }
+#hint.compact > div { display: none; }
+#hint.compact > .hint-short { display: block; }
+#hint .hint-short kbd { margin-left: 8px; }
+#hint .hint-short kbd:first-child { margin-left: 0; }
 #hint .keys.r { min-width: 0; margin-left: 10px; margin-right: 4px; }
 #hint kbd { min-width: 1.7em; text-align: center; }
 
@@ -460,6 +482,9 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #touch { --stick: 124px; --stick-y: min(66%, calc(100% - var(--stick) / 2 - 30px - var(--safe-bottom))); }
 .steer-hint {
   position: absolute;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(31, 42, 68, 0.45);
   left: calc(22px + var(--safe-left));
   /* just above the resting stick */
   top: calc(var(--stick-y) - var(--stick) / 2 - 34px);
@@ -614,8 +639,7 @@ body.is-touch #hint { display: none !important; }
   .hud-lap { font-size: 1.7rem; }
   .hud-time { font-size: 1.15rem; }
   .speed { font-size: 2rem; }
-  .hud-bottom { bottom: calc(150px + var(--safe-bottom)); }
-  body:not(.is-touch) .hud-bottom { bottom: calc(18px + var(--safe-bottom)); }
+
 }
 /* Reduced motion (the system setting, or the menu toggle): no bouncing,
    spinning or flashing UI. The camera calms down in chaseCamera.ts. */
@@ -716,3 +740,20 @@ body.is-touch .hud-items .item-tip { display: none; }
 #rival-tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; padding: 2px 9px 2px 7px; border-radius: 10px; background: rgba(31, 42, 68, 0.78); color: #fff; font-weight: 800; font-size: 0.85rem; white-space: nowrap; display: flex; align-items: center; gap: 6px; will-change: transform; }
 #rival-tag::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--kart); border: 2px solid #fff; }
 #rival-tag::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: rgba(31, 42, 68, 0.78); }
+
+/* Pause: where you are in the race; on short landscape screens the sliders sit beside the buttons */
+.pause-info { margin: -6px 0 12px; font-weight: 800; color: var(--ink-2); }
+.pause-info:empty { display: none; }
+@media (max-height: 500px) and (orientation: landscape) {
+  #pause .panel { max-width: min(680px, 100%); }
+  .pause-body { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: center; }
+  .pause-side .sound-settings { margin-top: 0; }
+  .hud-pos { font-size: 2rem; }
+  #hud .hud-top-right { gap: 4px; }
+  .hud-gaps { font-size: 0.75rem; }
+  .hud-gaps .gap { padding: 1px 7px; }
+}
+/* Phones upright: speed and boosts sit under the top bar, clear of the thumbs */
+@media (orientation: portrait) {
+  body.is-touch .hud-bottom { top: calc(170px + var(--safe-top)); bottom: auto; }
+}

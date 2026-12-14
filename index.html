@@ -71,6 +71,7 @@
         <div><span class="keys"><kbd class="wide">Shift</kbd></span> boost (tap again: X2, X3)</div>
         <div><span class="keys"><kbd>A</kbd></span> look back</div>
         <div><span class="keys"><kbd>Esc</kbd></span> pause <span class="keys r"><kbd>R</kbd></span> restart</div>
+        <div class="hint-short"><kbd class="wide">Space</kbd> drift <kbd class="wide">Shift</kbd> boost <kbd>Esc</kbd> pause</div>
       </div>
 
       <!-- Touch controls -->
@@ -120,7 +121,7 @@
                 <button class="btn small" data-action="random-track">Random</button>
                 <button class="btn small" data-action="grandprix">Grand Prix</button>
               </div>
-              <p class="pb">Time trial best: <strong id="title-pb">--:--.---</strong></p>
+              <p class="pb hidden">Time trial best: <strong id="title-pb">--:--.---</strong></p>
             </div>
           </div>
           <div id="title-more" class="title-more hidden" role="group" aria-label="Modes and options">
@@ -190,14 +191,19 @@
       <div id="pause" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
         <div class="panel">
           <h2 id="pause-title">Paused</h2>
-          <div class="menu">
-            <button class="btn primary" data-action="resume">Resume</button>
-            <button class="btn" data-action="restart">Restart</button>
-            <button class="btn" data-action="quit">Quit to menu</button>
-          </div>
-          <div class="sound-settings"></div>
-          <div class="menu-row">
-            <button class="btn small" data-action="settings">Controls &amp; sound</button>
+          <p class="pause-info" id="pause-info"></p>
+          <div class="pause-body">
+            <div class="menu">
+              <button class="btn primary" data-action="resume">Resume</button>
+              <button class="btn" data-action="restart">Restart</button>
+              <button class="btn" data-action="quit">Quit to menu</button>
+            </div>
+            <div class="pause-side">
+              <div class="sound-settings"></div>
+              <div class="menu-row">
+                <button class="btn small" data-action="settings">Controls &amp; sound</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
