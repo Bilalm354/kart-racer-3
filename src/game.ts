@@ -15,6 +15,7 @@ import {
 import type { RaceEvent } from './sim/race';
 import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSim';
 import { rivalSpecs, type Difficulty } from './sim/rivals';
+import { GrandPrix } from './sim/grandPrix';
 import type { StartResult } from './sim/startBoost';
 import { createLeaderboard, cleanName, ScoreRejected } from './services/leaderboard';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder, type Replay } from './sim/replay';
@@ -157,6 +158,8 @@ export class Game {
   private finishTimer = 0;
   private celebrate = 0;
   private resultsShown = false;
+  /** a Grand Prix in progress: every track in order, points per race */
+  private gp: GrandPrix | null = null;
   private lastResult: { totalMs: number; lapTimes: number[]; replay?: Replay } | null = null;
   /** input replay of the current time trial, sent with the score */
   private replay: ReplayRecorder | null = null;
@@ -352,6 +355,13 @@ export class Game {
       );
 
     on('[data-action="race"]', () => this.startRace('race'));
+    on('[data-action="random-track"]', () => {
+      const others = this.tracks.filter((t) => t.id !== this.world.def.id);
+      const pick = others[Math.floor(Math.random() * others.length)];
+      if (pick) this.selectTrack(pick.id);
+      this.startRace('race');
+    });
+    on('[data-action="grandprix"]', () => this.startGrandPrix());
     on('[data-action="timetrial"]', () => this.startRace('timetrial'));
     on('[data-action="how"]', () => ui.overlay('how', true));
     on('#how [data-action="close"]', () => ui.overlay('how', false));
@@ -365,7 +375,12 @@ export class Game {
     on('[data-action="again"]', () => {
       if (this.gameMode === 'challenge') this.challenge.raceAgain();
       else if (this.gameMode === 'live') this.live.rematch();
-      else this.startRace(this.gameMode);
+      else if (this.gp) {
+        if (this.gp.next()) {
+          this.selectTrack(this.gp.trackId);
+          this.startRace('race');
+        } else this.startGrandPrix();
+      } else this.startRace(this.gameMode);
     });
     this.live = new LiveFlow(ui, {
       tracks: this.tracks,
@@ -612,7 +627,15 @@ export class Game {
     }
   }
 
+  /** A new Grand Prix from the first track. */
+  private startGrandPrix() {
+    this.gp = new GrandPrix(this.tracks.map((t) => t.id));
+    this.selectTrack(this.gp.trackId);
+    this.startRace('race');
+  }
+
   private toTitle() {
+    this.gp = null;
     this.screen = 'title';
     this.paused = false;
     window.clearTimeout(this.finishTimer);
@@ -678,6 +701,9 @@ export class Game {
           finishedAt: null,
         }
       : null;
+    $('#results-gp').classList.add('hidden');
+    if (this.gp && mode !== 'race') this.gp = null;
+    if (this.gp) this.ui.toast(`Grand Prix · Race ${this.gp.index + 1}/${this.gp.trackIds.length} · ${this.world.def.name}`, 2600);
     this.recorder.reset();
     this.replay = mode !== 'race' ? new ReplayRecorder(this.world.def.id, this.world.ruleset) : null;
     $('#pause [data-action="restart"]').classList.toggle('hidden', mode === 'challenge' || mode === 'live');
@@ -1026,6 +1052,22 @@ export class Game {
       you: r === this.player,
     }));
     this.ui.showRaceResults(standings, this.player.race.lapTimes);
+    const gp = this.gp;
+    if (!gp) return;
+    const key = (r: Racer) => (r === this.player ? 'you' : r.spec.name);
+    const racers = this.sim.standings();
+    gp.setResult(racers.map(key));
+    const rows = gp.standings().map((row) => {
+      const r = racers.find((x) => key(x) === row.key);
+      return { name: row.key, color: r?.spec.color ?? 0, points: row.points, gained: row.gained, you: row.key === 'you' };
+    });
+    const n = gp.trackIds.length;
+    const champ = rows[0]?.you;
+    this.ui.showGrandPrix({
+      title: gp.isLast ? (champ ? 'Grand Prix champion!' : 'Grand Prix final standings') : `Grand Prix · after race ${gp.index + 1} of ${n}`,
+      rows,
+    });
+    this.ui.resultButtons(gp.isLast ? 'New Grand Prix' : 'Next race', false);
   }
 
   // ---------------------------------------------------------------- live

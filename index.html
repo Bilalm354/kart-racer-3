@@ -115,6 +115,10 @@
             </div>
             <div class="title-side">
               <div class="track-picker" role="radiogroup" aria-label="Track"></div>
+              <div class="menu-row track-actions">
+                <button class="btn small" data-action="random-track">Random</button>
+                <button class="btn small" data-action="grandprix">Grand Prix</button>
+              </div>
               <p class="pb">Time trial best: <strong id="title-pb">--:--.---</strong></p>
             </div>
           </div>
@@ -233,6 +237,10 @@
           <div class="result-total" id="results-total">0:00.000</div>
           <div id="results-badge" class="badge hidden">New personal best!</div>
           <ol id="results-laps" class="laps"></ol>
+          <section id="results-gp" class="gp hidden" aria-labelledby="results-gp-title">
+            <h3 id="results-gp-title">Grand Prix</h3>
+            <ol id="results-gp-list" class="standings"></ol>
+          </section>
           <form id="submit-form" class="submit">
             <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" />
             <button class="btn primary" type="submit">Submit time</button>
