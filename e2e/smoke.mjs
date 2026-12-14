@@ -54,6 +54,16 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   if (karts !== (mode === 'race' ? 4 : 1)) errors.push(`${name}: expected ${mode === 'race' ? 4 : 1} karts, got ${karts}`);
   await page.waitForTimeout(6000);
   await page.screenshot({ path: `${out}${name}-racing.png` });
+  // on touch screens the speedo must stay clear of the touch buttons (upright phones put it up top)
+  const clash = await page.evaluate(() => {
+    if (!document.body.classList.contains('is-touch')) return null;
+    const a = document.querySelector('.hud-bottom').getBoundingClientRect();
+    return [...document.querySelectorAll('#touch .touch-btn, #touch .stick')].some((el) => {
+      const b = el.getBoundingClientRect();
+      return b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    });
+  });
+  if (clash) errors.push(`${name}: speedometer overlaps the touch controls`);
   // grab a frame mid-drift for a look at the sparks
   await page.waitForFunction(() => window.__game.kart.driftLevel >= 1, null, { timeout: 30000 }).catch(() => {});
   await page.screenshot({ path: `${out}${name}-drift.png` });
@@ -331,6 +341,10 @@ async function phoneControls() {
   await page.waitForTimeout(200);
   const sliders = await page.locator('#pause [data-volume]').count();
   if (sliders !== 3) errors.push(`phone-controls: pause menu shows ${sliders} volume sliders, expected 3`);
+  // the whole pause menu fits a phone on its side, no scrolling to reach a button
+  const pauseFits = await page.evaluate(() => { const p = document.querySelector('#pause .panel'); return p.scrollHeight <= p.clientHeight + 1; });
+  if (!pauseFits) errors.push('phone-controls: pause menu does not fit a landscape phone without scrolling');
+  if (!(await page.textContent('#pause-info'))?.includes('Lap')) errors.push('phone-controls: pause menu does not say which lap');
   await page.tap('#pause [data-action="settings"]');
   await page.tap('[data-steer-mode="dpad"]');
   await page.tap('[data-stick-size="large"]');

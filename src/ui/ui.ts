@@ -154,6 +154,11 @@ export class UI {
   }
 
   private hintShown: boolean | null = null;
+  /** The key guide folds to one line once the player has had a lap to read it. */
+  compactHint(on: boolean) {
+    this.hint.classList.toggle('compact', on);
+  }
+
   showHint(v: boolean) {
     if (v === this.hintShown) return;
     this.hintShown = v;
@@ -172,6 +177,8 @@ export class UI {
 
   private stripDots: HTMLElement[] = [];
   private stripFracs: string[] = [];
+  private stripLift: string[] = [];
+  private stripWidth = 1;
   /** One dot per kart on the race strip, plus a tick for each lap line. */
   setupStrip(karts: { color: number; you: boolean }[], laps: number) {
     const dots = $('#strip-dots');
@@ -186,6 +193,8 @@ export class UI {
     // draw the player on top
     for (const d of this.stripDots) if (d.classList.contains('you')) dots.appendChild(d);
     this.stripFracs = karts.map(() => '');
+    this.stripLift = karts.map(() => '');
+    this.stripWidth = 0;
     const ticks = $('#strip-laps');
     ticks.innerHTML = '';
     for (let i = 1; i < laps; i++) {
@@ -203,6 +212,24 @@ export class UI {
       this.stripFracs[i] = v;
       this.stripDots[i]!.style.left = v;
     });
+    // karts close together would hide behind each other: stack them off the line,
+    // the player always on the line
+    if (!this.stripWidth) this.stripWidth = $('#strip-dots').parentElement!.offsetWidth || 1;
+    const near = 15 / this.stripWidth;
+    const you = this.stripDots.findIndex((d) => d.classList.contains('you'));
+    const placed: { f: number; row: number }[] = you >= 0 ? [{ f: fracs[you]!, row: 0 }] : [];
+    const order = fracs.map((f, i) => ({ f, i })).filter((o) => o.i !== you).sort((a, b) => b.f - a.f);
+    for (const { f, i } of order) {
+      let row = 0;
+      while (placed.some((p) => p.row === row && Math.abs(p.f - f) < near) && row < 3) row++;
+      placed.push({ f, row });
+      // rows alternate above and below the line: 0, up, down, further up
+      const dy = [0, -12, 12, -24][row]!;
+      const lift = dy ? `translate(-50%, calc(-50% + ${dy}px))` : '';
+      if (this.stripLift[i] === lift) continue;
+      this.stripLift[i] = lift;
+      this.stripDots[i]!.style.transform = lift;
+    }
   }
 
   /** "Pip 0.8s" ahead and behind (race mode); null hides a line. */
@@ -327,6 +354,8 @@ export class UI {
 
   setTitlePb(ms: number | null) {
     $('#title-pb').textContent = formatTime(ms);
+    // no time yet: say nothing rather than show a row of dashes
+    $('#title .pb').classList.toggle('hidden', ms === null);
   }
 
   /** pressed = null for a button that cycles through values rather than switching on and off */
