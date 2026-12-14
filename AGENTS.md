@@ -24,7 +24,7 @@ npx tsx scripts/dev-api.ts     # /api/challenges + /api/creator in memory on :87
 cd party && npm ci && npm run dev   # live race rooms (the real worker, wrangler dev) on :8790, where the game looks on localhost
 node scripts/live-smoke.mjs [ws://127.0.0.1:8790]   # two fake players race through a live room server
 node scripts/og-image.mjs [track] [ms]   # re-render public/og.png from a running preview
-node scripts/pwa-icons.mjs     # re-render the app icons in public/ from favicon.svg
+node scripts/pwa-icons.mjs     # re-render the app icons + favicon in public/ from the real kart (scripts/icon/)
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on pushes to main and on PRs. Run all four before committing.
@@ -75,7 +75,7 @@ input (core/input.ts) / autopilot (sim/autopilot.ts, follows track/racingLine.ts
 - **Random / Grand Prix** (title, under the tracks): Random picks another track and starts a race. Grand Prix (`sim/grandPrix.ts`, `Game.gp`) races every track in `TRACKS` order at the chosen difficulty; points 10/7/5/3 per race, shown under the results (refreshed as rivals finish, banked on "Next race"). Restart keeps the GP; quitting to the menu ends it.
 - No UI framework: HUD and menus are plain DOM in `index.html` + `ui/ui.ts` + `src/style.css`.
 - **Accessibility:** modals are `role="dialog"` and open through `ui.overlay()` / `ui.show()`, which move focus in, make the rest of `#app` inert and give focus back on close. Option groups are `role="radio"` buttons wired with `wireRadioGroup()` (arrow keys, roving tabindex). A new screen or control must pass the axe scan in e2e. Motion effects must respect `body.reduce-motion` / `ChaseCamera.reduceMotion` (system setting unless the player toggles it).
-- **PWA:** `public/manifest.webmanifest`, icons from `node scripts/pwa-icons.mjs` (rerun if `favicon.svg` changes), and `public/sw.js` (hand-written, registered in production builds only). It never caches `/api/`. It finds the assets to cache from the `/assets/...` URLs in `index.html`, so keep the game to static imports or teach it about new chunks. Bump `CACHE` in `sw.js` only if its cache layout changes; normal deploys update themselves.
+- **PWA:** `public/manifest.webmanifest`, icons and `favicon.png` from `node scripts/pwa-icons.mjs` (renders `scripts/icon/icon.ts`, the real `KartModel`, through Vite; rerun if the kart model changes), and `public/sw.js` (hand-written, registered in production builds only). It never caches `/api/`. It finds the assets to cache from the `/assets/...` URLs in `index.html`, so keep the game to static imports or teach it about new chunks. Bump `CACHE` in `sw.js` only if its cache layout changes; normal deploys update themselves.
 - TS is strict with `noUncheckedIndexedAccess`; array reads need `!` or a check.
 
 ## Tests that guard the game feel
