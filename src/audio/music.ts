@@ -5,7 +5,7 @@
  * Each track theme has its own key, chords and tempo.
  */
 
-export type MusicTheme = 'meadow' | 'canyon';
+export type MusicTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine';
 
 interface Song {
   bpm: number;
@@ -34,6 +34,22 @@ const SONGS: Record<MusicTheme, Song> = {
     arp: [1, 2, 3, -1, 2, -1, 1, 3, -1, 2, 3, -1, 1, -1, 2, 3],
     bass: [0, 6, 8, 10, 14],
     lead: 'triangle',
+  },
+  // jungle: a bouncy marimba-ish loop in A minor (Am F G Em), off-beat bass
+  jungle: {
+    bpm: 128,
+    chords: [[45, 64, 69, 72], [41, 65, 69, 72], [43, 62, 67, 71], [40, 64, 67, 71]],
+    arp: [1, 2, -1, 3, 1, -1, 2, 3, -1, 1, 3, -1, 2, -1, 1, 3],
+    bass: [0, 3, 7, 10, 12],
+    lead: 'sine',
+  },
+  // alpine: bright and quick, sleigh-bell sparkle in D major (D A Bm G)
+  alpine: {
+    bpm: 140,
+    chords: [[50, 66, 69, 74], [45, 64, 69, 73], [47, 66, 71, 74], [43, 67, 71, 74]],
+    arp: [3, 2, 1, 2, 3, -1, 2, 1, 3, 2, 1, 2, 3, -1, 1, 2],
+    bass: [0, 4, 8, 12, 14],
+    lead: 'square',
   },
 };
 

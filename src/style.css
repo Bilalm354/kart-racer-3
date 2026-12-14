@@ -242,7 +242,8 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 }
 
 .kart-picker { display: flex; gap: 10px; }
-.track-picker { display: flex; gap: 10px; }
+.track-picker { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: 10px; }
+@media (max-width: 540px) { .track-picker { grid-template-columns: repeat(2, auto); } }
 .track-card {
   display: flex;
   flex-direction: column;
@@ -252,7 +253,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   padding: 8px 6px 6px;
   border: 3px solid rgba(255, 255, 255, 0.7);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--ground) 52%, #1f2a44);
+  background: color-mix(in srgb, var(--ground) 38%, #1f2a44);
   color: #fff;
   font-weight: 900;
   font-size: 0.85rem;
@@ -589,8 +590,8 @@ body.is-touch #hint { display: none !important; }
   .tagline { font-size: 1rem; margin: 0; }
 }
 @media (max-height: 500px) {
-  .track-card { width: 96px; padding: 4px; }
-  .track-card svg { width: 44px; height: 44px; }
+  .track-card { width: 84px; padding: 4px; font-size: 0.75rem; }
+  .track-card svg { width: 40px; height: 40px; }
   .logo { font-size: 48px; }
   .title-card { gap: 10px; }
   .menu { gap: 8px; }

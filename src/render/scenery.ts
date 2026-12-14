@@ -1,9 +1,11 @@
 import {
   BackSide, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry, Group, IcosahedronGeometry,
-  InstancedMesh, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry,
+  InstancedMesh, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry, type Vector3,
 } from 'three';
 import type { TrackPath } from '../track/trackPath';
+import { addAlpineProps, type Snowfall } from './alpineScenery';
 import { addCanyonProps } from './canyonScenery';
+import { addJungleProps } from './jungleScenery';
 
 /** Small deterministic PRNG so the scenery is the same on every visit. */
 export function mulberry32(seed: number): () => number {
@@ -51,7 +53,7 @@ function skyDome(top: number, horizon: number): Mesh {
 
 export interface Scenery {
   group: Group;
-  update(time: number): void;
+  update(time: number, camera: Vector3): void;
 }
 
 export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
@@ -168,8 +170,14 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
   }
 
   const minClear = def.width / 2 + def.verge + 4;
+  const area = { cx, cz, spanX, spanZ, minClear, rand, lowDetail };
+  let snow: Snowfall | null = null;
   if (def.theme === 'canyon') {
-    addCanyonProps(group, path, { cx, cz, spanX, spanZ, minClear, rand, lowDetail });
+    addCanyonProps(group, path, area);
+  } else if (def.theme === 'jungle') {
+    addJungleProps(group, path, area);
+  } else if (def.theme === 'alpine') {
+    snow = addAlpineProps(group, path, area);
   } else {
     addMeadowProps();
   }
@@ -197,8 +205,9 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
 
   return {
     group,
-    update(time: number) {
+    update(time: number, camera: Vector3) {
       clouds.rotation.y = time * 0.004;
+      snow?.update(time, camera);
     },
   };
 }

@@ -11,5 +11,15 @@ export const TRACK_RULES: Record<string, TrackRule> = {
     "laps": 3,
     "minLapMs": 19600,
     "ruleset": "ed0a52e2"
+  },
+  "jungle-ruins": {
+    "laps": 3,
+    "minLapMs": 17000,
+    "ruleset": "ad4fe98b"
+  },
+  "alpine-pass": {
+    "laps": 3,
+    "minLapMs": 31500,
+    "ruleset": "bd7b345b"
   }
 };

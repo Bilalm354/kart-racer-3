@@ -34,7 +34,12 @@ export interface TrackDef {
   /** where the start line sits, 0..1 along the loop */
   startAt: number;
   /** scenery set to build around the track */
-  theme?: 'meadow' | 'canyon';
+  theme?: 'meadow' | 'canyon' | 'jungle' | 'alpine';
+  /** look-only extras for the theme's scenery */
+  scenery?: {
+    /** stone arches over the road between these two points of the lap, 0..1 (jungle) */
+    arches?: [number, number];
+  };
   palette: {
     grass: number;
     road: number;
@@ -133,4 +138,123 @@ export const DUNE_CANYON: TrackDef = {
   theme: 'canyon',
 };
 
-export const TRACKS: TrackDef[] = [MEADOW_LOOP, DUNE_CANYON];
+export const JUNGLE_RUINS: TrackDef = {
+  id: 'jungle-ruins',
+  name: 'Jungle Ruins',
+  // The small one: a street-circuit lap through temple ruins, after Monaco.
+  layout: [
+    { straight: 72.78 },
+    { turn: -90, r: 42 }, // Sainte Devote
+    { straight: 20 },
+    { turn: 40, r: 50 }, // Massenet
+    { turn: -40, r: 40 }, // Casino
+    { straight: 8 },
+    { turn: -90, r: 42 }, // Mirabeau
+    { straight: 25 },
+    { turn: 180, r: 16 }, // Loews hairpin
+    { straight: 15 },
+    { turn: -60, r: 48 }, // Mirabeau Bas
+    { straight: 10 },
+    { turn: -90, r: 42 }, // Portier
+    { turn: -30, r: 110 }, // the tunnel curve
+    { straight: 15 },
+    { turn: 25, r: 36 }, // Nouvelle chicane
+    { turn: -25, r: 36 },
+    { straight: 10 },
+    { turn: -90, r: 46 }, // Tabac
+    { straight: 160.49 },
+    { turn: 25, r: 36 }, // Swimming Pool, in
+    { turn: -25, r: 36 },
+    { straight: 10 },
+    { turn: -25, r: 36 }, // Swimming Pool, out
+    { turn: 25, r: 36 },
+    { straight: 10 },
+    { turn: -60, r: 16 }, // Rascasse
+    { straight: 12 },
+    { turn: -30, r: 46 }, // Anthony Noghes
+  ],
+  width: 20,
+  verge: 4,
+  laps: 3,
+  startAt: 0.02,
+  boostPads: [
+    { at: 0.05, lateral: 0 },
+    { at: 0.74, lateral: 3 },
+    { at: 0.82, lateral: -3 },
+  ],
+  palette: {
+    grass: 0x3f8f3a,
+    road: 0x57524c,
+    sky: 0x5cc0c8,
+    horizon: 0xd6f0c0,
+    skyLight: 0xeaffd8,
+    groundLight: 0x2f6a2a,
+    ambient: 1.8,
+    sun: 0xfff0c4,
+    sunIntensity: 2.5,
+    dust: 0x7a5a36,
+  },
+  theme: 'jungle',
+  scenery: { arches: [0.52, 0.575] },
+};
+
+export const ALPINE_PASS: TrackDef = {
+  id: 'alpine-pass',
+  name: 'Alpine Pass',
+  // The big one: famous corners from around the world, on a snowy mountain.
+  layout: [
+    { straight: 331.44 },
+    { turn: -60, r: 40 }, // turn 1
+    { straight: 30 },
+    { turn: 150, r: 17 }, // hairpin 1
+    { straight: 150 },
+    { turn: -45, r: 27 }, // Suzuka's S-curves
+    { turn: 60, r: 27 },
+    { turn: -60, r: 27 },
+    { turn: 45, r: 27 },
+    { straight: 150 },
+    { turn: -60, r: 30 }, // Degner
+    { straight: 30 },
+    { turn: 150, r: 17 }, // hairpin 2
+    { straight: 150 },
+    { turn: 35, r: 40 }, // Maggotts, Becketts, Chapel
+    { turn: -55, r: 32 },
+    { turn: 55, r: 32 },
+    { turn: -35, r: 40 },
+    { straight: 90 },
+    { turn: 30, r: 32 }, // Istanbul's Turn 8: three apexes
+    { straight: 18 },
+    { turn: 30, r: 32 },
+    { straight: 18 },
+    { turn: 30, r: 32 },
+    { straight: 228.8 },
+    { turn: -90, r: 34 },
+    { straight: 40 },
+    { turn: 180, r: 42 }, // Parabolica
+  ],
+  width: 20,
+  verge: 4,
+  laps: 3,
+  startAt: 0.02,
+  boostPads: [
+    { at: 0.08, lateral: -4 },
+    { at: 0.28, lateral: 3 },
+    { at: 0.55, lateral: -3 },
+    { at: 0.8, lateral: 0 },
+  ],
+  palette: {
+    grass: 0xe8eef6,
+    road: 0x4b5260,
+    sky: 0x4f8fe0,
+    horizon: 0xdcecff,
+    skyLight: 0xeaf4ff,
+    groundLight: 0x9fb2cc,
+    ambient: 1.5,
+    sun: 0xfff4e6,
+    sunIntensity: 2.1,
+    dust: 0xf4f8ff,
+  },
+  theme: 'alpine',
+};
+
+export const TRACKS: TrackDef[] = [MEADOW_LOOP, DUNE_CANYON, JUNGLE_RUINS, ALPINE_PASS];
