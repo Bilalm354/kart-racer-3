@@ -253,7 +253,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   padding: 8px 6px 6px;
   border: 3px solid rgba(255, 255, 255, 0.7);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--ground) 52%, #1f2a44);
+  background: color-mix(in srgb, var(--ground) 38%, #1f2a44);
   color: #fff;
   font-weight: 900;
   font-size: 0.85rem;
