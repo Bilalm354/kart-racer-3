@@ -135,6 +135,17 @@ export class UI {
     this.touch.classList.toggle('hidden', !(visible && touch));
   }
 
+  /**
+   * The title shows Race and the tracks; modes, difficulty, kart and options
+   * sit on a second view behind "Modes & options".
+   */
+  titleMore(open: boolean, focus = true) {
+    $('#title .title-main').classList.toggle('hidden', open);
+    $('#title-more').classList.toggle('hidden', !open);
+    $('#title [data-action="more"]').setAttribute('aria-expanded', String(open));
+    if (focus) $(open ? '#title-more [data-difficulty][aria-checked="true"]' : '#title [data-action="more"]').focus({ preventScroll: true });
+  }
+
   /** Small line under the countdown about the rocket start (null hides it). */
   startHint(text: string | null) {
     const el = $('#start-hint');
@@ -266,8 +277,10 @@ export class UI {
     this.toastTimer = window.setTimeout(() => el.classList.remove('show'), ms);
   }
 
-  boostVignette(on: boolean) {
-    $('#boost-vignette').classList.toggle('on', on);
+  boostVignette(on: boolean, level = 1) {
+    const el = $('#boost-vignette');
+    el.classList.toggle('on', on);
+    el.dataset.level = String(level);
   }
 
   /** "1st", "2nd"... */
@@ -622,6 +635,30 @@ export class UI {
       fixed: 'The stick stays in the bottom-left corner. Drag its knob.',
       dpad: 'Two arrow buttons in the bottom-left: hold to turn.',
     }[mode];
+  }
+
+  private lastCombo = '';
+  /**
+   * Boost combo on the BOOST button: while another tap would chain, it reads
+   * X2 / X3 and pulses; `level` (1-3) colours it while that boost burns.
+   */
+  setCombo(next: number, level: number) {
+    const key = `${next}:${level}`;
+    if (key === this.lastCombo) return;
+    this.lastCombo = key;
+    const btn = $('[data-touch="item"]');
+    btn.querySelector('.item-label')!.textContent = next > 1 ? `X${next}` : 'BOOST';
+    btn.classList.toggle('chain', next > 1);
+    btn.dataset.level = String(level);
+    btn.setAttribute('aria-label', next > 1 ? `Tap again for a times ${next} boost` : 'Use boost');
+    const hud = $('#hud-items');
+    hud.dataset.next = next > 1 ? `X${next}` : '';
+    hud.dataset.level = String(level);
+  }
+
+  /** Pulse the BOOST button during the countdown: press it on GO. */
+  startCue(on: boolean) {
+    $('[data-touch="item"]').classList.toggle('cue', on);
   }
 
   private lastItems = -1;

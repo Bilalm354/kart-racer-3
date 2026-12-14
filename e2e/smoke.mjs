@@ -26,6 +26,14 @@ const out = new URL('./screenshots/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 const errors = [];
 
+/** Modes, difficulty, kart and options live behind "Modes & options" on the title. */
+async function openMore(page, tap = false) {
+  if (await page.isVisible('#title-more')) return;
+  if (tap) await page.tap('[data-action="more"]');
+  else await page.click('[data-action="more"]');
+  await page.waitForSelector('#title-more:not(.hidden)');
+}
+
 async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext(contextOptions);
@@ -38,6 +46,7 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   if (track) await page.click(`[data-track="${track}"]`);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${out}${name}-title.png` });
+  if (mode !== 'race') await openMore(page);
   await page.click(`[data-action="${mode}"]`);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}${name}-countdown.png` });
@@ -104,14 +113,16 @@ async function keyboardDrift() {
   page.on('pageerror', (e) => errors.push(`keyboard: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
+  await openMore(page);
   await page.click('[data-action="timetrial"]');
-  // rocket start: press Up right as the countdown ends
+  // rocket start: press boost (Shift) right as the countdown ends
   await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
   await page.keyboard.down('ArrowUp');
+  await page.keyboard.press('ShiftLeft');
   await page.waitForTimeout(400);
   const rocket = await page.evaluate(() => window.__game.kart.boostTime);
   console.log('keyboard: rocket start boost left', rocket);
-  if (!(rocket > 0)) errors.push('keyboard: pressing Up on GO did not give a start boost');
+  if (!(rocket > 0)) errors.push('keyboard: pressing Shift on GO did not give a start boost');
   await page.waitForTimeout(2100);
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), drift: g.kart.driftDir, level: g.kart.driftLevel, boost: g.kart.boostTime }; });
   console.log('keyboard: after throttle', await k());
@@ -157,8 +168,16 @@ async function phoneDrive() {
   page.on('pageerror', (e) => errors.push(`phone-drive: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
+  await openMore(page, true);
   await page.tap('[data-action="timetrial"]');
-  await page.waitForTimeout(5000);
+  // the BOOST button pulses during the countdown; tapping it on GO is the rocket start
+  await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
+  if (!(await page.evaluate(() => document.querySelector('[data-touch="item"]').classList.contains('cue')))) errors.push('phone-drive: BOOST button is not cued during the countdown');
+  // page.tap lands ~0.6 s late under software GL, past the window: press the button directly
+  await page.evaluate(() => document.querySelector('[data-touch="item"] .item-label').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })));
+  await page.waitForTimeout(300);
+  if (!(await page.evaluate(() => window.__game.kart.boostTime > 0))) errors.push('phone-drive: tapping BOOST on GO did not give a rocket start');
+  await page.waitForTimeout(4500);
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), yaw: g.kart.yaw, steer: g.kart.steer }; });
   const moving = await k();
   console.log('phone-drive: after countdown', moving);
@@ -189,6 +208,13 @@ async function keyboardAndA11y() {
     const a = document.activeElement;
     return a ? (a.dataset.action ?? a.dataset.difficulty ?? a.dataset.track ?? a.getAttribute('aria-label') ?? a.id ?? a.tagName) : null;
   });
+
+  // "Modes & options" opens the second title view and moves focus into it
+  await page.focus('[data-action="more"]');
+  await page.keyboard.press('Enter');
+  if (!(await page.isVisible('#title-more'))) fail('Enter on "Modes & options" did not open it');
+  if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-difficulty')))) fail(`focus after "Modes & options" is on ${await focused()}, expected Difficulty`);
+  await axeScan(page, 'title: modes & options');
 
   // radio group: one Tab stop, arrows change the choice
   await page.focus('[data-difficulty][aria-checked="true"]');
@@ -381,6 +407,7 @@ async function challenge() {
   // Ada is also the creator device (scripts/dev-api.ts's key): that lap becomes the creator's ghost.
   const ada = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot&creator=dev-creator-key-0000');
   if (new URL(ada.url()).searchParams.has('creator')) fail('the ?creator= key stays in the address bar');
+  await openMore(ada);
   await ada.click('[data-action="challenge"]');
   await ada.waitForSelector('#challenge:not(.hidden)');
   await axeScan(ada, 'challenge home');
@@ -419,6 +446,7 @@ async function challenge() {
   for (let i = 0; i < 40 && !apiLog.includes('POST /api/creator/ghost 201'); i++) await new Promise((r) => setTimeout(r, 250));
   if (!apiLog.includes('POST /api/creator/ghost 201')) fail("the creator device's lap was not uploaded");
   const cy = await open('cy', { ...devices['Pixel 7'] }, 'bot=0');
+  await openMore(cy, true);
   await cy.tap('[data-action="challenge"]');
   await cy.waitForSelector('#challenge:not(.hidden)');
   await cy.fill('#ch-name', 'Cy');
@@ -454,6 +482,7 @@ async function challenge() {
 
   // Back on Ada's desktop: My challenges → the board, fastest first
   await ada.click('#results [data-action="menu"]');
+  await openMore(ada);
   await ada.click('[data-action="challenge"]');
   await ada.click(`#ch-mine .ch-item`);
   await ada.waitForFunction(() => document.querySelectorAll('#ch-board li').length === 2, null, { timeout: 10000 }).catch(() => {});
@@ -504,6 +533,7 @@ async function liveRace() {
   };
   try {
     const { page: ada } = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot');
+    await openMore(ada);
     await ada.click('[data-action="challenge"]');
     await ada.click('[data-action="live-open"]');
     await ada.waitForSelector('#live:not(.hidden)');

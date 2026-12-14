@@ -2,27 +2,34 @@ import { hypot } from '../core/detMath.js';
 import type { TrackPath } from '../track/trackPath.js';
 
 /**
- * Boost boxes: drive through one to store a boost (up to MAX_ITEMS), fire it
- * whenever you like. Pure and deterministic like the rest of the sim.
+ * Boost boxes: drive through one to store a boost (up to maxItems), fire it
+ * whenever you like. Tap again quickly to chain stored boosts into a
+ * stronger x2 / x3 boost. Pure and deterministic like the rest of the sim.
  *
  * Placement is "random" but fixed per track (seeded by the track id), so
  * every race on a track has the same boxes and a time trial stays fair.
  * Boxes come in loose groups scattered across the road: enough in each
- * group for the whole pack, but spread out so you have to steer to get one.
+ * group for the whole pack, but spread out so you have to steer for them;
+ * a kart takes every box it touches while it has room.
  */
 
 export const ITEM_RULES = {
   maxItems: 3,
   /** seconds a taken box takes to come back */
-  respawn: 3,
-  /** after a pickup a kart can't take another for this long: one box per group, the rest are for the pack */
-  pickupCooldown: 1.3,
+  respawn: 1.5,
   /** kart centre to box centre for a pickup, metres (a kart is ~2 m wide, a box ~1.9 m) */
   pickupRadius: 2,
   /** seconds of boost per stored item */
   boost: 1.1,
   /** a boost fired during another one adds to it, up to this many seconds */
-  maxStack: 2.4,
+  maxStack: 3.4,
+  /**
+   * Combo: another tap within this many seconds of the last one fires the
+   * next stored boost as a stronger x2, then x3 boost.
+   */
+  comboWindow: 0.4,
+  /** boost strength for x1, x2, x3 (1 = a normal boost's top speed) */
+  comboStrength: [1, 1.2, 1.4] as const,
   /** groups of boxes per lap */
   groups: 4,
   boxesPerGroup: 5,

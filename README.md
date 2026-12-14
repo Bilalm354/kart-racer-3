@@ -17,11 +17,11 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 
 ## Play
 
-- **Phone (portrait or landscape):** the kart accelerates for you. Drag on the left half to steer (a faded stick shows where), hold **DRIFT** through corners, **BRAKE** to slow down, **BOOST** to fire a stored boost, **LOOK BACK** to see who's behind. Tap the screen right on **GO!** for a rocket start. Settings offer a floating or fixed stick or arrow buttons, in three sizes. A full-screen button appears where the browser supports it.
-- **Desktop:** arrow keys: <kbd>↑</kbd> go, <kbd>←</kbd>/<kbd>→</kbd> steer, <kbd>↓</kbd> brake. Hold <kbd>Space</kbd> while turning to drift and release to boost, <kbd>Shift</kbd> fires a stored boost, <kbd>A</kbd> looks back, <kbd>Esc</kbd> pause, <kbd>R</kbd> restart. A key guide stays in the corner while you race. Press <kbd>↑</kbd> on **GO!** for a rocket start (too early and you stall).
+- **Phone (portrait or landscape):** the kart accelerates for you. Drag on the left half to steer (a faded stick shows where), hold **DRIFT** through corners, **BRAKE** to slow down, **BOOST** to fire a stored boost, **LOOK BACK** to see who's behind. Tap **BOOST** right on **GO!** for a rocket start (it pulses during the countdown). Settings offer a floating or fixed stick or arrow buttons, in three sizes. A full-screen button appears where the browser supports it.
+- **Desktop:** arrow keys: <kbd>↑</kbd> go, <kbd>←</kbd>/<kbd>→</kbd> steer, <kbd>↓</kbd> brake. Hold <kbd>Space</kbd> while turning to drift and release to boost, <kbd>Shift</kbd> fires a stored boost, <kbd>A</kbd> looks back, <kbd>Esc</kbd> pause, <kbd>R</kbd> restart. A key guide stays in the corner while you race. Press <kbd>Shift</kbd> on **GO!** for a rocket start (too early and you stall).
 - **Sound:** mute from the HUD, pause menu or title screen; separate Music, Engine and Effects volumes.
 
-**Easy to pick up:** on Easy the rivals ease off when you fall behind, and the kart never needs a throttle on a phone. **Hard to master:** a drift charges through three spark colours (blue, orange, purple), each a longer boost. Steering into the drift charges faster but tightens the line. On Hard you need clean drifts *and* a rocket start to win. **Boost boxes** sit in loose groups across the road: one each, up to three stored, so the pack all get a chance but you have to steer to catch one. Two tracks: **Meadow Loop** (two hairpins and a long straight) and **Dune Canyon** (sunset switchbacks).
+**Easy to pick up:** on Easy the rivals ease off when you fall behind, and the kart never needs a throttle on a phone. **Hard to master:** a drift charges through three spark colours (blue, orange, purple), each a longer boost. Steering into the drift charges faster but tightens the line. On Hard you need clean drifts *and* a rocket start to win. **Boost boxes** sit in loose groups across the road: grab every one you can steer through, up to three stored. Tap boost again quickly to chain them into a faster **X2** and then **X3** boost, which burns pink, then purple. Two tracks: **Meadow Loop** (two hairpins and a long straight) and **Dune Canyon** (sunset switchbacks).
 
 ## How it works
 
@@ -33,7 +33,7 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
     ├─ sim/kartPhysics.ts  arcade handling: eased throttle, grip, radius-based drift, boosts
     ├─ core/physics.ts     collision: kart circle vs barrier capsules, slide along walls; kart-to-kart pushes
     ├─ sim/race.ts         countdown, ordered checkpoints, laps, timing, placings
-    └─ sim/startBoost.ts   rocket start judged against GO
+    └─ sim/startBoost.ts   rocket start: BOOST pressed on GO
          |
          v  (interpolated between sim steps)
   game.ts → render/* (three.js)   ui/* (DOM HUD)   audio/* (Web Audio synth)

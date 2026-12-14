@@ -185,7 +185,10 @@ export class KartModel {
         f.scale.set(0.6 + 0.4 * p, 0.6 + 0.4 * p, flicker * p * (1 + Math.min(1, s.boostTime)));
       }
     }
-    this.flameMat.color.setHex(s.boostTime > 0.8 ? 0x7fd8ff : 0xffa23a);
+    // x2 / x3 item combos burn pink / purple; otherwise long boosts run blue
+    this.flameMat.color.setHex(
+      s.boostStrength > 1.3 ? 0xb57bff : s.boostStrength > 1.1 ? 0xff4fa3 : s.boostTime > 0.8 ? 0x7fd8ff : 0xffa23a,
+    );
 
     this.root.position.set(s.x, s.y, s.z);
     this.root.rotation.y = s.yaw;

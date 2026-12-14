@@ -53,11 +53,10 @@ export class Input {
   touchActive = isPrimaryTouch();
   onPause: (() => void) | null = null;
   /**
-   * A fresh press of accelerate, or a tap/click anywhere on the race view.
-   * Used for the rocket start, where on a phone (which accelerates by
-   * itself) a tap is the "press".
+   * A fresh press of boost (Shift / D, or the BOOST button). Used for the
+   * rocket start: press boost right on GO.
    */
-  onAccelPress: (() => void) | null = null;
+  onStartPress: (() => void) | null = null;
   onRestart: (() => void) | null = null;
 
   constructor() {
@@ -77,7 +76,7 @@ export class Input {
       // in a race those keys drive.
       if (MENU_KEYS.test(e.code) && onMenuControl(e.target)) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); // no page scrolling
-      if (!e.repeat && (KEYS.accel as readonly string[]).includes(e.code)) this.onAccelPress?.();
+      if (!e.repeat && (KEYS.boost as readonly string[]).includes(e.code)) this.onStartPress?.();
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -85,8 +84,7 @@ export class Input {
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') this.touchActive = true;
       const t = e.target as HTMLElement | null;
-      // taps on the race view or the touch controls; not on menus or pause
-      if (t && (t.id === 'scene' || t.closest('#touch'))) this.onAccelPress?.();
+      if (t?.closest('[data-touch="item"]')) this.onStartPress?.();
     }, { capture: true });
   }
 
