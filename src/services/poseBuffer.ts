@@ -71,6 +71,10 @@ export class PoseBuffer {
       speed: mix(a.speed, b.speed),
       drift: f < 0.5 ? a.drift : b.drift,
       progress: mix(a.progress, b.progress),
+      driftLevel: f < 0.5 ? a.driftLevel : b.driftLevel,
+      boostTime: mix(a.boostTime ?? 0, b.boostTime ?? 0),
+      boostPower: mix(a.boostPower ?? 0, b.boostPower ?? 0),
+      boostStrength: f < 0.5 ? a.boostStrength : b.boostStrength,
     };
   }
 }

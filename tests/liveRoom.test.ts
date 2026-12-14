@@ -157,9 +157,25 @@ describe('live room', () => {
 describe('pose frames', () => {
   const pose = (t: number): LivePose => ({ t, x: 12.5, y: 0.25, z: -40.75, yaw: 1.5, speed: 22, drift: -1, progress: 310.5 });
 
-  it('round-trip three poses in about 100 bytes', () => {
+  it('carry drift charge and boost, so the rival sparks and flames show', () => {
+    const back = decodePoses(encodePoses([{ ...pose(1), driftLevel: 2, boostTime: 1.5, boostPower: 0.8, boostStrength: 1.4 }]))!;
+    expect(back[0]!.driftLevel).toBe(2);
+    expect(back[0]!.boostTime).toBeCloseTo(1.5);
+    expect(back[0]!.boostPower).toBeCloseTo(0.8);
+    expect(back[0]!.boostStrength).toBeCloseTo(1.4);
+  });
+
+  it('still read an older game\'s frames (no boost fields)', () => {
+    const v1 = new Float32Array([1, 1, 2, 1, 0, 3, 0.5, 20, -1, 100]).buffer;
+    const back = decodePoses(v1)!;
+    expect(back[0]!.x).toBe(1);
+    expect(back[0]!.drift).toBe(-1);
+    expect(back[0]!.boostPower).toBeUndefined();
+  });
+
+  it('round-trip three poses in about 150 bytes', () => {
     const buf = encodePoses([pose(1), pose(1.05), pose(1.1)]);
-    expect(buf.byteLength).toBeLessThan(110);
+    expect(buf.byteLength).toBeLessThan(160);
     const back = decodePoses(buf)!;
     expect(back).toHaveLength(3);
     expect(back[0]!.x).toBeCloseTo(12.5);
@@ -193,5 +209,62 @@ describe('kart colours', () => {
     expect(v.slots[0]?.color).toBeNull();
     expect(parseClientMsg(JSON.stringify({ t: 'hello', name: 'X', token: TOK_C, color: 99 }))).not.toHaveProperty('color');
     expect(parseClientMsg(JSON.stringify({ t: 'hello', name: 'X', token: TOK_C, color: 3 }))).toMatchObject({ color: 3 });
+  });
+});
+
+describe('changing track and live Grand Prix', () => {
+  const T = (id: string) => ({ trackId: id, ruleset: `r-${id}` });
+  const readyBoth = (h: ReturnType<typeof host>) => {
+    h.send('a', { t: 'ready', ready: true });
+    h.send('b', { t: 'ready', ready: true });
+    h.tick(START_LEAD_MS + 1);
+  };
+
+  it('either racer can pick the next track between races, not during one', () => {
+    const h = racing();
+    h.send('b', { t: 'course', tracks: [T('dune')] });
+    expect(h.state!.trackId).toBe('meadow-loop');
+    h.send('a', { t: 'finish', ms: 90_000 });
+    h.send('b', { t: 'finish', ms: 91_000 });
+    h.send('a', { t: 'ready', ready: true });
+    h.send('b', { t: 'course', tracks: [T('dune')] });
+    expect(h.state).toMatchObject({ trackId: 'dune', ruleset: 'r-dune', gp: null });
+    // a new course needs both to say Ready again
+    expect(h.state!.slots[0]!.ready).toBe(false);
+  });
+
+  it('a Grand Prix races each track in turn, 10 / 7 points, then starts over', () => {
+    const h = host();
+    h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, create: { ...CREATE, gp: [T('meadow-loop'), T('dune')] } });
+    h.send('b', { t: 'hello', name: 'Bo', token: TOK_B });
+    readyBoth(h);
+    expect(h.state).toMatchObject({ phase: 'countdown', trackId: 'meadow-loop' });
+    h.send('a', { t: 'finish', ms: 95_000 });
+    h.send('b', { t: 'finish', ms: 90_000 });
+    expect(h.state!.gp).toMatchObject({ points: [7, 10], gained: [7, 10], raced: 1, index: 0 });
+    // the results still show this race's track; the next starts on the next one
+    expect(h.state!.trackId).toBe('meadow-loop');
+    readyBoth(h);
+    expect(h.state).toMatchObject({ trackId: 'dune', ruleset: 'r-dune' });
+    h.send('b', { t: 'leave' });
+    expect(h.state!.gp).toMatchObject({ points: [7, 10], raced: 1 });
+    h.send('a', { t: 'finish', ms: 80_000 });
+    expect(h.state!.gp).toMatchObject({ points: [17, 10], raced: 2, index: 1 });
+    // someone new takes the free seat: they start on 0 points; after the last race a new GP begins
+    h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
+    expect(h.state!.gp!.points).toEqual([17, 0]);
+    h.send('a', { t: 'ready', ready: true });
+    h.send('c', { t: 'ready', ready: true });
+    expect(h.state!.gp).toMatchObject({ index: 0, points: [0, 0], raced: 0 });
+    expect(h.state!.trackId).toBe('meadow-loop');
+  });
+
+  it('checks course messages', () => {
+    expect(parseClientMsg(JSON.stringify({ t: 'course', tracks: [] }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'course', tracks: [{ trackId: '../x', ruleset: 'r' }] }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'course', tracks: Array(9).fill(T('dune')) }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'course', tracks: [T('dune')] }))).toEqual({ t: 'course', tracks: [T('dune')] });
+    // a Grand Prix needs 2+ tracks
+    expect(parseClientMsg(JSON.stringify({ t: 'hello', name: 'A', token: TOK_A, create: { ...CREATE, gp: [T('dune')] } }))).toBeNull();
   });
 });

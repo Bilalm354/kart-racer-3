@@ -46,8 +46,8 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   if (track) await page.click(`[data-track="${track}"]`);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${out}${name}-title.png` });
-  if (mode !== 'race') await openMore(page);
-  await page.click(`[data-action="${mode}"]`);
+  // Race bots, Live race and Time Trial are all on the title's first view
+  await page.click(`.title-main [data-action="${mode}"]`);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}${name}-countdown.png` });
   const karts = await page.evaluate(() => window.__game.racers.length);
@@ -123,7 +123,6 @@ async function keyboardDrift() {
   page.on('pageerror', (e) => errors.push(`keyboard: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
-  await openMore(page);
   await page.click('[data-action="timetrial"]');
   // rocket start: press boost (Shift) right as the countdown ends
   await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
@@ -178,7 +177,6 @@ async function phoneDrive() {
   page.on('pageerror', (e) => errors.push(`phone-drive: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
-  await openMore(page, true);
   await page.tap('[data-action="timetrial"]');
   // the BOOST button pulses during the countdown; tapping it on GO is the rocket start
   await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
@@ -265,7 +263,8 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Escape');
   if (await page.isVisible('#settings')) fail('Escape did not close Settings');
 
-  // start a time trial from the keyboard and pause it
+  // start a time trial from the keyboard and pause it (it's on the title's first view)
+  await page.click('[data-action="less"]');
   await page.focus('[data-action="timetrial"]');
   await page.keyboard.press('Space');
   await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 10000 }).catch(() => fail('Space on Time Trial did not start a race'));
@@ -537,6 +536,7 @@ async function startLiveServer() {
 
 async function liveRace() {
   const fail = (msg) => errors.push(`live: ${msg}`);
+  const invites = [];
   const browser = await chromium.launch({ args: GL_ARGS });
   const open = async (who, options, query) => {
     const ctx = await browser.newContext(options);
@@ -544,6 +544,13 @@ async function liveRace() {
     // Cy tries codes that aren't challenges: the browser logs those 404s
     page.on('console', (m) => { if (m.type() === 'error' && !(who === 'cy' && /status of 404/.test(m.text()))) errors.push(`live ${who}: ${m.text()}`); });
     page.on('pageerror', (e) => errors.push(`live ${who}: ${e.message}`));
+    // the creator API (unit tested in tests/creator.test.ts) as a stub: name, and invites recorded
+    await page.route(/\/api\/creator/, async (route) => {
+      const req = route.request();
+      if (req.method() === 'POST') invites.push(JSON.parse(req.postData() ?? '{}'));
+      const body = req.method() === 'POST' ? { ping: 'sent', creatorName: 'Bilal' } : { name: 'Bilal', trackId: 'x', ruleset: null, lapMs: null, ghost: null, creator: false };
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
     await page.goto(`${base}?test&${query}`);
     await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
     return { page, ctx };
@@ -552,7 +559,7 @@ async function liveRace() {
     const { page: ada } = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot');
     await openMore(ada);
     await ada.click('[data-action="challenge"]');
-    await ada.click('[data-action="live-open"]');
+    await ada.click('#challenge [data-action="live-open"]');
     await ada.waitForSelector('#live:not(.hidden)');
     await axeScan(ada, 'live home');
     await ada.fill('#live-name', 'Ada');
@@ -561,6 +568,13 @@ async function liveRace() {
     const code = (await ada.textContent('#live-meta .live-code')).trim();
     if (!/^[A-Z]{4}$/.test(code)) fail(`no room code in the lobby: "${code}"`);
     await axeScan(ada, 'live lobby');
+    // alone in the lobby: invite the game's creator (dev-api prints the ping)
+    await ada.waitForSelector('#live-invite-creator:not(.hidden)', { timeout: 5000 }).catch(() => fail('no Invite creator button in the live lobby'));
+    await ada.click('#live-invite-creator');
+    await ada.waitForFunction(() => /invited/i.test(document.querySelector('#live-status').textContent), null, { timeout: 10000 })
+      .catch(async () => fail(`invite creator: "${await ada.textContent('#live-status')}"`));
+    if (invites[0]?.liveCode !== code) fail(`the invite didn't carry the room code: ${JSON.stringify(invites)}`);
+    if (!/Invite Bilal|Invited/.test(await ada.textContent('#live-invite-creator'))) fail('the invite button does not name the creator');
 
     // a live code typed in the Challenge dialog's code box still joins the race
     {
@@ -588,6 +602,12 @@ async function liveRace() {
     if (new URL(bo.url()).searchParams.has('r')) fail('the ?r= code stays in the address bar');
     await ada.waitForFunction(() => document.querySelectorAll('#live-players li .state').length === 2 && !document.querySelector('#live-players').textContent.includes('Waiting'), null, { timeout: 10000 });
     await ada.screenshot({ path: `${out}live-lobby.png` });
+    // either racer picks the next track: both lobbies follow
+    const other = await ada.evaluate(() => window.__game.tracks.map((t) => t.id).find((id) => id !== window.__game.world.def.id));
+    await ada.click(`.live-next-tracks [data-next-track="${other}"]`);
+    await Promise.all([ada, bo].map((p) => p.waitForFunction((id) => window.__game.world.def.id === id, other, { timeout: 10000 })))
+      .catch(() => fail('changing track in the live lobby did not reach both phones'));
+    await axeScan(ada, 'live lobby with players');
     await ada.click('[data-action="live-ready"]');
     await bo.tap('[data-action="live-ready"]');
     await Promise.all([ada, bo].map((p) => p.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 20000 })));
@@ -601,7 +621,22 @@ async function liveRace() {
     // both kept the default colour: the rival drives it too, told apart by a name tag
     const colors = await Promise.all([ada, bo].map((p) => p.evaluate(() => window.__game.racers.map((r) => r.spec.color))));
     if (colors[0][1] !== colors[1][0] || colors[1][1] !== colors[0][0]) fail(`rival colours don't match their picks: ${JSON.stringify(colors)}`);
-    await ada.waitForTimeout(8000);
+    // Ada sees Bo drift and boost (sparks, tyre lines and flames are drawn from these)
+    const seenFx = await ada.evaluate(() => new Promise((done) => {
+      const fx = { drift: false, boost: false };
+      const end = Date.now() + 8000;
+      const look = () => {
+        const k = window.__game.racers[1].kart;
+        if (k.driftDir !== 0) fx.drift = true;
+        if (k.boostPower > 0.1) fx.boost = true;
+        if (Date.now() > end || (fx.drift && fx.boost)) done(fx);
+        else requestAnimationFrame(look);
+      };
+      look();
+    }));
+    console.log('live rival effects seen', JSON.stringify(seenFx));
+    if (!seenFx.drift) fail('Ada never saw Bo drift');
+    if (!seenFx.boost) fail('Ada never saw Bo boost');
     // Ada sees Bo's kart about where Bo's phone has it (drawn a quarter second behind)
     const [seen, real] = await Promise.all([
       ada.evaluate(() => { const k = window.__game.racers[1].kart; return { x: k.x, z: k.z }; }),
@@ -662,7 +697,11 @@ async function randomAndGrandPrix() {
     // skip the driving: show this race's results as they stand
     await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.showRaceResults(); });
     if (await page.isHidden('#results-gp')) errors.push('gp: no Grand Prix standings on the results');
-    if (i === tracks.length - 1) await axeScan(page, 'grand prix results');
+    if (i === tracks.length - 1) {
+      // the podium rises and fades in (~1 s): scanning mid-fade reads as low contrast
+      await page.waitForTimeout(1200);
+      await axeScan(page, 'grand prix results');
+    }
     const label = await page.textContent('#results-again');
     if (label !== (i === tracks.length - 1 ? 'New Grand Prix' : 'Next race')) errors.push(`gp: race ${i + 1} button reads ${label}`);
     if (i < tracks.length - 1) await page.tap('#results-again');

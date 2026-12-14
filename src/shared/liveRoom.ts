@@ -14,7 +14,10 @@ import {
   ROOM_IDLE_MS,
   START_LEAD_MS,
   RECONNECT_GRACE_MS,
+  LIVE_GP_POINTS,
   type ClientMsg,
+  type CourseTrack,
+  type LiveGp,
   type PublicSlot,
   type RoomPhase,
   type ServerMsg,
@@ -35,6 +38,8 @@ export interface RoomState {
   phase: RoomPhase;
   goAt: number | null;
   creator: boolean;
+  /** absent in rooms stored before Grand Prix existed */
+  gp?: LiveGp | null;
   slots: (Slot | null)[];
   touchedAt: number;
 }
@@ -71,6 +76,7 @@ export function roomView(s: RoomState, you: number): ServerMsg {
     phase: s.phase,
     goAt: s.goAt,
     creator: s.creator,
+    gp: s.gp ?? null,
     slots: s.slots.map((x) => (x ? { name: x.name, color: x.color ?? null, ready: x.ready, connected: x.connected, finishMs: x.finishMs, left: x.left } : null)),
   };
 }
@@ -82,7 +88,7 @@ export function settle(s: RoomState, now: number): boolean {
     return true;
   }
   if (s.phase === 'racing' && s.goAt !== null && now - s.goAt > RACE_TIMEOUT_MS) {
-    s.phase = 'done';
+    endRace(s);
     return true;
   }
   return false;
@@ -100,10 +106,40 @@ function raceOver(s: RoomState): boolean {
   return s.slots.every((x) => !x || x.left || x.finishMs !== null);
 }
 
+const newGp = (tracks: CourseTrack[]): LiveGp => ({ tracks, index: 0, points: [0, 0], gained: [0, 0], raced: 0 });
+
+/** The race just ended: in a Grand Prix, hand out points (by reported time) and line up the next track. */
+function endRace(s: RoomState) {
+  s.phase = 'done';
+  const gp = s.gp;
+  if (!gp || gp.raced > gp.index) return;
+  const order = s.slots
+    .map((x, i) => ({ i, ms: x && !x.left ? x.finishMs : null }))
+    .filter((r): r is { i: number; ms: number } => r.ms !== null)
+    .sort((a, b) => a.ms - b.ms);
+  gp.gained = s.slots.map(() => 0);
+  order.forEach((r, place) => (gp.gained[r.i] = LIVE_GP_POINTS[place] ?? 0));
+  gp.points = gp.points.map((p, i) => p + (gp.gained[i] ?? 0));
+  gp.raced = gp.index + 1;
+}
+
+/** Set the track the next race is on. */
+function setTrack(s: RoomState, t: CourseTrack) {
+  s.trackId = t.trackId;
+  s.ruleset = t.ruleset;
+}
+
 /** Both seats taken, connected and ready: start a race. */
 function maybeStart(s: RoomState, now: number): boolean {
   const all = s.slots.filter((x): x is Slot => !!x);
   if (all.length < LIVE_PLAYERS || !all.every((x) => x.connected && x.ready)) return false;
+  // Grand Prix: on to the next track, or a fresh Grand Prix after the last
+  const gp = s.gp;
+  if (gp && gp.raced > gp.index) {
+    if (gp.index + 1 < gp.tracks.length) gp.index++;
+    else s.gp = newGp(gp.tracks);
+    setTrack(s, s.gp!.tracks[s.gp!.index]!);
+  }
   s.phase = 'countdown';
   s.goAt = now + START_LEAD_MS;
   for (const x of all) {
@@ -147,9 +183,11 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
         phase: 'lobby',
         goAt: null,
         creator: !!msg.create.creator,
+        gp: msg.create.gp ? newGp(msg.create.gp) : null,
         slots: [seat(msg.name, msg.token, msg.color), null],
         touchedAt: now,
       };
+      if (fresh.gp) setTrack(fresh, fresh.gp.tracks[0]!);
       return { state: fresh, bind: 0, broadcast: true, persist: true };
     }
     // back after a drop (or a retried create): same seat
@@ -170,6 +208,8 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
       );
       if (free >= 0) {
         s.slots[free] = seat(msg.name, msg.token, msg.color);
+        // a new racer doesn't inherit the Grand Prix points of whoever sat here
+        if (s.gp) s.gp.points[free] = 0;
         if (s.phase === 'done') s.phase = 'lobby';
         return out({ state: s, bind: free, broadcast: true, persist: true });
       }
@@ -191,10 +231,18 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
       maybeStart(s, now);
       return out({ state: s, broadcast: true, persist: true });
     }
+    case 'course': {
+      // between races only; everyone confirms the new course with Ready again
+      if (s.phase !== 'lobby' && s.phase !== 'done') return out({});
+      setTrack(s, msg.tracks[0]!);
+      s.gp = msg.tracks.length > 1 ? newGp(msg.tracks) : null;
+      for (const o of s.slots) if (o) o.ready = false;
+      return out({ state: s, broadcast: true, persist: true });
+    }
     case 'finish': {
       if (s.phase !== 'racing' || x.finishMs !== null || x.left) return out({});
       x.finishMs = msg.ms;
-      if (raceOver(s)) s.phase = 'done';
+      if (raceOver(s)) endRace(s);
       return out({ state: s, broadcast: true, persist: true });
     }
     case 'leave': {
@@ -204,7 +252,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
       } else {
         x.left = true;
         x.connected = false;
-        if (raceOver(s)) s.phase = 'done';
+        if (raceOver(s)) endRace(s);
       }
       const empty = s.slots.every((o) => !o);
       return { state: empty ? null : s, drop: true, broadcast: !empty, persist: true };

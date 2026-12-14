@@ -45,6 +45,25 @@ describe('live races', () => {
     expect(liveRace(1, 'takeover').you.race.lapTimes).toEqual(alone.you.race.lapTimes);
   });
 
+  it('the rival shows its drift charge and boosts (sparks and flames are drawn from these)', () => {
+    const sim = new RaceSim(path, walls, pads, [
+      { name: 'Me', color: 0, ai: null, gridSlot: 0 },
+      { name: 'Them', color: 1, ai: null, remote: true, gridSlot: 1 },
+    ], OPTS);
+    const them = sim.racers[1]!;
+    const k = them.kart;
+    sim.setRemotePose(them, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: 20, drift: 1, driftLevel: 2, boostTime: 1, boostPower: 0.9, boostStrength: 1.4 });
+    sim.step(1 / 60, null);
+    expect(them.kart.driftDir).toBe(1);
+    expect(them.kart.driftLevel).toBe(2);
+    expect(them.kart.boostPower).toBeCloseTo(0.9);
+    expect(them.kart.boostStrength).toBeCloseTo(1.4);
+    // an older game sends no boost: none is drawn
+    sim.setRemotePose(them, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: 20, drift: 0 });
+    expect(them.kart.boostPower).toBe(0);
+    expect(them.kart.driftLevel).toBe(0);
+  });
+
   it('grid slots put the karts side by side, not on top of each other', () => {
     const a = new RaceSim(path, walls, pads, [{ name: 'a', color: 0, ai: null, gridSlot: 0 }], OPTS).racers[0]!.kart;
     const b = new RaceSim(path, walls, pads, [{ name: 'b', color: 0, ai: null, gridSlot: 1 }], OPTS).racers[0]!.kart;

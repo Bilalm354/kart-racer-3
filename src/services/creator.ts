@@ -60,6 +60,11 @@ export class CreatorClient {
     return this.call(`${this.base}/challenge`, { trackId, ruleset, name, deviceId: deviceId(), lapMs, replay, liveCode });
   }
 
+  /** From a live lobby: ping the owner with the room's link. */
+  invite(trackId: string, liveCode: string, name: string): Promise<{ ping: PingResult; creatorName: string }> {
+    return this.call(`${this.base}/invite`, { trackId, liveCode, name, deviceId: deviceId() });
+  }
+
   private async call<T>(url: string, body: unknown): Promise<T> {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['content-type'] = 'application/json';

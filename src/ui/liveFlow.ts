@@ -10,6 +10,7 @@ import { LIVE_LAPS, type LiveError, type PublicSlot } from '../shared/liveProtoc
 import { cleanName } from '../shared/scoreRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { verifyReplay } from '../shared/verifyReplay';
+import { CreatorClient, creatorKey } from '../services/creator';
 import { LIVE_ERRORS, LiveClient, type LiveStatus, type RivalReplay, type RoomView } from '../services/live';
 import type { LivePose } from '../shared/liveProtocol';
 import { RACE_COUNTDOWN_S } from '../sim/replay';
@@ -63,16 +64,24 @@ export class LiveFlow {
   /** goAt of the race we started, so a room update doesn't start it twice */
   private startedGoAt: number | null = null;
   private creating = 0;
+  private creatingGp = false;
   private lastCode = '';
   /** set while a visitor waits for the game's creator to answer a ping */
   private creatorName: string | null = null;
   /** joining a typed or linked code: what to do if no live race has it */
   private onMissing: ((code: string) => void) | null = null;
   rival: RivalResult = { ms: null, checked: 'pending' };
+  private readonly creatorClient = new CreatorClient();
+  /** the game's creator's name, once the server said (for "Invite <name>") */
+  private creatorShownName: string | null = null;
+  /** room codes the creator was already invited to */
+  private invited = new Set<string>();
 
   constructor(private readonly ui: UI, private readonly host: LiveHost) {
     this.createTrack = host.currentTrackId();
     ui.buildTrackPicker(host.tracks, this.createTrack, (id) => (this.createTrack = id), $('.live-tracks'), 'liveTrack');
+    // between races: either racer picks the next track (or a Grand Prix)
+    ui.buildTrackPicker(host.tracks, this.createTrack, (id) => this.client?.course([this.course(id)]), $('.live-next-tracks'), 'nextTrack');
     $('#live-join').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = normalizeCode($<HTMLInputElement>('#live-code').value);
@@ -162,13 +171,62 @@ export class LiveFlow {
     this.connect(code, this.host.name() || 'Player', { trackId, ruleset: rulesetOf(trackId), creator: true });
   }
 
-  create() {
+  private course(id: string) {
+    return { trackId: id, ruleset: rulesetOf(id) };
+  }
+
+  /** every track, in the game's order: a live Grand Prix */
+  private gpCourse() {
+    return this.host.tracks.map((t) => this.course(t.id));
+  }
+
+  create(gp = false) {
     this.creatorName = null;
     const name = this.takeName();
     if (!name) return;
     this.creating++;
+    this.creatingGp = gp;
     this.onMissing = null;
-    this.connect(randomCode(), name, { trackId: this.createTrack, ruleset: rulesetOf(this.createTrack) });
+    const first = gp ? this.host.tracks[0]!.id : this.createTrack;
+    this.connect(randomCode(), name, { trackId: first, ruleset: rulesetOf(first), ...(gp ? { gp: this.gpCourse() } : {}) });
+  }
+
+  /** Lobby → Grand Prix: all tracks (or back to single races on the current one). */
+  toggleGp() {
+    const v = this.view;
+    if (!v || !this.client) return;
+    this.client.course(v.gp ? [this.course(this.nextTrack(v))] : this.gpCourse());
+  }
+
+  /** Lobby → Invite <creator>: ping the game's creator with this room's link. */
+  async inviteCreator() {
+    const v = this.view;
+    if (!v || this.invited.has(v.code)) return;
+    this.invited.add(v.code);
+    this.renderLobby(v);
+    this.status('Inviting…');
+    try {
+      const r = await this.creatorClient.invite(v.trackId, v.code, this.host.name() || 'Player');
+      this.creatorShownName = r.creatorName;
+      const who = r.creatorName;
+      this.status(
+        r.ping === 'sent' ? `${who} has been invited! Wait here for up to 10 minutes.`
+        : r.ping === 'limited' ? `${who} was invited recently. Try again in an hour, or share the link with a friend.`
+          : `Couldn't reach ${who} right now. Share the link with a friend instead.`,
+      );
+      if (r.ping !== 'sent') this.invited.delete(v.code);
+    } catch (e) {
+      this.invited.delete(v.code);
+      this.status((e as Error).message || 'Something went wrong');
+    }
+    if (this.view) this.renderLobby(this.view, false);
+  }
+
+  /** the track the next race in this room is on (a Grand Prix moves on once a race has points) */
+  nextTrack(v: RoomView): string {
+    const gp = v.gp;
+    if (!gp || gp.raced <= gp.index) return v.trackId;
+    return (gp.tracks[gp.index + 1] ?? gp.tracks[0]!).trackId;
   }
 
   join(code: string, onMissing: ((code: string) => void) | null = null) {
@@ -207,7 +265,7 @@ export class LiveFlow {
   private onError(e: LiveError | 'busy') {
     // a new code collided with a room in use: just pick another
     if (e === 'taken' && this.creating > 0 && this.creating < 4) {
-      this.create();
+      this.create(this.creatingGp);
       return;
     }
     this.client?.close();
@@ -227,7 +285,9 @@ export class LiveFlow {
   private onRoom(v: RoomView) {
     this.creating = 0;
     this.onMissing = null;
-    if (this.host.tracks.some((t) => t.id === v.trackId) && this.host.currentTrackId() !== v.trackId) this.host.selectTrack(v.trackId);
+    // keep the world on the room's track, except under the results of the race just run
+    const onResults = this.startedGoAt !== null && v.goAt === this.startedGoAt && v.phase === 'done';
+    if (!onResults && this.host.tracks.some((t) => t.id === v.trackId) && this.host.currentTrackId() !== v.trackId) this.host.selectTrack(v.trackId);
     // both phones started a race: go!
     if (v.phase === 'countdown' && v.goAt !== null && v.goAt !== this.startedGoAt && !this.needsReload(v)) {
       this.startedGoAt = v.goAt;
@@ -253,14 +313,54 @@ export class LiveFlow {
     return rulesetOf(v.trackId) !== v.ruleset;
   }
 
-  private renderLobby(v: RoomView) {
+  private renderLobby(v: RoomView, setStatus = true) {
     this.showView('lobby');
-    $('#live-title').textContent = 'Live race';
-    const track = this.host.tracks.find((t) => t.id === v.trackId)?.name ?? v.trackId;
+    $('#live-title').textContent = v.gp ? 'Live Grand Prix' : 'Live race';
+    const next = this.nextTrack(v);
+    const track = this.host.tracks.find((t) => t.id === next)?.name ?? next;
     const meta = $('#live-meta');
     meta.innerHTML = '<span class="live-code"></span><span></span>';
     meta.querySelector('.live-code')!.textContent = v.code;
-    meta.querySelectorAll('span')[1]!.textContent = `${track} · ${v.laps} laps`;
+    const gp = v.gp;
+    const round = gp ? (gp.raced > gp.index ? (gp.index + 1 < gp.tracks.length ? gp.index + 2 : 1) : gp.index + 1) : 0;
+    meta.querySelectorAll('span')[1]!.textContent = gp
+      ? `Race ${round} of ${gp.tracks.length}: ${track} · ${v.laps} laps`
+      : `${track} · ${v.laps} laps`;
+    // next race: the track picker shows the room's choice; Grand Prix is a toggle
+    document.querySelectorAll('#live .live-next-tracks .track-card').forEach((c) => {
+      c.setAttribute('aria-checked', String(!gp && (c as HTMLElement).dataset.nextTrack === next));
+    });
+    const gpBtn = $('#live [data-action="live-gp"]');
+    gpBtn.setAttribute('aria-pressed', String(!!gp));
+    gpBtn.textContent = gp ? 'Grand Prix on: tap for single races' : 'Grand Prix: all tracks';
+    const standings = $('#live-gp');
+    standings.classList.toggle('hidden', !gp || gp.raced === 0);
+    standings.innerHTML = '';
+    if (gp) {
+      v.slots
+        .map((s, i) => ({ s, i, pts: gp.points[i] ?? 0 }))
+        .filter((r) => r.s)
+        .sort((a, b) => b.pts - a.pts)
+        .forEach((r) => {
+          const li = document.createElement('li');
+          if (r.i === v.you) li.className = 'me';
+          const n = document.createElement('span');
+          n.className = 'n';
+          n.textContent = r.i === v.you ? 'You' : r.s!.name;
+          const p = document.createElement('span');
+          p.className = 't';
+          p.textContent = `${r.pts} pts`;
+          li.append(n, p);
+          standings.appendChild(li);
+        });
+    }
+    // invite the game's creator while the other seat is empty (not from the creator's own device)
+    const inviteBtn = $('#live-invite-creator');
+    const canInvite = !v.slots[1 - v.you] && !v.creator && creatorKey() === null;
+    inviteBtn.classList.toggle('hidden', !canInvite);
+    inviteBtn.textContent = this.invited.has(v.code) ? 'Invited ✓' : `Invite ${this.creatorShownName ?? 'the creator'}`;
+    inviteBtn.toggleAttribute('disabled', this.invited.has(v.code));
+    if (canInvite && this.creatorShownName === null) void this.loadCreatorName(v.trackId);
     const list = $('#live-players');
     list.innerHTML = '';
     v.slots.forEach((s, i) => {
@@ -294,12 +394,27 @@ export class LiveFlow {
     }
     ready.textContent = me?.ready ? 'Not ready' : 'Ready';
     const other = v.slots[1 - v.you];
+    if (!setStatus) return;
+    if (!other && this.invited.has(v.code)) return;
     this.status(
       !other && this.creatorName ? `Waiting for ${this.creatorName} to join live (up to 10 minutes). Your challenge is saved either way.`
       : !other ? `Send ${v.code} to a friend: Invite shares a link.`
         : !other.connected ? `${other.name} is away. Waiting for them to come back…`
           : me?.ready ? `Waiting for ${other.name}…` : 'Press Ready when you are.',
     );
+  }
+
+  private loadingName = false;
+
+  private async loadCreatorName(trackId: string) {
+    if (this.loadingName) return;
+    this.loadingName = true;
+    try {
+      this.creatorShownName = (await this.creatorClient.get(trackId)).name;
+      if (this.view) this.renderLobby(this.view, false);
+    } catch {
+      // no server here: keep "the creator"
+    }
   }
 
   toggleReady() {
@@ -312,16 +427,30 @@ export class LiveFlow {
     this.client.ready(!v.slots[v.you]?.ready);
   }
 
-  /** Results → Rematch: back to the lobby, ready. */
-  rematch() {
+  /** Results → Rematch (or Next race in a Grand Prix): back to the lobby, ready. */
+  rematch(ready = true) {
     const v = this.view;
     if (!v || !this.client) {
       this.open();
       return;
     }
+    if (this.host.currentTrackId() !== this.nextTrack(v)) this.host.selectTrack(this.nextTrack(v));
     this.ui.overlay('live', true);
     this.renderLobby(v);
-    if (!v.slots[v.you]?.ready) this.client.ready(true);
+    if (ready && !v.slots[v.you]?.ready) this.client.ready(true);
+  }
+
+  /** Grand Prix points for the results screen, null outside a Grand Prix. */
+  gpStandings(): { title: string; rows: { slot: number; points: number; gained: number }[]; last: boolean } | null {
+    const v = this.view;
+    const gp = v?.gp;
+    if (!v || !gp) return null;
+    const last = gp.raced >= gp.tracks.length;
+    const rows = v.slots
+      .map((s, i) => ({ s, slot: i, points: gp.points[i] ?? 0, gained: gp.raced > gp.index ? gp.gained[i] ?? 0 : 0 }))
+      .filter((r) => r.s)
+      .sort((a, b) => b.points - a.points);
+    return { title: last ? 'Grand Prix final standings' : `Grand Prix · after race ${gp.raced} of ${gp.tracks.length}`, rows, last };
   }
 
   async share() {
