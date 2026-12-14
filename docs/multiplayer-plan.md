@@ -15,7 +15,7 @@ Decided with the owner on 2026-12-14. Async first, live later. Phases 1 and 2 ar
 | Sharing | Link `?c=K7QX` opened with the phone's share sheet (`navigator.share`, copy fallback) + a 4-letter code typed in on the title screen |
 | Menu | New **Challenge** button on the title screen: Create challenge, Race the creator, My challenges |
 | Race the creator | Visitor races the owner's best lap on the chosen track (uploaded automatically from the owner's device), then can tap **Challenge Bilal** |
-| Owner ping | **Discord webhook** to a private channel: "X challenged you on <track>: <time>" with the challenge link |
+| Owner ping | **ntfy.sh push** to a secret topic (changed from Discord on 2026-12-14: no setup on the owner's side beyond the app). Discord webhook still supported. "X challenged you on <track>: <time>", tap opens the challenge |
 | Ping spam guards | Rate limit per visitor (1/hour, 20/day in total) · only after finishing a lap against the ghost · server on/off switch (`CREATOR_PINGS=off`). No quiet hours |
 | Live rooms (phase 3) | **2 players** only. PartyServer on Cloudflare (confirmed 2026-12-14), 3 laps, link/code rooms, no AI fill |
 | Merging | Owner reviews a preview link before each phase merges to `main` |
@@ -76,7 +76,7 @@ Decided with the owner: **Cloudflare** (Durable Objects on the owner's own free 
 - **Rival:** not a racer in the local `RaceSim` (no kart contact). Drawn ~200 ms behind real time by interpolating buffered poses, extrapolated from speed for up to 300 ms if packets stop. Feeds the race strip, gap readout and place.
 - **Result:** the live finish order is provisional. Each phone POSTs its replay to Vercel `POST /api/live/result` (room code + `verifyReplay(..., { laps: 3 })`); the result screen polls until both are verified (30 s timeout) and shows ✓. Live results are stored per room for 7 days and don't go on the Time Trial boards.
 - **Disconnect:** 10 s reconnect grace (rival frozen, then extrapolation stops). After that the local phone adds an AI racer at the rival's last pose and lap progress (new `RaceSim.addRacer`, with a test) and marks the result "(AI)".
-- **Race the creator, live:** the Discord ping also carries a live link `?r=CODE`. The visitor's results screen shows "Waiting for Bilal" for 10 minutes; if the owner joins they race 3 laps live, otherwise it stays an async challenge.
+- **Race the creator, live:** the ping also carries a live link `?r=CODE`. The visitor's results screen shows "Waiting for Bilal" for 10 minutes; if the owner joins they race 3 laps live, otherwise it stays an async challenge.
 - **Abuse limits:** 4-consonant room codes (same alphabet as challenges), 2 sockets per room, frames over 1 KB or over 20/s per socket dropped, room closes after 10 idle minutes (DO alarm). No personal data beyond the typed name.
 
 ### Changes made while building (2026-12-14)

@@ -47,8 +47,8 @@ export interface CreatorDb {
   pingsSince(since: Date, visitor?: { deviceHash: string; ipHash: string }): Promise<number>;
 }
 
-/** Posts the message; resolves false if it didn't go. */
-export type Notify = (text: string) => Promise<boolean>;
+/** Posts the message (`url`: where tapping it should go); resolves false if it didn't go. */
+export type Notify = (text: string, url?: string) => Promise<boolean>;
 
 export interface CreatorOptions {
   /** env CREATOR_KEY */
@@ -120,6 +120,35 @@ export function discordWebhook(url: string, fetcher: typeof fetch = fetch): Noti
   };
 }
 
+/**
+ * An ntfy.sh topic (https://ntfy.sh): a plain POST, shown as a phone push
+ * that opens the challenge when tapped. The topic name is the only secret.
+ */
+export function ntfyTopic(topic: string, server = 'https://ntfy.sh', fetcher: typeof fetch = fetch): Notify {
+  return async (text, url) => {
+    try {
+      const headers: Record<string, string> = { title: 'Kart Racer 3 challenge', tags: 'checkered_flag', markdown: 'yes' };
+      if (url) headers.click = url;
+      const res = await fetcher(`${server.replace(/\/+$/, '')}/${encodeURIComponent(topic)}`, {
+        method: 'POST',
+        headers,
+        // the link is the click action; keep the body to the message
+        body: url ? text.replace(`\n${url}`, '') : text,
+        signal: AbortSignal.timeout(5000),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+}
+
+/** Every channel that's set up; true if any of them took it. */
+export function allOf(notifiers: Notify[]): Notify | null {
+  if (!notifiers.length) return null;
+  return async (text, url) => (await Promise.all(notifiers.map((n) => n(text, url)))).some(Boolean);
+}
+
 async function sha(text: string): Promise<string> {
   return hashIp(text, 'creator-key');
 }
@@ -169,6 +198,14 @@ export async function handleCreator(
         creator: await isCreator(req, opts.key),
       };
       return json(200, view);
+    }
+    // the owner checks the ping channel works (key required, not rate limited beyond the key)
+    if (path.endsWith('/creator/test')) {
+      if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
+      if (!(await isCreator(req, opts.key))) return json(401, { error: 'Wrong creator key' });
+      if (!opts.notify) return json(200, { ping: 'off' satisfies PingResult });
+      const ok = await opts.notify(`🏁 Test ping from Kart Racer 3. Challenges will arrive like this.\n${url.origin}/`, `${url.origin}/`);
+      return json(200, { ping: (ok ? 'sent' : 'failed') satisfies PingResult });
     }
     const isGhost = path.endsWith('/creator/ghost');
     const isChallenge = path.endsWith('/creator/challenge');
@@ -245,7 +282,8 @@ export async function handleCreator(
       // the visitor waits in a live room (docs/multiplayer-plan.md, phase 3) for the owner to join
       const live = normalizeCode(b.liveCode);
       const liveUrl = live ? `${url.origin}/?r=${live}` : undefined;
-      const sent = await opts.notify!(pingText({ player: view.board[0]?.name ?? 'Someone', trackId, lapMs: lapMs as number, creatorLapMs: target.lapMs, url: link, liveUrl }));
+      // tapping the push opens the live room while it's waiting, else the challenge
+      const sent = await opts.notify!(pingText({ player: view.board[0]?.name ?? 'Someone', trackId, lapMs: lapMs as number, creatorLapMs: target.lapMs, url: link, liveUrl }), liveUrl ?? link);
       if (sent) await db.addPing({ code: view.code, ...visitor, createdAt: new Date(now).toISOString() });
       ping = sent ? 'sent' : 'failed';
     } else {
