@@ -1,6 +1,6 @@
 # Multiplayer plan
 
-Decided with the owner on 2026-12-14. Async first, live later. Phase 1 is merged to `main` (2026-12-14); tick tickets off as they merge.
+Decided with the owner on 2026-12-14. Async first, live later. Phase 1 is merged to `main` (2026-12-14). Phase 2 is built on branch `claude/stoic-hopper-h69owa`, waiting for the owner's review; tick tickets off as they merge.
 
 ## Decisions
 
@@ -44,7 +44,9 @@ Notes from building it: codes use 20 consonants (no vowels, so no words); attemp
 4. **e2e**: create a challenge, open the link in a second browser context, do an attempt in each, check the board order
 5. Update `CLAUDE.md` (new modules, API, schema) and `README.md`
 
-## Phase 2: race the creator + Discord ping
+## Phase 2: race the creator + Discord ping (built, in review)
+
+Notes from building it: the upload route is `POST /api/creator/ghost` (with `GET /api/creator?t=` and `POST /api/creator/challenge`, all in `src/shared/creatorApi.ts`). The owner's laps are uploaded as replays and re-simulated, never as ghosts; a Time Trial counts its first lap (a standing start too). "Challenge Bilal" still makes the challenge when the ping is rate limited or off, and tells the visitor to share the link instead. Name comes from env `CREATOR_NAME` (default Bilal).
 
 1. **Creator device**: visiting `?creator=<secret>` once stores the key; the owner's PBs then upload to `POST /api/creator-ghost` (key checked against env `CREATOR_KEY`). Stored per track + ruleset
 2. **Race the creator**: title → Challenge → Race the creator → track → 1-lap run against that ghost. After a finished lap: **Challenge Bilal** creates a normal challenge with the visitor's lap as attempt 1

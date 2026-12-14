@@ -337,6 +337,8 @@ async function challenge() {
   const port = 8788;
   // one process (not npx → tsx → node) so kill() really stops it
   const api = spawn(process.execPath, ['--import', 'tsx', 'scripts/dev-api.ts', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let apiLog = '';
+  api.stdout.on('data', (d) => { apiLog += String(d); });
   await new Promise((resolve, reject) => {
     api.stdout.on('data', (d) => { if (String(d).includes('challenge API on')) resolve(); });
     api.on('exit', () => reject(new Error('dev-api exited')));
@@ -348,12 +350,13 @@ async function challenge() {
     const page = await ctx.newPage();
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`challenge ${who}: ${m.text()}`); });
     page.on('pageerror', (e) => errors.push(`challenge ${who}: ${e.message}`));
-    await page.route('**/api/challenges**', async (route) => {
+    await page.route(/\/api\/(challenges|creator)/, async (route) => {
       const req = route.request();
       const url = new URL(req.url());
+      const key = req.headers()['x-creator-key'];
       const res = await fetch(`http://localhost:${port}${url.pathname}${url.search}`, {
         method: req.method(),
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(key ? { 'x-creator-key': key } : {}) },
         body: req.method() === 'GET' ? undefined : req.postData(),
       });
       await route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
@@ -374,8 +377,10 @@ async function challenge() {
     return page.evaluate(() => window.__game.lastResult.lapTimes[0]);
   };
 
-  // Ada creates a challenge on a desktop and sets the first lap (bot uses boost boxes)
-  const ada = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot');
+  // Ada creates a challenge on a desktop and sets the first lap (bot uses boost boxes).
+  // Ada is also the creator device (scripts/dev-api.ts's key): that lap becomes the creator's ghost.
+  const ada = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot&creator=dev-creator-key-0000');
+  if (new URL(ada.url()).searchParams.has('creator')) fail('the ?creator= key stays in the address bar');
   await ada.click('[data-action="challenge"]');
   await ada.waitForSelector('#challenge:not(.hidden)');
   await axeScan(ada, 'challenge home');
@@ -409,6 +414,34 @@ async function challenge() {
   await bo.screenshot({ path: `${out}challenge-ghost.png` });
   const boLap = await finishTry(bo, 'bo');
   await bo.screenshot({ path: `${out}challenge-results.png` });
+
+  // Cy (another phone) races the creator, then challenges them: a new challenge with Cy's lap, and a ping
+  for (let i = 0; i < 40 && !apiLog.includes('POST /api/creator/ghost 201'); i++) await new Promise((r) => setTimeout(r, 250));
+  if (!apiLog.includes('POST /api/creator/ghost 201')) fail("the creator device's lap was not uploaded");
+  const cy = await open('cy', { ...devices['Pixel 7'] }, 'bot=0');
+  await cy.tap('[data-action="challenge"]');
+  await cy.waitForSelector('#challenge:not(.hidden)');
+  await cy.fill('#ch-name', 'Cy');
+  await cy.tap('[data-action="cr-race"]');
+  await cy.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
+  await cy.waitForTimeout(2000);
+  const crGhost = await cy.evaluate(() => ({ lap: window.__game.creator.ghost?.lapMs, laps: window.__game.race.config.laps, shown: window.__game.ghostModel.root.visible }));
+  if (crGhost.lap !== adaLap || crGhost.laps !== 1 || !crGhost.shown) fail(`Cy is not racing the creator's ghost: ${JSON.stringify(crGhost)}`);
+  await cy.waitForSelector('#results-creator:not(.hidden)', { timeout: 120000 });
+  console.log('creator cy:', await cy.textContent('#submit-status'));
+  await axeScan(cy, 'creator results');
+  await cy.screenshot({ path: `${out}creator-results.png` });
+  if (!/Challenge Bilal/.test(await cy.textContent('#results-creator'))) fail('no Challenge Bilal button');
+  await cy.tap('#results-creator');
+  await cy.waitForSelector('#challenge [data-view="lobby"]:not(.hidden)', { timeout: 15000 });
+  const crStatus = await cy.textContent('#ch-status');
+  const crBoard = await cy.textContent('#ch-board');
+  console.log('creator challenge:', crStatus);
+  if (!/has been sent/.test(crStatus)) fail(`challenge the creator: "${crStatus}"`);
+  if (!crBoard.includes('Cy (you)')) fail(`Cy's lap is not on the new challenge: "${crBoard}"`);
+  if (!/try 2 of 3/.test(await cy.textContent('#challenge [data-action="ch-race"]'))) fail('the creator challenge did not count Cy\'s lap as try 1');
+  if (!/PING .*Cy.* challenged you on Meadow Loop/.test(apiLog)) fail('no Discord ping was sent');
+  await cy.screenshot({ path: `${out}creator-challenge.png` });
 
   // Back on Ada's desktop: My challenges → the board, fastest first
   await ada.click('#results [data-action="menu"]');

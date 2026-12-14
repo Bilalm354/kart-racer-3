@@ -230,6 +230,7 @@
           <p id="submit-status" class="status"></p>
           <ol id="results-lb" class="lb compact"></ol>
           <div class="menu row">
+            <button class="btn primary hidden" data-action="cr-challenge" id="results-creator">Challenge</button>
             <button class="btn primary" data-action="again" id="results-again">Race again</button>
             <button class="btn hidden" data-action="ch-share" id="results-share">Share</button>
             <button class="btn" data-action="menu">Menu</button>
@@ -243,9 +244,13 @@
           <label class="field"><span>Your name</span><input id="ch-name" maxlength="16" placeholder="Your name" autocomplete="nickname" /></label>
           <section class="ch-view" data-view="home" aria-label="Start or join a challenge">
             <p class="setting-note">Three tries each at one lap from a standing start, racing the leader's ghost. Best lap after 7 days wins.</p>
-            <h3 id="ch-track-label">Create a challenge</h3>
+            <h3 id="ch-track-label">Pick a track</h3>
             <div class="track-picker ch-tracks" role="radiogroup" aria-labelledby="ch-track-label"></div>
-            <button class="btn primary" data-action="ch-create">Create challenge</button>
+            <div class="menu row">
+              <button class="btn primary" data-action="ch-create">Create challenge</button>
+              <button class="btn" data-action="cr-race" id="cr-race">Race the creator</button>
+            </div>
+            <p class="setting-note">Race the creator: one lap against the best lap of the person who made this game. Then challenge them to beat yours.</p>
             <h3><label for="ch-code">Join with a code</label></h3>
             <form id="ch-join" class="submit">
               <input id="ch-code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" />

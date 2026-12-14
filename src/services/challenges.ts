@@ -52,7 +52,12 @@ export function rememberChallenge(v: ChallengeView, created: boolean) {
 
 /** The leader's ghost from the server, if it looks like one. */
 export function leaderGhost(v: ChallengeView | null): GhostLap | null {
-  const g = v?.leader?.ghost as Partial<GhostLap> | null | undefined;
+  return asGhost(v?.leader?.ghost);
+}
+
+/** A ghost lap from the server, if it looks like one. */
+export function asGhost(raw: unknown): GhostLap | null {
+  const g = raw as Partial<GhostLap> | null | undefined;
   if (!g || typeof g.lapMs !== 'number' || typeof g.interval !== 'number' || !Array.isArray(g.data) || g.interval <= 0) return null;
   return g as GhostLap;
 }

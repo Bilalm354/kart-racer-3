@@ -1,0 +1,84 @@
+/**
+ * The game's side of "Race the creator" (src/shared/creatorApi.ts):
+ *  - the owner's device: opening the game once with ?creator=<CREATOR_KEY>
+ *    stores the key here; from then on its fastest 1-lap runs (and the first
+ *    lap of a Time Trial) are uploaded as the ghost visitors race.
+ *  - visitors: fetch that ghost, and challenge the owner after a lap.
+ */
+import type { ChallengeView } from '../shared/challengesApi';
+import type { CreatorView, PingResult } from '../shared/creatorApi';
+import { ChallengeError, deviceId } from './challenges';
+import { load, save } from './storage';
+
+export type { CreatorView, PingResult };
+
+const KEY = 'creatorKey';
+
+/** this device's creator key, if it has one */
+export function creatorKey(): string | null {
+  const k = load<string | null>(KEY, null);
+  return typeof k === 'string' && k ? k : null;
+}
+
+export function forgetCreatorKey() {
+  save(KEY, null);
+}
+
+/** ?creator=<key> stores it, ?creator=off forgets it. True if the URL had one. */
+export function takeCreatorParam(params: URLSearchParams): boolean {
+  const k = params.get('creator');
+  if (k === null) return false;
+  params.delete('creator');
+  save(KEY, k && k !== 'off' ? k : null);
+  return true;
+}
+
+/** the fastest lap this device has had accepted, per track and rules (skips pointless uploads) */
+const uploadedKey = (trackId: string, ruleset: string) => `creatorLap:${trackId}:${ruleset}`;
+export const uploadedLap = (trackId: string, ruleset: string) => load<number | null>(uploadedKey(trackId, ruleset), null);
+
+export type CreatorChallenge = ChallengeView & { ping: PingResult; creatorName: string };
+
+export class CreatorClient {
+  constructor(private readonly base = '/api/creator') {}
+
+  get(trackId: string): Promise<CreatorView> {
+    return this.call(`${this.base}?t=${encodeURIComponent(trackId)}`, undefined);
+  }
+
+  /** On the creator device: upload a lap if it beats the last one sent. Resolves the stored best, or null if nothing was sent. */
+  async offer(trackId: string, ruleset: string, lapMs: number, replay: unknown): Promise<{ lapMs: number; stored: boolean } | null> {
+    if (!creatorKey()) return null;
+    const prev = uploadedLap(trackId, ruleset);
+    if (prev !== null && prev <= lapMs) return null;
+    const r = await this.call<{ stored: boolean; lapMs: number | null }>(`${this.base}/ghost`, { trackId, ruleset, lapMs, replay });
+    if (r.lapMs !== null) save(uploadedKey(trackId, ruleset), r.lapMs);
+    return r.lapMs === null ? null : { lapMs: r.lapMs, stored: r.stored };
+  }
+
+  challenge(trackId: string, ruleset: string, name: string, lapMs: number, replay: unknown): Promise<CreatorChallenge> {
+    return this.call(`${this.base}/challenge`, { trackId, ruleset, name, deviceId: deviceId(), lapMs, replay });
+  }
+
+  private async call<T>(url: string, body: unknown): Promise<T> {
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const key = creatorKey();
+    if (key) headers['x-creator-key'] = key;
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new ChallengeError("Can't reach the server. Check your connection and try again");
+    }
+    const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+    if (!data) throw new ChallengeError('Racing the creator is not available here');
+    if (!res.ok) throw new ChallengeError(data.error ?? `Something went wrong (${res.status})`);
+    return data;
+  }
+}

@@ -1,5 +1,5 @@
 /**
- * The scores and challenge tables. Mirrors db/migrations/*.sql, in order (a test keeps them
+ * The scores, challenge and creator tables. Mirrors db/migrations/*.sql, in order (a test keeps them
  * the same). api/scores.ts runs these on first use, and they are all
  * "if not exists", so it's safe on every cold start and on an existing table.
  */
@@ -46,4 +46,22 @@ export const SCHEMA_STATEMENTS: string[] = [
   unique (code, device_hash, attempt)
 )`,
   `create index if not exists challenge_attempts_ip_recent_idx on challenge_attempts (ip_hash, created_at)`,
+  // 0004: race the creator (src/shared/creatorApi.ts)
+  `create table if not exists creator_ghosts (
+  track_id   text        not null check (char_length(track_id) between 1 and 40),
+  ruleset    text        not null,
+  lap_ms     integer     not null check (lap_ms between 1000 and 1800000),
+  replay     jsonb       not null,
+  ghost      jsonb       not null,
+  updated_at timestamptz not null default now(),
+  primary key (track_id, ruleset)
+)`,
+  `create table if not exists creator_pings (
+  id          bigint generated always as identity primary key,
+  code        text        not null,
+  device_hash text        not null,
+  ip_hash     text        not null,
+  created_at  timestamptz not null default now()
+)`,
+  `create index if not exists creator_pings_recent_idx on creator_pings (created_at)`,
 ];

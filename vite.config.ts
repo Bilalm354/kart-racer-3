@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  // `npx tsx scripts/dev-api.ts` serves challenges locally (in memory)
-  server: { proxy: { '/api/challenges': 'http://localhost:8787' } },
+  // `npx tsx scripts/dev-api.ts` serves challenges and the creator API locally (in memory)
+  server: { proxy: { '/api/challenges': 'http://localhost:8787', '/api/creator': 'http://localhost:8787' } },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2500,
