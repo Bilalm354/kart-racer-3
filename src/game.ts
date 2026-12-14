@@ -5,7 +5,7 @@ import { Sound } from './audio/sound';
 import { Input, isTouchDevice } from './core/input';
 import { ChaseCamera } from './render/chaseCamera';
 import { ItemBoxView } from './render/itemBoxes';
-import { DRIFT_COLORS, ParticleSystem, SkidMarks } from './render/effects';
+import { COMBO_PINK, COMBO_PURPLE, DRIFT_COLORS, ParticleSystem, SkidMarks } from './render/effects';
 import { KART_COLORS, KartModel } from './render/kartModel';
 import { buildScenery, type Scenery } from './render/scenery';
 import { GhostRecorder, ghostPoseAt, type GhostLap, type GhostPose } from './sim/ghost';
@@ -330,7 +330,7 @@ export class Game {
       // a challenge try can't be restarted halfway, only quit
       if (this.screen === 'race' && this.gameMode !== 'challenge' && this.gameMode !== 'live') this.startRace(this.gameMode);
     };
-    this.input.onAccelPress = () => {
+    this.input.onStartPress = () => {
       if (this.screen === 'race' && !this.paused && this.sim.player) {
         this.replay?.pressStart();
         this.sim.pressStart(this.sim.player);
@@ -426,6 +426,8 @@ export class Game {
     on('#challenge [data-action="close"]', () => this.challenge.close());
     on('[data-action="menu"]', () => this.toTitle());
     on('[data-action="fullscreen"]', () => toggleFullscreen());
+    on('[data-action="more"]', () => this.ui.titleMore(true));
+    on('[data-action="less"]', () => this.ui.titleMore(false));
     $('#pause-btn').addEventListener('click', () => this.setPaused(true));
     // Escape closes the info dialogs (in a race it pauses and resumes, see input.ts)
     window.addEventListener('keydown', (e) => {
@@ -609,10 +611,12 @@ export class Game {
     this.screen = 'title';
     this.paused = false;
     window.clearTimeout(this.finishTimer);
+    this.ui.titleMore(false, false);
     this.ui.show('title');
     this.ui.setRacing(false, this.touch);
     this.ui.showHint(false);
     this.ui.startHint(null);
+    this.ui.startCue(false);
     this.ui.warn(null);
     this.ui.boostVignette(false);
     this.ui.setTitlePb(this.pb.totalMs);
@@ -682,7 +686,8 @@ export class Game {
     this.ui.resetPlace();
     this.ui.boostVignette(false);
     this.ui.warn(null);
-    this.ui.startHint(this.touch ? 'Tap the screen on GO! for a boost' : 'Press ↑ just as GO! appears for a boost');
+    this.ui.startHint(this.touch ? 'Tap BOOST right on GO! for a rocket start' : 'Press Shift right on GO! for a rocket start');
+    this.ui.startCue(true);
     this.ui.showHint(!this.input.touchActive);
     this.ui.setupStrip(this.sim.racers.map((r) => ({ color: r.spec.color, you: r === this.sim.player })), laps);
     this.stripTimer = 0;
@@ -866,6 +871,7 @@ export class Game {
 
   private onStart(r: StartResult) {
     this.ui.startHint(null);
+    this.ui.startCue(false);
     if (r.grade === 'early') {
       this.sound.stall();
       this.ui.toast('Too early! Engine stalled', 1300);
@@ -1128,7 +1134,10 @@ export class Game {
       });
       if (this.gameMode === 'race' || this.gameMode === 'live') this.ui.setPlace(p.place);
       this.ui.setItems(p.items);
-      this.ui.boostVignette(k.boostPower > 0.3);
+      const level = k.boostTime > 0 && k.boostStrength > 1.3 ? 3 : k.boostTime > 0 && k.boostStrength > 1.1 ? 2 : 1;
+      const next = p.comboTimer > 0 && p.items > 0 && p.comboLevel < 3 ? p.comboLevel + 1 : 0;
+      this.ui.setCombo(next, level);
+      this.ui.boostVignette(k.boostPower > 0.3, level);
       // the key guide stays up on keyboards (and goes if they switch to touch)
       this.ui.showHint(!this.input.touchActive);
       this.ui.setBoost(k.boostTime > 0 ? Math.min(1, k.boostTime / ITEM_RULES.maxStack) : 0);
@@ -1229,14 +1238,15 @@ export class Game {
 
     // Boost exhaust
     if (v.boostPower > 0.1) {
-      const hot = v.boostTime > 0.8;
+      // x2 / x3 item combos burn pink / purple
+      const color = v.boostStrength > 1.3 ? COMBO_PURPLE : v.boostStrength > 1.1 ? COMBO_PINK : v.boostTime > 0.8 ? DRIFT_COLORS[1] : DRIFT_COLORS[2];
       for (const e of model.exhausts) {
         const p = toWorld(e.x, e.y, e.z - 0.6);
         for (let n = 0; n < 2; n++) {
           this.sparks.emit(
             p.x, p.y, p.z,
             back.x * 6 + (r() - 0.5), (r() - 0.2) * 1.5, back.z * 6 + (r() - 0.5),
-            hot ? DRIFT_COLORS[1] : DRIFT_COLORS[2], 0.35 + r() * 0.2, 0.18 + r() * 0.1,
+            color, 0.35 + r() * 0.2, 0.18 + r() * 0.1,
           );
         }
       }

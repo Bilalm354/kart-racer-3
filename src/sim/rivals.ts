@@ -18,7 +18,7 @@ const LEVELS: Record<Difficulty, { speed: [number, number, number]; pace: number
   easy: { speed: [0.87, 0.845, 0.86], pace: 0.86, drift: 0.4, rocket: 0, items: 0.2 },
   medium: { speed: [0.94, 0.91, 0.93], pace: 0.93, drift: 0.85, rocket: 0.35, items: 0.6 },
   // need clean drifts and boosts to beat
-  hard: { speed: [0.985, 0.95, 0.98], pace: 0.99, drift: 1, rocket: 0.8, items: 1 },
+  hard: { speed: [0.965, 0.94, 0.95], pace: 0.99, drift: 1, rocket: 0.8, items: 1 },
 };
 
 export function rivalSpecs(difficulty: Difficulty, colors: number[]): RacerSpec[] {

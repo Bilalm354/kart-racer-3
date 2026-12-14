@@ -5,11 +5,11 @@ export const TRACK_RULES: Record<string, TrackRule> = {
   "meadow-loop": {
     "laps": 3,
     "minLapMs": 19800,
-    "ruleset": "a7889d75"
+    "ruleset": "3a01963b"
   },
   "dune-canyon": {
     "laps": 3,
     "minLapMs": 19600,
-    "ruleset": "7fa4d20c"
+    "ruleset": "2570b40d"
   }
 };

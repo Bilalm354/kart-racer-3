@@ -84,7 +84,10 @@ export interface Racer {
   /** item button held last step, so holding it fires once */
   itemHeld: boolean;
   /** seconds until this kart can take another box */
-  pickupCooldown: number;
+  /** level of the last item boost fired: 1, 2 (x2) or 3 (x3); 0 before any */
+  comboLevel: number;
+  /** seconds left in which another tap chains into the next combo level */
+  comboTimer: number;
 }
 
 export type SimEvent =
@@ -92,7 +95,7 @@ export type SimEvent =
   | { racer: number; kind: 'race'; e: RaceEvent }
   | { racer: number; kind: 'start'; e: StartResult }
   | { racer: number; kind: 'bump'; impact: number; withKart: boolean }
-  | { racer: number; kind: 'item'; e: 'pickup' | 'use'; box?: number };
+  | { racer: number; kind: 'item'; e: 'pickup' | 'use'; box?: number; level?: number };
 
 /** Checkpoints per lap used by every race in the game (and replays). */
 export const RACE_CHECKPOINTS = 16;
@@ -154,7 +157,8 @@ export class RaceSim {
       seed: index * 1.7 + 0.3,
       items: 0,
       itemHeld: false,
-      pickupCooldown: 0,
+      comboLevel: 0,
+      comboTimer: 0,
     }));
     this.placeOnGrid();
   }
@@ -250,13 +254,19 @@ export class RaceSim {
           : playerInput;
       r.lastInput = input;
       const k = r.kart;
-      // a fresh press of the item button fires one stored boost
+      // a fresh press of the item button fires one stored boost; a quick
+      // second or third tap chains it into a stronger x2 / x3 boost
       const itemPressed = !!input.item && !r.itemHeld;
       r.itemHeld = !!input.item;
+      r.comboTimer = Math.max(0, r.comboTimer - dt);
       if (itemPressed && r.items > 0 && r.finishTime === null) {
         r.items--;
-        addBoost(k, Math.min(ITEM_RULES.maxStack, Math.max(0, k.boostTime) + ITEM_RULES.boost));
-        events.push({ racer: r.index, kind: 'item', e: 'use' });
+        const level = r.comboTimer > 0 && r.comboLevel < 3 ? r.comboLevel + 1 : 1;
+        r.comboLevel = level;
+        r.comboTimer = level < 3 ? ITEM_RULES.comboWindow : 0;
+        const strength = ITEM_RULES.comboStrength[level - 1]!;
+        addBoost(k, Math.min(ITEM_RULES.maxStack, Math.max(0, k.boostTime) + ITEM_RULES.boost), strength);
+        events.push({ racer: r.index, kind: 'item', e: 'use', level });
         events.push({ racer: r.index, kind: 'kart', e: { type: 'boost', source: 'item', duration: ITEM_RULES.boost } });
       }
       const half = this.path.def.width / 2;
@@ -295,7 +305,6 @@ export class RaceSim {
   /** Boxes come back after a while; karts with room for one take it. */
   private updateBoxes(dt: number, events: SimEvent[]) {
     const R = ITEM_RULES.pickupRadius;
-    for (const r of this.racers) r.pickupCooldown = Math.max(0, r.pickupCooldown - dt);
     this.boxes.forEach((b, i) => {
       if (b.respawn > 0) {
         b.respawn = Math.max(0, b.respawn - dt);
@@ -305,9 +314,8 @@ export class RaceSim {
         const k = r.kart;
         if (Math.abs(k.x - b.x) > R || Math.abs(k.z - b.z) > R || hypot(k.x - b.x, k.z - b.z) > R) continue;
         // full up (or finished): drive straight through and leave it for someone else
-        if (r.ghostly || r.items >= ITEM_RULES.maxItems || r.finishTime !== null || r.pickupCooldown > 0) continue;
+        if (r.ghostly || r.items >= ITEM_RULES.maxItems || r.finishTime !== null) continue;
         r.items++;
-        r.pickupCooldown = ITEM_RULES.pickupCooldown;
         b.respawn = ITEM_RULES.respawn;
         events.push({ racer: r.index, kind: 'item', e: 'pickup', box: i });
         break;
@@ -338,7 +346,7 @@ export class RaceSim {
 
   /** The nearest box ahead worth steering for, as a lateral offset (or null). */
   private boxTarget(r: Racer): number | null {
-    if (r.items >= ITEM_RULES.maxItems || r.pickupCooldown > 0) return null;
+    if (r.items >= ITEM_RULES.maxItems) return null;
     let best: number | null = null;
     let bestCost = Infinity;
     for (const b of this.boxes) {
@@ -443,7 +451,9 @@ export class RaceSim {
    */
   driveLike(r: Racer, ai: AutopilotOptions & { itemSkill?: number; wander?: number }): KartInput {
     const skill = ai.itemSkill ?? 0;
-    const item = this.wantsItem(r, skill) && !r.itemHeld;
+    // skilled drivers chain stored boosts into a combo while the window is open
+    const chain = skill >= 0.7 && r.comboTimer > 0 && r.items > 0 && r.race.phase === 'racing';
+    const item = (chain || this.wantsItem(r, skill)) && !r.itemHeld;
     const wander = sin(this.time * 0.23 + r.seed * 2.1) * (ai.wander ?? 0);
     let lateralBias = (ai.lateralBias ?? 0) + wander;
     const box = skill >= 0.5 ? this.boxTarget(r) : null;

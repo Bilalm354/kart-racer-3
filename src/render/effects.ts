@@ -184,3 +184,7 @@ export const DRIFT_COLORS = [
   new Color(0xffa02e), // orange
   new Color(0xd36bff), // purple
 ] as const;
+
+/** Boost exhaust for x2 / x3 item combos. */
+export const COMBO_PINK = new Color(0xff4fa3);
+export const COMBO_PURPLE = new Color(0xb57bff);

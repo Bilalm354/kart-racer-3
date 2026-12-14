@@ -68,15 +68,15 @@ describe('stored boosts', () => {
     expect(sim.boxes[0]!.respawn).toBe(0);
   });
 
-  it('one box per group: right after a pickup the next box is left for others', () => {
+  it('takes every box it touches while it has room, even boxes close together', () => {
     const sim = setup();
     const you = sim.racers[0]!;
     onBox(sim, you, 0);
     sim.step(1 / 60, idle);
     onBox(sim, you, 1);
     sim.step(1 / 60, idle);
-    expect(you.items).toBe(1);
-    expect(sim.boxes[1]!.respawn).toBe(0);
+    expect(you.items).toBe(2);
+    expect(sim.boxes[1]!.respawn).toBeGreaterThan(0);
   });
 
   it('holds at most three, and a full kart drives through without taking the box', () => {
@@ -102,6 +102,51 @@ describe('stored boosts', () => {
     // boosts fired back to back add up, to a limit
     expect(you.kart.boostTime).toBeLessThanOrEqual(ITEM_RULES.maxStack);
     expect(you.kart.boostTime).toBeGreaterThan(ITEM_RULES.boost);
+  });
+
+  it('quick taps chain into x2 then x3; a slow tap starts again at x1', () => {
+    const sim = setup();
+    const you = sim.racers[0]!;
+    const go = { ...idle, throttle: 1 };
+    you.items = 3;
+    const levels: number[] = [];
+    const tap = () => {
+      for (const e of sim.step(1 / 60, { ...go, item: true })) if (e.kind === 'item' && e.e === 'use') levels.push(e.level!);
+      sim.step(1 / 60, go);
+    };
+    tap();
+    tap();
+    tap();
+    expect(levels).toEqual([1, 2, 3]);
+    expect(you.kart.boostStrength).toBe(ITEM_RULES.comboStrength[2]);
+    you.items = 2;
+    tap();
+    for (let i = 0; i < 60 * ITEM_RULES.comboWindow + 2; i++) sim.step(1 / 60, go);
+    tap();
+    expect(levels.slice(3)).toEqual([1, 1]);
+  });
+
+  it('an x3 combo is faster than three single boosts in a row', () => {
+    const top = (gap: number) => {
+      const sim = setup();
+      const you = sim.racers[0]!;
+      const go = { ...idle, throttle: 1 };
+      for (let i = 0; i < 60 * 4; i++) sim.step(1 / 60, go);
+      you.items = 3;
+      let best = 0;
+      for (let t = 0; t < 3; t++) {
+        sim.step(1 / 60, { ...go, item: true });
+        for (let i = 0; i < gap; i++) best = Math.max(best, forwardSpeed(you.kart), (sim.step(1 / 60, go), 0));
+      }
+      for (let i = 0; i < 120; i++) {
+        sim.step(1 / 60, go);
+        best = Math.max(best, forwardSpeed(you.kart));
+      }
+      return best;
+    };
+    const combo = top(3);
+    const singles = top(Math.ceil(60 * ITEM_RULES.comboWindow) + 2);
+    expect(combo).toBeGreaterThan(singles * 1.04);
   });
 
   it('a stored boost takes the kart past its normal top speed', () => {

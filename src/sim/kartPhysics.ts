@@ -105,10 +105,10 @@ export const TUNING = {
   driftMinSpeed: 11,
   driftKeepSpeed: 7,
   /** drift circle radius (m) when steering into the drift, neutral, and out of it */
-  driftRadiusIn: 14,
-  driftRadius: 30,
-  driftRadiusOut: 75,
-  driftChargeThresholds: [0.7, 1.55, 2.5] as const,
+  driftRadiusIn: 16.5,
+  driftRadius: 36,
+  driftRadiusOut: 90,
+  driftChargeThresholds: [0.6, 1.35, 2.2] as const,
   driftBoostDurations: [0, 0.55, 0.95, 1.45] as const,
   /**
    * Drift boosts give this share of the full boost speed: enough to reward a
