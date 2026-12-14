@@ -174,11 +174,11 @@ Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), a
 
 ## Race the creator
 
-**Challenge → Race the creator** puts you on a track against the best lap of the person who made the game: one lap from a standing start, their ghost alongside. Afterwards, **Challenge Bilal** turns your lap into a normal challenge (it counts as your first try) and pings the owner on Discord with the link.
+**Challenge → Race the creator** puts you on a track against the best lap of the person who made the game: one lap from a standing start, their ghost alongside. Afterwards, **Challenge Bilal** turns your lap into a normal challenge (it counts as your first try) and sends the owner a phone push with the link.
 
 - The owner's laps come from their own device: opening the game once with `?creator=<CREATOR_KEY>` marks it, and from then on its fastest 1-lap runs (challenge tries, races against itself, and the first lap of a Time Trial) are re-simulated by the server and kept per track (`POST /api/creator/ghost`).
 - Pings (`POST /api/creator/challenge`, `src/shared/creatorApi.ts`) need a finished, verified lap against the owner's ghost, are limited to one per visitor an hour and 20 a day in total, and stop with `CREATOR_PINGS=off`. The message carries only the name the player typed.
-- Server env: `CREATOR_KEY` (a long random string), `DISCORD_WEBHOOK_URL`, optional `CREATOR_NAME` (default Bilal) and `CREATOR_PINGS`.
+- Server env: `CREATOR_KEY` (a long random string) and where pings go: `NTFY_TOPIC` (an [ntfy.sh](https://ntfy.sh) topic: a free push app, no account) and/or `DISCORD_WEBHOOK_URL`. Optional `CREATOR_NAME` (default Bilal) and `CREATOR_PINGS`. `POST /api/creator/test` with the key sends a test ping.
 
 ## Roadmap
 
