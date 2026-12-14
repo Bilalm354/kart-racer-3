@@ -4,21 +4,12 @@
  * Neon integration in the Vercel Marketplace; without it the endpoint
  * answers 503 and the game keeps scores on the device.
  */
-import { neon } from '@neondatabase/serverless';
-import { SCHEMA_STATEMENTS } from '../src/shared/schema.js';
 import { handleScores, type Db } from '../src/shared/scoresApi.js';
+import { connect } from './_neon.js';
 
 function neonDb(url: string): Db {
-  const sql = neon(url);
-  // Create the table the first time this function instance runs (idempotent).
-  let ready: Promise<unknown> | null = null;
-  const ensure = () =>
-    (ready ??= (async () => {
-      for (const q of SCHEMA_STATEMENTS) await sql.query(q); // in order: the indexes need the table
-    })().catch((e) => {
-      ready = null;
-      throw e;
-    }));
+  // creates the tables the first time this function instance runs (idempotent)
+  const { sql, ensure } = connect(url);
   return {
     async top(trackId, ruleset, limit) {
       await ensure();

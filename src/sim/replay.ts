@@ -1,3 +1,4 @@
+import { GhostRecorder, type GhostLap } from './ghost.js';
 import type { KartInput } from './kartPhysics.js';
 import { RACE_CHECKPOINTS, RaceSim } from './raceSim.js';
 import { placePads } from '../track/pads.js';
@@ -106,6 +107,13 @@ export function replayProblem(r: unknown, trackId: string, maxSteps: number): st
   return null;
 }
 
+export interface RunReplayOptions {
+  /** laps in the race (default: the track's own; challenges are 1 lap) */
+  laps?: number;
+  /** also record the run's best lap as a ghost, the way the game does */
+  ghost?: boolean;
+}
+
 /**
  * Re-simulate a time trial from its replay. Stops when the kart finishes, the
  * inputs run out or after `maxSteps` steps, whichever is first.
@@ -115,10 +123,11 @@ export function runReplay(
   replay: Replay,
   countdown = RACE_COUNTDOWN_S,
   maxSteps = Infinity,
-): { finished: boolean; lapTimes: number[]; totalMs: number; steps: number } {
+  opts: RunReplayOptions = {},
+): { finished: boolean; lapTimes: number[]; totalMs: number; steps: number; ghost?: GhostLap } {
   const path = new TrackPath(def);
   const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'replay', color: 0, ai: null }], {
-    laps: def.laps,
+    laps: opts.laps ?? def.laps,
     checkpoints: RACE_CHECKPOINTS,
     countdown,
   });
@@ -126,6 +135,10 @@ export function runReplay(
   const dt = 1 / replay.hz;
   let step = 0;
   const runs = replay.runs;
+  // ghost of the fastest lap: sampled after each racing step, as game.ts does
+  const rec = opts.ghost ? new GhostRecorder() : null;
+  let ghost: GhostLap | undefined;
+  let laps = 0;
   for (let r = 0; r + 2 < runs.length && you.finishTime === null && step < maxSteps; r += 3) {
     const count = runs[r]!;
     const buttons = runs[r + 1]!;
@@ -139,8 +152,19 @@ export function runReplay(
     for (let i = 0; i < count && you.finishTime === null && step < maxSteps; i++, step++) {
       if (step === replay.startPress) sim.pressStart(you);
       sim.step(dt, input);
+      if (!rec) continue;
+      const done = you.race.lapTimes;
+      if (done.length > laps) {
+        const lapMs = done[laps++]!;
+        if (!ghost || lapMs < ghost.lapMs) ghost = rec.finish(lapMs);
+        rec.reset();
+      }
+      if (you.race.phase === 'racing') {
+        const k = you.kart;
+        rec.record(you.race.currentLapTime, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir });
+      }
     }
   }
   const lapTimes = [...you.race.lapTimes];
-  return { finished: you.finishTime !== null, lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0), steps: step };
+  return { finished: you.finishTime !== null, lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0), steps: step, ghost };
 }
