@@ -193,6 +193,12 @@ describe('discord webhook', () => {
     expect(pingText({ ...base, lapMs: 29_000 })).toContain('1.000s faster than you');
     expect(pingText({ ...base, lapMs: 30_000 })).toContain('dead level');
   });
+
+  it('adds the live race link when the visitor waits in one', () => {
+    const base = { player: 'Bo', trackId: meadow.id, creatorLapMs: 30_000, lapMs: 29_000, url: 'u' };
+    expect(pingText(base)).not.toContain('live');
+    expect(pingText({ ...base, liveUrl: 'https://x/?r=KQXT' })).toContain('live in the next 10 minutes: https://x/?r=KQXT');
+  });
 });
 
 describe('ntfy and test pings', () => {

@@ -35,6 +35,11 @@ import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
 import { ChallengeFlow } from './ui/challengeFlow';
 import { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
+import { LiveFlow, type LiveRaceStart } from './ui/liveFlow';
+import { PoseBuffer } from './services/poseBuffer';
+import {
+  LIVE_LAPS, POSE_HZ, POSES_PER_FRAME, RECONNECT_GRACE_MS, RIVAL_DELAY_S, type LivePose,
+} from './shared/liveProtocol';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
@@ -44,7 +49,7 @@ type Screen = 'title' | 'race' | 'finished';
  * challenge: a 1-lap time trial against the leader's ghost (ui/challengeFlow.ts);
  * creator: the same against the game's creator's best lap (ui/creatorFlow.ts)
  */
-export type GameMode = 'race' | 'timetrial' | 'challenge' | 'creator';
+export type GameMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live';
 const ONE_LAP: readonly GameMode[] = ['challenge', 'creator'];
 
 const params = new URLSearchParams(location.search);
@@ -52,6 +57,33 @@ const params = new URLSearchParams(location.search);
 const BOT = params.has('bot');
 /** ?bot=0 drives without using boost boxes (a slower lap, for e2e) */
 const BOT_ITEM_SKILL = params.get('bot') ? Number(params.get('bot')) : 1;
+
+/** Takes the wheel of a live rival who drops out (ghostly: it can't touch you). */
+const STAND_IN = rivalSpecs('hard', [0])[0]!.ai!;
+/** steps between pose samples sent to a live rival */
+const POSE_EVERY = Math.round(1 / STEP / POSE_HZ);
+/** no input: a live race keeps going while the pause menu is open */
+const IDLE_INPUT = { throttle: 0, brake: 0, steer: 0, drift: false, item: false };
+
+/** A live race in progress (GameMode 'live'). */
+interface LiveRace {
+  /** Date.now() at which the countdown starts, so both phones say GO together */
+  countdownAt: number;
+  started: boolean;
+  rival: Racer;
+  rivalName: string;
+  buffer: PoseBuffer;
+  /** Date.now() of the last pose from the rival */
+  lastPoseAt: number;
+  /** the AI took over the rival */
+  ai: boolean;
+  outbox: LivePose[];
+  /** steps simulated since the countdown started */
+  ticks: number;
+  steps: number;
+  /** Date.now() we finished, to stop sending poses a little after */
+  finishedAt: number | null;
+}
 
 /** The player's slot on the title screen, where everyone is driven by AI. */
 const ATTRACT_DRIVER = { speed: 1, pace: 0.99, rocketStart: 0, wander: 0.5, drift: true };
@@ -97,6 +129,8 @@ export class Game {
   private readonly touch = isTouchDevice();
   private challenge!: ChallengeFlow;
   private creator!: CreatorFlow;
+  private live!: LiveFlow;
+  private liveRace: LiveRace | null = null;
 
   private screen: Screen = 'title';
   private gameMode: GameMode = 'race';
@@ -109,6 +143,7 @@ export class Game {
   private readonly ghostView = createKartState();
 
   private accumulator = 0;
+  private livePauseMenu = false;
   private lastFrame = 0;
   private time = 0;
   private wrongWay = 0;
@@ -251,7 +286,7 @@ export class Game {
     return [mine, ...KART_COLORS.map((_, i) => i).filter((i) => i !== mine)];
   }
 
-  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean }) {
+  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; gridSize?: number }) {
     const w = this.world;
     this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, ...opts });
     for (const m of this.models) {
@@ -293,7 +328,7 @@ export class Game {
     };
     this.input.onRestart = () => {
       // a challenge try can't be restarted halfway, only quit
-      if (this.screen === 'race' && this.gameMode !== 'challenge') this.startRace(this.gameMode);
+      if (this.screen === 'race' && this.gameMode !== 'challenge' && this.gameMode !== 'live') this.startRace(this.gameMode);
     };
     this.input.onAccelPress = () => {
       if (this.screen === 'race' && !this.paused && this.sim.player) {
@@ -322,7 +357,38 @@ export class Game {
     on('[data-action="resume"]', () => this.setPaused(false));
     on('[data-action="restart"]', () => this.startRace(this.gameMode));
     on('[data-action="quit"]', () => this.toTitle());
-    on('[data-action="again"]', () => (this.gameMode === 'challenge' ? this.challenge.raceAgain() : this.startRace(this.gameMode)));
+    on('[data-action="again"]', () => {
+      if (this.gameMode === 'challenge') this.challenge.raceAgain();
+      else if (this.gameMode === 'live') this.live.rematch();
+      else this.startRace(this.gameMode);
+    });
+    this.live = new LiveFlow(ui, {
+      tracks: this.tracks,
+      currentTrackId: () => this.world.def.id,
+      selectTrack: (id) => this.selectTrack(id),
+      name: () => this.settings.name,
+      setName: (name) => {
+        this.settings.name = name;
+        saveSettings(this.settings);
+      },
+      startLive: (start) => this.startRace('live', start),
+      roomChanged: () => this.liveRoomChanged(),
+      rivalPoses: (p) => {
+        const lr = this.liveRace;
+        if (!lr) return;
+        lr.buffer.push(p);
+        lr.lastPoseAt = Date.now();
+      },
+      toast: (t) => ui.toast(t, 3500),
+    });
+    on('[data-action="live-open"]', () => {
+      this.challenge.close();
+      this.live.open();
+    });
+    on('[data-action="live-create"]', () => this.live.create());
+    on('[data-action="live-ready"]', () => this.live.toggleReady());
+    on('[data-action="live-share"]', () => void this.live.share());
+    on('#live [data-action="close"]', () => this.live.leave());
     this.creator = new CreatorFlow(ui, {
       tracks: this.tracks,
       selectTrack: (id) => this.selectTrack(id),
@@ -331,6 +397,10 @@ export class Game {
       openChallenge: (view, note) => {
         this.toTitle();
         this.challenge.adopt(view, note);
+      },
+      // on top of the new challenge's lobby, which is there when they leave
+      waitLive: (code, trackId, creatorName) => {
+        this.live.waitForCreator(code, trackId, creatorName);
       },
     });
     this.challenge = new ChallengeFlow(ui, {
@@ -362,6 +432,7 @@ export class Game {
       if (e.key !== 'Escape') return;
       const top = ui.topDialog();
       if (top === 'how' || top === 'leaderboard' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
+      else if (top === 'live') this.live.leave();
     });
     document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
 
@@ -524,6 +595,14 @@ export class Game {
       history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
       void this.challenge.openCode(code);
     }
+    // a live race invite: ?r=KQXT
+    const room = normalizeCode(params.get('r'));
+    if (room) {
+      params.delete('r');
+      const q = params.toString();
+      history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
+      this.live.openCode(room);
+    }
   }
 
   private toTitle() {
@@ -542,10 +621,13 @@ export class Game {
     this.input.clear();
     this.celebrate = 0;
     document.body.classList.remove('winner');
+    if (this.live.inRoom) this.live.leave();
+    this.liveRace = null;
+    this.livePauseMenu = false;
     this.setupAttract();
   }
 
-  private startRace(mode: GameMode) {
+  private startRace(mode: GameMode, liveStart?: LiveRaceStart) {
     // don't leave focus on a menu button that is about to hide
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.sound.unlock();
@@ -558,19 +640,45 @@ export class Game {
     const colors = this.colorOrder();
     const you: RacerSpec = { name: this.settings.name || 'You', color: colors[0]!, ai: null };
     const difficulty = this.settings.difficulty;
-    const specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
-    const laps = ONE_LAP.includes(mode) ? CHALLENGE_LAPS : this.world.def.laps;
-    this.newSim(specs, { laps, countdown: RACE_COUNTDOWN_S, rubberBand: mode === 'race' && difficulty === 'easy' });
+    let specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
+    if (liveStart) {
+      // racer 0 is always this phone; the grid slots match the room's seats on both phones
+      you.gridSlot = liveStart.slot;
+      specs = [you, { name: liveStart.rivalName, color: colors[1]!, ai: null, remote: true, gridSlot: 1 - liveStart.slot }];
+    }
+    const laps = liveStart ? LIVE_LAPS : ONE_LAP.includes(mode) ? CHALLENGE_LAPS : this.world.def.laps;
+    this.newSim(specs, {
+      laps,
+      countdown: RACE_COUNTDOWN_S,
+      rubberBand: mode === 'race' && difficulty === 'easy',
+      gridSize: liveStart ? 2 : undefined,
+    });
+    this.livePauseMenu = false;
+    this.liveRace = liveStart
+      ? {
+          countdownAt: liveStart.countdownAt,
+          started: false,
+          rival: this.sim.racers[1]!,
+          rivalName: liveStart.rivalName,
+          buffer: new PoseBuffer(),
+          lastPoseAt: liveStart.countdownAt + RACE_COUNTDOWN_S * 1000,
+          ai: false,
+          outbox: [],
+          ticks: 0,
+          steps: 0,
+          finishedAt: null,
+        }
+      : null;
     this.recorder.reset();
     this.replay = mode !== 'race' ? new ReplayRecorder(this.world.def.id, this.world.ruleset) : null;
-    $('#pause [data-action="restart"]').classList.toggle('hidden', mode === 'challenge');
+    $('#pause [data-action="restart"]').classList.toggle('hidden', mode === 'challenge' || mode === 'live');
     this.wrongWay = 0;
     this.chase.orbit = 0;
     this.chase.snap();
     this.input.clear();
     this.ui.show('none');
     this.ui.setRacing(true, this.touch);
-    this.ui.setHudMode(mode === 'race', specs.length, ONE_LAP.includes(mode) ? 'To beat' : 'Best lap');
+    this.ui.setHudMode(mode === 'race' || mode === 'live', specs.length, ONE_LAP.includes(mode) ? 'To beat' : 'Best lap');
     this.ui.resetPlace();
     this.ui.boostVignette(false);
     this.ui.warn(null);
@@ -583,7 +691,9 @@ export class Game {
 
   private setPaused(p: boolean) {
     if (this.screen !== 'race') return;
-    this.paused = p;
+    // a live race can't stop for one player: the menu opens, the kart coasts
+    this.paused = p && this.gameMode !== 'live';
+    this.livePauseMenu = p && this.gameMode === 'live';
     this.ui.overlay('pause', p);
     this.input.clear();
     this.lastFrame = performance.now();
@@ -647,6 +757,33 @@ export class Game {
   }
 
   private frame(dt: number) {
+    const lr = this.liveRace;
+    if (lr && !lr.started && this.screen === 'race') {
+      const late = (Date.now() - lr.countdownAt) / 1000;
+      if (late < 0) {
+        // both phones wait for the room's start time
+        this.accumulator = 0;
+        this.render(dt);
+        return;
+      }
+      lr.started = true;
+    }
+    if (lr && lr.started && this.screen !== 'title') {
+      // A live race runs on the wall clock, not on frames: a slow or busy phone
+      // catches up instead of falling behind its rival (a late start too).
+      this.accumulator = (Date.now() - lr.countdownAt) / 1000 - lr.ticks * STEP;
+      let steps = 0;
+      while (this.accumulator >= STEP && steps < MAX_STEPS * 6) {
+        this.tick(STEP);
+        lr.ticks++;
+        this.accumulator -= STEP;
+        steps++;
+      }
+      this.accumulator = Math.min(this.accumulator, STEP);
+      this.render(dt);
+      this.watchPerformance(dt);
+      return;
+    }
     if (!this.paused) {
       this.accumulator += dt;
       let steps = 0;
@@ -669,8 +806,12 @@ export class Game {
     // (the ?bot autopilot too: the e2e test submits its time trial).
     const playerInput = !driving
       ? null
-      : quantizeInput(BOT ? this.sim.driveLike(p0, { itemSkill: BOT_ITEM_SKILL }) : this.input.read());
+      : this.livePauseMenu
+        ? IDLE_INPUT
+        : quantizeInput(BOT ? this.sim.driveLike(p0, { itemSkill: BOT_ITEM_SKILL }) : this.input.read());
+    if (this.liveRace) this.feedRival(this.liveRace);
     const events = this.sim.step(dt, playerInput);
+    if (this.liveRace) this.sendPose(this.liveRace);
     if (recording) this.replay!.record(this.player.lastInput);
     if (this.screen !== 'title') {
       for (const e of events) this.onSimEvent(e);
@@ -683,6 +824,9 @@ export class Game {
       // keep the results list fresh as rivals cross the line
       if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
         this.showRaceResults();
+      }
+      if (this.resultsShown && this.liveRace?.ai && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
+        this.showLiveResults();
       }
     }
     this.time += dt;
@@ -761,7 +905,7 @@ export class Game {
   private onRaceEvent(e: RaceEvent) {
     const race = this.player.race;
     const tt = this.gameMode === 'timetrial';
-    const solo = this.gameMode !== 'race';
+    const solo = this.gameMode !== 'race' && this.gameMode !== 'live';
     switch (e.type) {
       case 'countdown':
         this.ui.callout(String(e.value), 'big', 900);
@@ -798,7 +942,11 @@ export class Game {
         this.screen = 'finished';
         this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish() };
         this.replay = null;
-        const place = this.player.place;
+        if (this.liveRace) {
+          this.liveRace.finishedAt = Date.now();
+          this.live.finished(e.totalMs, e.lapTimes, this.lastResult.replay);
+        }
+        const place = this.liveRace ? this.livePlace() : this.player.place;
         this.ui.callout(solo ? 'FINISH!' : place === 1 ? 'YOU WIN!' : `${UI.ordinal(place)}!`, 'big', 1600);
         if (!solo && place <= 3) this.celebrate = place === 1 ? 3 : 1.5;
         let newPb = false;
@@ -826,6 +974,8 @@ export class Game {
             void this.creator.finished(e.lapTimes[0]!, replay);
           } else if (this.gameMode === 'challenge') {
             void this.challenge.finished(e.lapTimes[0]!, replay);
+          } else if (this.gameMode === 'live') {
+            this.showLiveResults();
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
             void this.leaderboard.top(this.world.def.id, this.world.ruleset, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
@@ -847,6 +997,77 @@ export class Game {
       you: r === this.player,
     }));
     this.ui.showRaceResults(standings, this.player.race.lapTimes);
+  }
+
+  // ---------------------------------------------------------------- live
+
+  /** Before each step: put the rival where their phone says, a little in the past; or let the AI drive. */
+  private feedRival(lr: LiveRace) {
+    const r = lr.rival;
+    if (!r.spec.remote) return;
+    const slot = this.live.rivalSlot;
+    const gone = !slot || slot.left || Date.now() - lr.lastPoseAt > RECONNECT_GRACE_MS;
+    if (r.race.phase === 'racing' && gone && r.finishTime === null) {
+      this.sim.takeOver(r, STAND_IN);
+      lr.ai = true;
+      this.ui.toast(`${lr.rivalName} lost connection. The AI drives for them.`, 3000);
+      return;
+    }
+    const p = lr.buffer.sample(this.sim.sinceGo - RIVAL_DELAY_S);
+    const k = r.kart;
+    this.sim.setRemotePose(r, p ?? { x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: 0, drift: 0 });
+  }
+
+  /** After each step: sample our kart 20 times a second, send three at a time. */
+  private sendPose(lr: LiveRace) {
+    const p = this.player;
+    if (p.race.phase === 'countdown') return;
+    // a few seconds after the finish is enough for the rival to see us cross the line
+    if (lr.finishedAt !== null && Date.now() - lr.finishedAt > 5000) return;
+    if (lr.steps++ % POSE_EVERY !== 0) return;
+    const k = p.kart;
+    lr.outbox.push({ t: this.sim.sinceGo, x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: forwardSpeed(k), drift: k.driftDir, progress: this.sim.progress(p) });
+    if (lr.outbox.length >= POSES_PER_FRAME) {
+      this.live.sendPoses(lr.outbox);
+      lr.outbox = [];
+    }
+  }
+
+  /** 1 or 2, from our finish and the rival's time. */
+  private livePlace(): number {
+    const lr = this.liveRace;
+    const mine = this.player.finishTime;
+    if (!lr || mine === null) return this.player.place;
+    const theirs = this.rivalTimeMs(lr);
+    return theirs !== null && theirs < mine * 1000 ? 2 : 1;
+  }
+
+  /** The rival's race time in ms once they've finished: the AI's, or the one their phone reported (checked when their replay arrives). */
+  private rivalTimeMs(lr: LiveRace): number | null {
+    if (lr.ai) return lr.rival.finishTime === null ? null : lr.rival.race.lapTimes.reduce((a, b) => a + b, 0);
+    if (this.live.rival.checked === 'bad' || this.live.rivalSlot?.left) return null;
+    return this.live.rival.ms;
+  }
+
+  private liveRoomChanged() {
+    if (this.resultsShown && this.gameMode === 'live') this.showLiveResults();
+  }
+
+  private showLiveResults() {
+    const lr = this.liveRace;
+    if (!lr) return;
+    const p = this.player;
+    const mine = p.finishTime === null ? null : p.race.lapTimes.reduce((a, b) => a + b, 0);
+    const theirs = this.rivalTimeMs(lr);
+    const rows = [
+      { name: this.settings.name || 'You', color: p.spec.color, timeMs: mine, you: true },
+      { name: lr.ai ? `${lr.rivalName} (AI)` : lr.rivalName, color: lr.rival.spec.color, timeMs: theirs, you: false },
+    ];
+    // finished first; a rival with no time yet goes below
+    rows.sort((a, b) => (a.timeMs ?? Infinity) - (b.timeMs ?? Infinity));
+    this.ui.showRaceResults(rows, p.race.lapTimes);
+    $('#submit-status').textContent = this.live.resultNote(lr.rivalName, lr.ai);
+    this.ui.resultButtons('Rematch', false);
   }
 
   // ---------------------------------------------------------------- render
@@ -905,7 +1126,7 @@ export class Game {
         bestLapMs: this.gameMode === 'challenge' ? this.challenge.leaderLapMs : this.gameMode === 'creator' ? this.creator.lapMs : this.pb.bestLapMs,
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
       });
-      if (this.gameMode === 'race') this.ui.setPlace(p.place);
+      if (this.gameMode === 'race' || this.gameMode === 'live') this.ui.setPlace(p.place);
       this.ui.setItems(p.items);
       this.ui.boostVignette(k.boostPower > 0.3);
       // the key guide stays up on keyboards (and goes if they switch to touch)
@@ -927,7 +1148,7 @@ export class Game {
     const p = this.player;
     this.ui.updateStrip(sim.racers.map((r) => Math.max(0, Math.min(1, sim.progress(r) / total))));
     this.stripTimer -= dt;
-    if (this.stripTimer > 0 || this.gameMode !== 'race') return;
+    if (this.stripTimer > 0 || (this.gameMode !== 'race' && this.gameMode !== 'live')) return;
     this.stripTimer = 0.25; // gaps update a few times a second so they're readable
     const order = sim.standings();
     const i = order.indexOf(p);
@@ -942,7 +1163,7 @@ export class Game {
     const race = this.race;
     // a challenge races the leader's ghost, racing the creator theirs; a time trial, your own best lap
     const g = this.gameMode === 'challenge' ? this.challenge.ghost : this.gameMode === 'creator' ? this.creator.ghost : this.ghostLap;
-    const show = !!g && !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race'
+    const show = !!g && !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race' && this.gameMode !== 'live'
       && race.phase === 'racing' && race.currentLapTime < g.lapMs / 1000 + 0.5;
     this.ghostModel.setVisible(show);
     if (!show || !g || !race) return;

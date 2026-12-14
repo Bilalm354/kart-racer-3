@@ -7,6 +7,7 @@
  * race in mode 'creator' and reports the finish.
  */
 import type { ChallengeView } from '../shared/challengesApi';
+import { randomCode } from '../shared/challengeRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { asGhost, ChallengeError } from '../services/challenges';
 import { CreatorClient, creatorKey, forgetCreatorKey, type CreatorChallenge, type CreatorView } from '../services/creator';
@@ -22,6 +23,8 @@ export interface CreatorHost {
   toast(text: string): void;
   /** show a challenge's lobby (the one just made from this lap) */
   openChallenge(view: ChallengeView, note: string): void;
+  /** wait in live room `code` for the owner, who was just pinged with its link */
+  waitLive(code: string, trackId: string, creatorName: string): void;
 }
 
 const rulesetOf = (trackId: string) => TRACK_RULES[trackId]?.ruleset ?? 'dev';
@@ -155,12 +158,17 @@ export class CreatorFlow {
     this.busy = true;
     $('#submit-status').textContent = 'Creating your challenge…';
     try {
-      const ch: CreatorChallenge = await this.client.challenge(last.trackId, rulesetOf(last.trackId), this.host.name(), last.lapMs, last.replay);
+      // a live room to wait in, in case the owner sees the ping straight away
+      const liveCode = randomCode();
+      const ch: CreatorChallenge = await this.client.challenge(last.trackId, rulesetOf(last.trackId), this.host.name(), last.lapMs, last.replay, liveCode);
       this.last = null;
       const name = ch.creatorName;
-      const note = ch.ping === 'sent'
-        ? `${name} has been sent your challenge! Share ${ch.code} with friends too.`
-        : ch.ping === 'limited'
+      if (ch.ping === 'sent') {
+        this.host.openChallenge(ch, `${name} has been sent your challenge! Share ${ch.code} with friends too.`);
+        this.host.waitLive(liveCode, last.trackId, name);
+        return;
+      }
+      const note = ch.ping === 'limited'
           ? `Challenge ${ch.code} made. ${name} was pinged recently, so send them the link with Share.`
           : `Challenge ${ch.code} made. Send ${name} the link with Share.`;
       this.host.openChallenge(ch, note);

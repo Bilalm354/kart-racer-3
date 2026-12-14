@@ -8,13 +8,14 @@
  *                                    (+ `creator: true` if x-creator-key is right)
  *   POST /api/creator/ghost          { trackId, ruleset, lapMs, replay } with x-creator-key:
  *                                    kept if it's the owner's fastest lap there
- *   POST /api/creator/challenge      { trackId, ruleset, name, deviceId, lapMs, replay }:
+ *   POST /api/creator/challenge      { trackId, ruleset, name, deviceId, lapMs, replay, liveCode? }:
  *                                    a normal challenge with that lap as attempt 1, then a ping
+ *                                    (with a ?r= link to the live room the visitor waits in, if given)
  *
  * Every lap is re-simulated (verifyReplay.ts), so neither the owner's ghost
  * nor a visitor's time can be faked. Imports use .js: Node runs this file.
  */
-import { CHALLENGE_LAPS } from './challengeRules.js';
+import { CHALLENGE_LAPS, normalizeCode } from './challengeRules.js';
 import { handleChallenges, type ChallengeDb, type ChallengeView } from './challengesApi.js';
 import { MAX_REPLAY_BYTES, MAX_TOTAL_MS } from './scoreRules.js';
 import { clientIp, hashIp } from './scoresApi.js';
@@ -94,11 +95,12 @@ export function lapText(ms: number): string {
 }
 
 /** The Discord message. Only the name the player typed, no other personal data. */
-export function pingText(o: { player: string; trackId: string; lapMs: number; creatorLapMs: number; url: string }): string {
+export function pingText(o: { player: string; trackId: string; lapMs: number; creatorLapMs: number; url: string; liveUrl?: string }): string {
   const track = TRACKS.find((t) => t.id === o.trackId)?.name ?? o.trackId;
   const diff = o.lapMs - o.creatorLapMs;
   const vs = diff < 0 ? `${lapText(-diff)} faster than you` : diff > 0 ? `${lapText(diff)} behind you` : 'dead level with you';
-  return `🏁 **${o.player}** challenged you on ${track}: ${lapText(o.lapMs)} (${vs}). 3 tries each, 7 days.\n${o.url}`;
+  const live = o.liveUrl ? `\n🔴 Race them live in the next 10 minutes: ${o.liveUrl}` : '';
+  return `🏁 **${o.player}** challenged you on ${track}: ${lapText(o.lapMs)} (${vs}). 3 tries each, 7 days.\n${o.url}${live}`;
 }
 
 /** A Discord webhook: one POST, mentions switched off so a name can't ping anyone. */
@@ -277,7 +279,11 @@ export async function handleCreator(
     const allowed = await pingAllowed(db, opts, visitor, now);
     if (allowed === 'ok') {
       const link = `${url.origin}/?c=${view.code}`;
-      const sent = await opts.notify!(pingText({ player: view.board[0]?.name ?? 'Someone', trackId, lapMs: lapMs as number, creatorLapMs: target.lapMs, url: link }), link);
+      // the visitor waits in a live room (docs/multiplayer-plan.md, phase 3) for the owner to join
+      const live = normalizeCode(b.liveCode);
+      const liveUrl = live ? `${url.origin}/?r=${live}` : undefined;
+      // tapping the push opens the live room while it's waiting, else the challenge
+      const sent = await opts.notify!(pingText({ player: view.board[0]?.name ?? 'Someone', trackId, lapMs: lapMs as number, creatorLapMs: target.lapMs, url: link, liveUrl }), liveUrl ?? link);
       if (sent) await db.addPing({ code: view.code, ...visitor, createdAt: new Date(now).toISOString() });
       ping = sent ? 'sent' : 'failed';
     } else {

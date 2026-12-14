@@ -127,8 +127,9 @@ src/
   render/    three.js: karts, scenery (meadow / canyon), camera, effects
   ui/        DOM HUD and screens
   shared/    rules shared by the game and the API (no browser or Node APIs)
-  services/  leaderboard (API + localStorage fallback), challenges client, settings storage
+  services/  leaderboard (API + localStorage fallback), challenges + live race clients, settings storage
 api/         Vercel Functions: /api/scores, /api/challenges, /api/creator
+party/       live race rooms: a Cloudflare Worker with one Durable Object per room
 db/          SQL migrations
 tests/       Vitest unit tests        e2e/  Playwright smoke test        scripts/  tuning labs
 ```
@@ -139,6 +140,7 @@ tests/       Vitest unit tests        e2e/  Playwright smoke test        scripts
 npm install
 npm run dev        # http://localhost:5173 (no /api/scores here: scores stay on the device)
 npx tsx scripts/dev-api.ts   # optional: challenges + creator API in memory, proxied by npm run dev
+(cd party && npm ci && npm run dev)   # optional: live race rooms on :8790
 npm test           # unit tests (Vitest)
 npm run lint
 npm run typecheck  # app + API
@@ -180,12 +182,21 @@ Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), a
 - Pings (`POST /api/creator/challenge`, `src/shared/creatorApi.ts`) need a finished, verified lap against the owner's ghost, are limited to one per visitor an hour and 20 a day in total, and stop with `CREATOR_PINGS=off`. The message carries only the name the player typed.
 - Server env: `CREATOR_KEY` (a long random string) and where pings go: `NTFY_TOPIC` (an [ntfy.sh](https://ntfy.sh) topic: a free push app, no account) and/or `DISCORD_WEBHOOK_URL`. Optional `CREATOR_NAME` (default Bilal) and `CREATOR_PINGS`. `POST /api/creator/test` with the key sends a test ping.
 
+## Live races
+
+**Challenge → Live race** races a friend at the same time: two phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link; both press Ready and the room starts the countdown on both phones together.
+
+- Each phone runs its own simulation and sends its kart's position 20 times a second, three at a time; the rival is drawn a quarter second behind, interpolated like a ghost. The rooms are a Cloudflare Worker with one Durable Object per room (`party/`), whose rules are shared TypeScript (`src/shared/liveRoom.ts`).
+- At the finish each phone sends its input replay through the room, and the other phone re-simulates it to check the time, the same proof the leaderboard uses.
+- If a rival drops out for 10 seconds, the AI drives their kart to the line and the result says so.
+- After **Challenge Bilal**, the visitor waits in a live room for 10 minutes; the ping (phone push or Discord) carries its link.
+
 ## Roadmap
 
-- **Multiplayer**, see `docs/multiplayer-plan.md`: live 2-player races next.
+- **Multiplayer**, see `docs/multiplayer-plan.md`: async challenges, race the creator and live 2-player races are in.
 - **More tracks** from the piece-based format, maybe a simple in-browser track editor that shares a track as a URL.
 - **Items and hazards**, gamepad support.
 
 ## Deploy
 
-Vercel builds every push to `main` (`vercel.json`: Vite, `dist/`, immutable caching for hashed assets; `api/` becomes serverless functions). GitHub Actions runs lint, typecheck, tests and the build on every push and PR.
+Vercel builds every push to `main` (`vercel.json`: Vite, `dist/`, immutable caching for hashed assets; `api/` becomes serverless functions). GitHub Actions runs lint, typecheck, tests and the build on every push and PR, and deploys the live race worker to Cloudflare (`main` to production, other branches to staging) and smoke-tests it.

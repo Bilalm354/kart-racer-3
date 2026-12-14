@@ -648,3 +648,9 @@ body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !
 .ch-left { font-size: 0.9rem; margin: 0 0 10px; }
 .lb li .tries { color: var(--ink-2); letter-spacing: 1px; }
 #challenge .menu.row, #results .menu.row { gap: 10px; flex-wrap: wrap; }
+
+/* live race lobby */
+.live-players li { display: flex; justify-content: space-between; gap: 12px; }
+.live-players .state { font-weight: 800; color: var(--ink-2); }
+.live-players .state.ok { color: #12703a; }
+.live-code { font-size: 2rem; letter-spacing: 0.25em; font-weight: 900; display: block; }

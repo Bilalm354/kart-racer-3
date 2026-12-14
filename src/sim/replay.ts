@@ -112,6 +112,8 @@ export interface RunReplayOptions {
   laps?: number;
   /** also record the run's best lap as a ghost, the way the game does */
   ghost?: boolean;
+  /** a live race: where on a grid of `size` karts this one started */
+  grid?: { size: number; slot: number };
 }
 
 /**
@@ -126,8 +128,9 @@ export function runReplay(
   opts: RunReplayOptions = {},
 ): { finished: boolean; lapTimes: number[]; totalMs: number; steps: number; ghost?: GhostLap } {
   const path = new TrackPath(def);
-  const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'replay', color: 0, ai: null }], {
+  const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'replay', color: 0, ai: null, gridSlot: opts.grid?.slot }], {
     laps: opts.laps ?? def.laps,
+    gridSize: opts.grid?.size,
     checkpoints: RACE_CHECKPOINTS,
     countdown,
   });

@@ -441,6 +441,15 @@ async function challenge() {
   if (!crBoard.includes('Cy (you)')) fail(`Cy's lap is not on the new challenge: "${crBoard}"`);
   if (!/try 2 of 3/.test(await cy.textContent('#challenge [data-action="ch-race"]'))) fail('the creator challenge did not count Cy\'s lap as try 1');
   if (!/PING .*Cy.* challenged you on Meadow Loop/.test(apiLog)) fail('no Discord ping was sent');
+  // ...with a live link, and Cy waits in that live room for the owner
+  const liveCode = /\?r=([A-Z]{4})/.exec(apiLog)?.[1];
+  if (!liveCode) fail('the ping has no live race link');
+  await cy.waitForSelector('#live [data-view="lobby"]:not(.hidden)', { timeout: 15000 });
+  await cy.waitForFunction(() => /Waiting for Bilal/.test(document.querySelector('#live-status').textContent), null, { timeout: 10000 })
+    .catch(async () => fail(`Cy is not waiting live for the creator: "${await cy.textContent('#live-status')}"`));
+  if ((await cy.textContent('#live-meta .live-code')) !== liveCode) fail('Cy waits in a different room from the ping link');
+  await cy.tap('#live [data-action="close"]');
+  await cy.waitForSelector('#live', { state: 'hidden' });
   await cy.screenshot({ path: `${out}creator-challenge.png` });
 
   // Back on Ada's desktop: My challenges → the board, fastest first
@@ -457,18 +466,126 @@ async function challenge() {
   api.kill();
 }
 
-await keyboardAndA11y();
-await pwa();
-await phoneDrive();
-await phoneControls();
-await keyboardDrift();
-await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
-await run('desktop-tt', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1', mode: 'timetrial' });
-await run('phone-landscape', { ...devices['iPhone 13 landscape'] }, { fullRace: false });
-await run('phone-portrait', { ...devices['iPhone 13'] }, { fullRace: false });
-await run('android-portrait', { ...devices['Pixel 7'] }, { fullRace: false, track: 'dune-canyon' });
-await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
-await challenge();
+/**
+ * Live race end to end: the real Cloudflare worker under `wrangler dev`
+ * (party/), a desktop creates a room, a phone joins by its ?r= link, both
+ * press Ready and start together. Short run: the phone drops out mid-race
+ * and the AI takes over its kart. FULL=1: both finish 3 laps and each phone
+ * checks the other's replay.
+ */
+/** The live race server (party/) under wrangler dev on :8790, where the game looks for it on localhost. */
+async function startLiveServer() {
+  const wrangler = spawn(new URL('../party/node_modules/.bin/wrangler', import.meta.url).pathname, ['dev', '--port', '8790', '--ip', '127.0.0.1'], {
+    cwd: new URL('../party/', import.meta.url).pathname,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+  });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('wrangler dev did not start')), 60000);
+    const seen = (d) => { if (String(d).includes('Ready on')) { clearTimeout(t); resolve(); } };
+    wrangler.stdout.on('data', seen);
+    wrangler.stderr.on('data', seen);
+    wrangler.on('exit', () => reject(new Error('wrangler dev exited (run npm ci in party/)')));
+  });
+  return wrangler;
+}
+
+async function liveRace() {
+  const fail = (msg) => errors.push(`live: ${msg}`);
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const open = async (who, options, query) => {
+    const ctx = await browser.newContext(options);
+    const page = await ctx.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`live ${who}: ${m.text()}`); });
+    page.on('pageerror', (e) => errors.push(`live ${who}: ${e.message}`));
+    await page.goto(`${base}?test&${query}`);
+    await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+    return { page, ctx };
+  };
+  try {
+    const { page: ada } = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot');
+    await ada.click('[data-action="challenge"]');
+    await ada.click('[data-action="live-open"]');
+    await ada.waitForSelector('#live:not(.hidden)');
+    await axeScan(ada, 'live home');
+    await ada.fill('#live-name', 'Ada');
+    await ada.click('[data-action="live-create"]');
+    await ada.waitForSelector('#live [data-view="lobby"]:not(.hidden)', { timeout: 15000 });
+    const code = (await ada.textContent('#live-meta .live-code')).trim();
+    if (!/^[A-Z]{4}$/.test(code)) fail(`no room code in the lobby: "${code}"`);
+    await axeScan(ada, 'live lobby');
+
+    const { page: bo, ctx: boCtx } = await open('bo', { ...devices['iPhone 13 landscape'] }, `bot=0&r=${code}`);
+    await bo.waitForSelector('#live [data-view="lobby"]:not(.hidden)', { timeout: 15000 });
+    if (new URL(bo.url()).searchParams.has('r')) fail('the ?r= code stays in the address bar');
+    await ada.waitForFunction(() => document.querySelectorAll('#live-players li .state').length === 2 && !document.querySelector('#live-players').textContent.includes('Waiting'), null, { timeout: 10000 });
+    await ada.screenshot({ path: `${out}live-lobby.png` });
+    await ada.click('[data-action="live-ready"]');
+    await bo.tap('[data-action="live-ready"]');
+    await Promise.all([ada, bo].map((p) => p.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 20000 })));
+    // both said GO at (nearly) the same moment: compare the wall-clock time of GO on each
+    const goAt = (p) => p.evaluate(() => Date.now() - window.__game.sim.sinceGo * 1000);
+    const [ga, gb] = await Promise.all([goAt(ada), goAt(bo)]);
+    console.log('live GO skew ms', Math.round(ga - gb));
+    if (Math.abs(ga - gb) > 250) fail(`the two phones started ${Math.round(ga - gb)} ms apart`);
+    const setup = await ada.evaluate(() => ({ karts: window.__game.racers.length, laps: window.__game.race.config.laps, remote: !!window.__game.racers[1].spec.remote }));
+    if (setup.karts !== 2 || setup.laps !== 3 || !setup.remote) fail(`race setup ${JSON.stringify(setup)}`);
+    await ada.waitForTimeout(8000);
+    // Ada sees Bo's kart about where Bo's phone has it (drawn a quarter second behind)
+    const [seen, real] = await Promise.all([
+      ada.evaluate(() => { const k = window.__game.racers[1].kart; return { x: k.x, z: k.z }; }),
+      bo.evaluate(() => { const k = window.__game.kart; return { x: k.x, z: k.z, v: Math.hypot(k.vx, k.vz) }; }),
+    ]);
+    const off = Math.hypot(seen.x - real.x, seen.z - real.z);
+    console.log('live rival offset m', off.toFixed(1), 'at', real.v.toFixed(1), 'm/s');
+    if (off > 25) fail(`Ada sees Bo ${off.toFixed(1)} m from where Bo is`);
+    await ada.screenshot({ path: `${out}live-racing.png` });
+    await bo.screenshot({ path: `${out}live-racing-phone.png` });
+
+    if (process.env.FULL === '1') {
+      for (const [p, who] of [[ada, 'ada'], [bo, 'bo']]) {
+        await p.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
+        await p.waitForFunction(() => /checked|didn't/.test(document.querySelector('#submit-status').textContent), null, { timeout: 60000 }).catch(() => {});
+        const note = await p.textContent('#submit-status');
+        console.log(`live ${who}:`, note, await p.$$eval('#results-standings li', (l) => l.map((x) => x.textContent)));
+        if (!/checked ✓/.test(note)) fail(`${who}: rival time not checked: "${note}"`);
+        await p.screenshot({ path: `${out}live-results-${who}.png` });
+      }
+      await axeScan(ada, 'live results');
+    } else {
+      // Bo's phone drops out: after the grace time the AI drives Bo's kart on Ada's screen
+      await boCtx.close();
+      await ada.waitForFunction(() => window.__game.liveRace?.ai === true, null, { timeout: 25000 }).catch(() => fail('the AI did not take over a dropped rival'));
+      const after = await ada.evaluate(() => { const r = window.__game.racers[1]; return { remote: !!r.spec.remote, ai: !!r.spec.ai }; });
+      if (after.remote || !after.ai) fail(`rival after the drop: ${JSON.stringify(after)}`);
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+// ONLY=live (or challenge) runs just that part
+const only = process.env.ONLY;
+if (!only) {
+  await keyboardAndA11y();
+  await pwa();
+  await phoneDrive();
+  await phoneControls();
+  await keyboardDrift();
+  await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
+  await run('desktop-tt', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1', mode: 'timetrial' });
+  await run('phone-landscape', { ...devices['iPhone 13 landscape'] }, { fullRace: false });
+  await run('phone-portrait', { ...devices['iPhone 13'] }, { fullRace: false });
+  await run('android-portrait', { ...devices['Pixel 7'] }, { fullRace: false, track: 'dune-canyon' });
+  await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
+}
+const liveServer = await startLiveServer();
+try {
+  if (!only || only === 'challenge') await challenge();
+  if (!only || only === 'live') await liveRace();
+} finally {
+  liveServer.kill();
+}
 
 if (errors.length) {
   console.error('Console errors:\n' + errors.join('\n'));

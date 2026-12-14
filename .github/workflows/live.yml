@@ -1,0 +1,57 @@
+name: Live server
+
+# Deploys the live race rooms (party/) to Cloudflare: main -> production,
+# any other branch -> staging. Then two fake players race on the deployed
+# worker (scripts/live-smoke.mjs).
+on:
+  push:
+    paths:
+      - 'party/**'
+      - 'src/shared/live*.ts'
+      - 'src/shared/challengeRules.ts'
+      - 'scripts/live-smoke.mjs'
+      - '.github/workflows/live.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: live-${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+      TARGET: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: party/package-lock.json
+      - run: npm ci
+        working-directory: party
+      - run: npx tsc --noEmit -p .
+        working-directory: party
+      - name: Deploy
+        id: deploy
+        working-directory: party
+        run: |
+          if [ "$TARGET" = production ]; then ENV_FLAG='--env='; else ENV_FLAG='--env=staging'; fi
+          npx wrangler deploy $ENV_FLAG | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          [ -n "$url" ] || { echo "::error::no workers.dev URL in the deploy output"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Live server ($TARGET)::$url"
+      - name: Wait for the worker to answer
+        run: |
+          for i in $(seq 1 36); do
+            curl -sf "${{ steps.deploy.outputs.url }}/health" && exit 0
+            sleep 5
+          done
+          echo "::error::the worker never answered /health"; exit 1
+      - name: Smoke test the deployed rooms
+        run: node scripts/live-smoke.mjs "$(echo '${{ steps.deploy.outputs.url }}' | sed 's/^https/wss/')" https://kart-racer-3.vercel.app
