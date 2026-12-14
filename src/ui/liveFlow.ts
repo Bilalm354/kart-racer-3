@@ -24,6 +24,8 @@ export interface LiveRaceStart {
   /** when the countdown starts, on this device's clock (Date.now) */
   countdownAt: number;
   rivalName: string;
+  /** the colour the rival picked, null if their game is older and didn't say */
+  rivalColor: number | null;
 }
 
 export interface LiveHost {
@@ -32,6 +34,12 @@ export interface LiveHost {
   selectTrack(id: string): void;
   name(): string;
   setName(name: string): void;
+  /** the player's kart colour (index into KART_COLORS) */
+  kartColor(): number;
+  /** CSS colour of a kart colour index, for the lobby */
+  colorCss(i: number): string;
+  /** no live race has this code: try it as a challenge. False if there's none either */
+  tryChallenge(code: string): Promise<boolean>;
   /** both are ready: race (the room's track is already selected) */
   startLive(start: LiveRaceStart): void;
   /** the room changed while racing or on the results (rival dropped, finished, ...) */
@@ -55,8 +63,11 @@ export class LiveFlow {
   /** goAt of the race we started, so a room update doesn't start it twice */
   private startedGoAt: number | null = null;
   private creating = 0;
+  private lastCode = '';
   /** set while a visitor waits for the game's creator to answer a ping */
   private creatorName: string | null = null;
+  /** joining a typed or linked code: what to do if no live race has it */
+  private onMissing: ((code: string) => void) | null = null;
   rival: RivalResult = { ms: null, checked: 'pending' };
 
   constructor(private readonly ui: UI, private readonly host: LiveHost) {
@@ -70,7 +81,7 @@ export class LiveFlow {
         $('#live-code').focus();
         return;
       }
-      this.join(code);
+      this.join(code, (c) => this.tryChallenge(c));
     });
     $('#live-code').addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
@@ -100,11 +111,25 @@ export class LiveFlow {
     this.ui.overlay('live', true);
   }
 
-  /** From a ?r= link. */
-  openCode(code: string) {
+  /**
+   * From a ?r= link, or a code typed in the Challenge dialog. Codes look the
+   * same for both, so a code that isn't a live race is tried as a challenge,
+   * unless `onMissing` says otherwise.
+   */
+  openCode(code: string, onMissing?: (code: string) => void) {
     this.showView('home');
     this.ui.overlay('live', true);
-    this.join(code);
+    this.join(code, onMissing ?? ((c) => this.tryChallenge(c)));
+  }
+
+  private tryChallenge(code: string) {
+    this.ui.overlay('live', false);
+    void this.host.tryChallenge(code).then((found) => {
+      if (found) return;
+      this.showView('home');
+      this.ui.overlay('live', true);
+      this.status(`No live race or challenge with code ${code}. Check it, or create one.`);
+    });
   }
 
   private showView(which: 'home' | 'lobby') {
@@ -131,6 +156,7 @@ export class LiveFlow {
   waitForCreator(code: string, trackId: string, creatorName: string) {
     this.creatorName = creatorName;
     this.creating = 0;
+    this.onMissing = null;
     this.showView('lobby');
     this.ui.overlay('live', true);
     this.connect(code, this.host.name() || 'Player', { trackId, ruleset: rulesetOf(trackId), creator: true });
@@ -141,11 +167,13 @@ export class LiveFlow {
     const name = this.takeName();
     if (!name) return;
     this.creating++;
+    this.onMissing = null;
     this.connect(randomCode(), name, { trackId: this.createTrack, ruleset: rulesetOf(this.createTrack) });
   }
 
-  join(code: string) {
+  join(code: string, onMissing: ((code: string) => void) | null = null) {
     this.creatorName = null;
+    this.onMissing = onMissing;
     const name = cleanName($<HTMLInputElement>('#live-name').value) || cleanName(this.host.name()) || 'Player';
     this.host.setName(name);
     this.creating = 0;
@@ -155,8 +183,9 @@ export class LiveFlow {
   private connect(code: string, name: string, create?: { trackId: string; ruleset: string; creator?: boolean }) {
     this.client?.close();
     this.startedGoAt = null;
+    this.lastCode = code;
     this.status('Connecting…');
-    this.client = new LiveClient(code, { name, create }, {
+    this.client = new LiveClient(code, { name, color: this.host.kartColor(), create }, {
       room: (v) => this.onRoom(v),
       poses: (p) => this.host.rivalPoses(p),
       replay: (r) => this.onReplay(r),
@@ -184,6 +213,12 @@ export class LiveFlow {
     this.client?.close();
     this.client = null;
     this.creating = 0;
+    const missing = this.onMissing;
+    this.onMissing = null;
+    if (e === 'missing' && missing) {
+      missing(this.lastCode);
+      return;
+    }
     this.showView('home');
     if (!this.ui.topDialog()) this.ui.overlay('live', true);
     this.status(LIVE_ERRORS[e]);
@@ -191,6 +226,7 @@ export class LiveFlow {
 
   private onRoom(v: RoomView) {
     this.creating = 0;
+    this.onMissing = null;
     if (this.host.tracks.some((t) => t.id === v.trackId) && this.host.currentTrackId() !== v.trackId) this.host.selectTrack(v.trackId);
     // both phones started a race: go!
     if (v.phase === 'countdown' && v.goAt !== null && v.goAt !== this.startedGoAt && !this.needsReload(v)) {
@@ -201,6 +237,7 @@ export class LiveFlow {
         slot: v.you,
         countdownAt: this.client!.toLocal(v.goAt) - RACE_COUNTDOWN_S * 1000,
         rivalName: v.slots[1 - v.you]?.name ?? 'Rival',
+        rivalColor: v.slots[1 - v.you]?.color ?? null,
       });
       return;
     }
@@ -236,6 +273,11 @@ export class LiveFlow {
         st.textContent = '';
       } else {
         n.textContent = i === v.you ? `${s.name} (you)` : s.name;
+        const dot = document.createElement('i');
+        dot.className = 'kart-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.style.background = this.host.colorCss(i === v.you ? this.host.kartColor() : s.color ?? 1);
+        n.prepend(dot);
         st.textContent = !s.connected ? 'away' : s.ready ? 'ready' : 'not ready';
         if (s.connected && s.ready) st.classList.add('ok');
       }

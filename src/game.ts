@@ -1,5 +1,5 @@
 import {
-  Color, DirectionalLight, Fog, HemisphereLight, PCFSoftShadowMap, Scene, WebGLRenderer,
+  Color, DirectionalLight, Fog, HemisphereLight, PCFSoftShadowMap, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { Sound } from './audio/sound';
 import { Input, isTouchDevice } from './core/input';
@@ -42,6 +42,8 @@ import {
 } from './shared/liveProtocol';
 
 const STEP = 1 / 60;
+const TAG_POS = new Vector3();
+const cssColor = (i: number) => `#${(KART_COLORS[i]?.body ?? 0xffffff).toString(16).padStart(6, '0')}`;
 const MAX_STEPS = 5;
 
 type Screen = 'title' | 'race' | 'finished';
@@ -144,6 +146,8 @@ export class Game {
 
   private accumulator = 0;
   private livePauseMenu = false;
+  private readonly rivalTag = $('#rival-tag');
+  private rivalTagOn = false;
   private lastFrame = 0;
   private time = 0;
   private wrongWay = 0;
@@ -376,6 +380,9 @@ export class Game {
         this.settings.name = name;
         saveSettings(this.settings);
       },
+      kartColor: () => this.settings.kartColor,
+      colorCss: (i) => cssColor(i),
+      tryChallenge: (code) => this.challenge.find(code),
       startLive: (start) => this.startRace('live', start),
       roomChanged: () => this.liveRoomChanged(),
       rivalPoses: (p) => {
@@ -420,6 +427,7 @@ export class Game {
       race: () => this.startRace('challenge'),
       raceCreator: () => this.startRace('creator'),
       toast: (t) => ui.toast(t, 3500),
+      tryLive: (code, notFound) => this.live.openCode(code, notFound),
     });
     on('[data-action="challenge"]', () => this.challenge.open());
     on('[data-action="ch-create"]', () => void this.challenge.create());
@@ -653,7 +661,9 @@ export class Game {
     if (liveStart) {
       // racer 0 is always this phone; the grid slots match the room's seats on both phones
       you.gridSlot = liveStart.slot;
-      specs = [you, { name: liveStart.rivalName, color: colors[1]!, ai: null, remote: true, gridSlot: 1 - liveStart.slot }];
+      // the rival drives the colour they picked, even if it's ours: their name tag tells the karts apart
+      const rivalColor = liveStart.rivalColor !== null && KART_COLORS[liveStart.rivalColor] ? liveStart.rivalColor : colors[1]!;
+      specs = [you, { name: liveStart.rivalName, color: rivalColor, ai: null, remote: true, gridSlot: 1 - liveStart.slot }];
     }
     const laps = liveStart ? LIVE_LAPS : ONE_LAP.includes(mode) ? CHALLENGE_LAPS : this.world.def.laps;
     this.newSim(specs, {
@@ -1123,6 +1133,7 @@ export class Game {
     this.chase.lookBack = this.screen === 'race' && !this.paused && this.input.lookBack;
     this.updateGhost(dt);
     this.chase.update(v, dt, this.time);
+    this.updateRivalTag();
     this.world.track.update(this.time);
     this.boxView?.update(this.time, dt, this.chase.camera.position);
     this.world.scenery.update(this.time, this.chase.camera.position);
@@ -1193,6 +1204,37 @@ export class Game {
     const gap = (r: Racer | undefined) =>
       r && p.race.phase === 'racing' ? { name: r.spec.name, color: r.spec.color, s: Math.abs(sim.progress(r) - sim.progress(p)) / pace } : null;
     this.ui.setGaps(gap(order[i - 1]), gap(order[i + 1]));
+  }
+
+  /** A live rival's name floats over their kart, so it stands apart from yours even in the same colour. */
+  private updateRivalTag() {
+    const tag = this.rivalTag;
+    const lr = this.liveRace;
+    const show = !!lr && (this.screen === 'race' || this.screen === 'finished');
+    if (!show) {
+      if (this.rivalTagOn) {
+        tag.classList.add('hidden');
+        this.rivalTagOn = false;
+      }
+      return;
+    }
+    const v = this.views[lr.rival.index]!;
+    const me = this.views[this.player.index]!;
+    const p = TAG_POS.set(v.x, v.y + 1.7, v.z).project(this.chase.camera);
+    const far = Math.hypot(v.x - me.x, v.z - me.z) > 160;
+    const visible = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 && !far;
+    if (!this.rivalTagOn || tag.dataset.name !== lr.rivalName) {
+      tag.dataset.name = lr.rivalName;
+      tag.textContent = lr.rivalName;
+      tag.style.setProperty('--kart', cssColor(lr.rival.spec.color));
+      this.rivalTagOn = true;
+    }
+    tag.classList.toggle('hidden', !visible);
+    if (visible) {
+      const x = ((p.x + 1) / 2) * window.innerWidth;
+      const y = ((1 - p.y) / 2) * window.innerHeight;
+      tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    }
   }
 
   private updateGhost(dt: number) {

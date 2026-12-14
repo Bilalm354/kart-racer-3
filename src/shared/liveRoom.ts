@@ -71,7 +71,7 @@ export function roomView(s: RoomState, you: number): ServerMsg {
     phase: s.phase,
     goAt: s.goAt,
     creator: s.creator,
-    slots: s.slots.map((x) => (x ? { name: x.name, ready: x.ready, connected: x.connected, finishMs: x.finishMs, left: x.left } : null)),
+    slots: s.slots.map((x) => (x ? { name: x.name, color: x.color ?? null, ready: x.ready, connected: x.connected, finishMs: x.finishMs, left: x.left } : null)),
   };
 }
 
@@ -92,8 +92,8 @@ export function isExpired(s: RoomState, now: number): boolean {
   return now - s.touchedAt > ROOM_IDLE_MS;
 }
 
-const seat = (name: string, token: string): Slot => ({
-  name, token, ready: false, connected: true, finishMs: null, left: false, droppedAt: null,
+const seat = (name: string, token: string, color: number | undefined): Slot => ({
+  name, color: color ?? null, token, ready: false, connected: true, finishMs: null, left: false, droppedAt: null,
 });
 
 function raceOver(s: RoomState): boolean {
@@ -147,7 +147,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
         phase: 'lobby',
         goAt: null,
         creator: !!msg.create.creator,
-        slots: [seat(msg.name, msg.token), null],
+        slots: [seat(msg.name, msg.token, msg.color), null],
         touchedAt: now,
       };
       return { state: fresh, bind: 0, broadcast: true, persist: true };
@@ -159,6 +159,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
       x.connected = true;
       x.droppedAt = null;
       x.name = msg.name;
+      x.color = msg.color ?? x.color ?? null;
       return out({ state: s, bind: mine, broadcast: true, persist: true });
     }
     if (msg.create) return out({ reply: { t: 'error', error: 'taken' }, drop: true });
@@ -168,7 +169,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
         (x) => !x || x.left || (!x.connected && x.droppedAt !== null && now - x.droppedAt > RECONNECT_GRACE_MS),
       );
       if (free >= 0) {
-        s.slots[free] = seat(msg.name, msg.token);
+        s.slots[free] = seat(msg.name, msg.token, msg.color);
         if (s.phase === 'done') s.phase = 'lobby';
         return out({ state: s, bind: free, broadcast: true, persist: true });
       }

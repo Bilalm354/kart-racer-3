@@ -28,11 +28,15 @@ export const MAX_FRAMES_PER_S = 20;
 /** a finished race's input replay (3 laps is ~20-60 KB), relayed once to the rival */
 export const MAX_REPLAY_FRAME_BYTES = 100_000;
 export const MAX_NAME = 16;
+/** kart colours a player can pick (render/kartModel.ts KART_COLORS) */
+export const MAX_COLOR = 15;
 
 export type RoomPhase = 'lobby' | 'countdown' | 'racing' | 'done';
 
 export interface PublicSlot {
   name: string;
+  /** the kart colour the player picked (index into KART_COLORS), null if their game didn't say */
+  color: number | null;
   ready: boolean;
   connected: boolean;
   /** race time in ms the player reported at the finish (provisional until the replay verifies) */
@@ -44,7 +48,7 @@ export interface PublicSlot {
 /** Client -> room */
 export type ClientMsg =
   /** first message on every connection: creates the room (with `create`) or joins / rejoins it */
-  | { t: 'hello'; name: string; token: string; create?: { trackId: string; ruleset: string; creator?: boolean } }
+  | { t: 'hello'; name: string; token: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean } }
   | { t: 'ping'; c: number }
   | { t: 'ready'; ready: boolean }
   | { t: 'finish'; ms: number }
@@ -109,6 +113,7 @@ export function parseClientMsg(text: string): ClientMsg | null {
     case 'hello': {
       if (typeof o.token !== 'string' || !TOKEN_RE.test(o.token)) return null;
       const msg: ClientMsg = { t: 'hello', name: cleanLiveName(o.name), token: o.token };
+      if (Number.isInteger(o.color) && (o.color as number) >= 0 && (o.color as number) <= MAX_COLOR) msg.color = o.color as number;
       if (o.create !== undefined) {
         const c = o.create as Record<string, unknown> | null;
         if (!c || typeof c.trackId !== 'string' || !ID_RE.test(c.trackId)) return null;
