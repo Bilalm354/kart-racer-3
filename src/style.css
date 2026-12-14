@@ -757,3 +757,7 @@ body.is-touch .hud-items .item-tip { display: none; }
 @media (orientation: portrait) {
   body.is-touch .hud-bottom { top: calc(170px + var(--safe-top)); bottom: auto; }
 }
+
+/* title: the online button is a longer label, so it may wrap to two lines beside Time Trial */
+.menu-row.modes .btn { white-space: normal; line-height: 1.1; padding-left: 0.6em; padding-right: 0.6em; }
+.menu-row.modes .btn:first-child { flex: 1.5; }

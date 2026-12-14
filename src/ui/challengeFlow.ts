@@ -127,9 +127,9 @@ export class ChallengeFlow {
       this.showHome();
       // not a challenge (or the challenge server can't say): maybe it's a live race
       const why = e instanceof ChallengeError && e.status === 404
-        ? `No challenge or live race with code ${code}. Check it, or create one.`
+        ? `No challenge or online race with code ${code}. Check it, or create one.`
         : message(e);
-      this.status('Looking for a live race…');
+      this.status('Looking for an online race…');
       this.close();
       this.host.tryLive(code, () => {
         this.ui.overlay('challenge', true);
