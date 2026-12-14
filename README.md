@@ -110,7 +110,7 @@ Lighthouse (mobile): Accessibility 100, Best Practices 100, SEO 100, First Conte
 
 **Reduced motion.** The game follows the system's *reduce motion* setting, and a menu toggle overrides it. With it on there's no camera shake, the field of view barely changes with speed, the boost vignette is off, and UI animations stop. Callouts fade instead of zooming, so they still show for their full time. Drift charge never depends on colour alone: the HUD meter fills one, two or three bars.
 
-**Installable, and plays offline.** A web manifest with generated icons (`scripts/pwa-icons.mjs` renders them from `favicon.svg`, including a maskable one for Android) and a small hand-written service worker (`public/sw.js`). Since the whole game is one HTML file, one script and one stylesheet, caching those is enough to play offline:
+**Installable, and plays offline.** A web manifest with generated icons (`scripts/pwa-icons.mjs` renders them from the real kart model, including a maskable one for Android) and a small hand-written service worker (`public/sw.js`). Since the whole game is one HTML file, one script and one stylesheet, caching those is enough to play offline:
 - the page is network-first, so a new deploy shows up on the next visit;
 - hashed `/assets/` files are cache-first, and ones an older deploy used are deleted;
 - `/api/` is never cached, and offline scores stay on the device.

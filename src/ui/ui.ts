@@ -450,6 +450,36 @@ export class UI {
     this.show('results');
   }
 
+  /** Grand Prix totals under a race's results; null hides them. */
+  showGrandPrix(gp: { title: string; rows: { name: string; color: number; points: number; gained: number; you: boolean }[] } | null) {
+    const box = $('#results-gp');
+    box.classList.toggle('hidden', gp === null);
+    if (!gp) return;
+    $('#results-gp-title').textContent = gp.title;
+    const list = $('#results-gp-list');
+    list.innerHTML = '';
+    for (const r of gp.rows) {
+      const li = document.createElement('li');
+      if (r.you) li.className = 'me';
+      const dot = document.createElement('i');
+      dot.style.background = hex(KART_COLORS[r.color]?.body ?? 0xffffff);
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = r.you ? 'You' : r.name;
+      const t = document.createElement('span');
+      t.className = 'pts';
+      t.textContent = `${r.points} pts`;
+      if (r.gained) {
+        const g = document.createElement('span');
+        g.className = 'gain';
+        g.textContent = `+${r.gained}`;
+        t.appendChild(g);
+      }
+      li.append(dot, n, t);
+      list.appendChild(li);
+    }
+  }
+
   private fillLaps(lapTimes: number[]) {
     const best = Math.min(...lapTimes);
     const laps = $('#results-laps');

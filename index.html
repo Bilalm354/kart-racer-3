@@ -18,7 +18,7 @@
     <meta name="twitter:title" content="Kart Racer 3" />
     <meta name="twitter:description" content="A playful low-poly kart racer that runs in your browser. Drift, boost and beat three rivals." />
     <meta name="twitter:image" content="https://kart-racer-3.vercel.app/og.png" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -116,6 +116,10 @@
             </div>
             <div class="title-side">
               <div class="track-picker" role="radiogroup" aria-label="Track"></div>
+              <div class="menu-row track-actions">
+                <button class="btn small" data-action="random-track">Random</button>
+                <button class="btn small" data-action="grandprix">Grand Prix</button>
+              </div>
               <p class="pb">Time trial best: <strong id="title-pb">--:--.---</strong></p>
             </div>
           </div>
@@ -234,6 +238,10 @@
           <div class="result-total" id="results-total">0:00.000</div>
           <div id="results-badge" class="badge hidden">New personal best!</div>
           <ol id="results-laps" class="laps"></ol>
+          <section id="results-gp" class="gp hidden" aria-labelledby="results-gp-title">
+            <h3 id="results-gp-title">Grand Prix</h3>
+            <ol id="results-gp-list" class="standings"></ol>
+          </section>
           <form id="submit-form" class="submit">
             <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" />
             <button class="btn primary" type="submit">Submit time</button>
