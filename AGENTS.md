@@ -2,7 +2,7 @@
 
 **Kart Racer 3**: a playful low-poly arcade kart racer for desktop and phones, built as a portfolio piece (it should impress a recruiter who opens the link on a phone). TypeScript, three.js, Vite. All karts, tracks, scenery and sound are generated in code: no model, texture or audio files. Read this first; README.md is the player/recruiter-facing overview.
 
-**Keep this file current** (`CLAUDE.md` only imports it). When a change makes anything here wrong or incomplete (new module, command, architecture rule, deploy step, or a lesson worth not relearning), update this file in the same commit. Keep it short: facts a new session needs, not a changelog.
+**Keep this file current.** When a change makes anything here wrong or incomplete (new module, command, architecture rule, deploy step, or a lesson worth not relearning), update this file in the same commit. Keep it short: facts a new session needs, not a changelog.
 
 **Plans:** roadmap and tickets live in `docs/*-plan.md` (current: `docs/multiplayer-plan.md`; phase 1, async challenges, is merged; phase 2, race the creator, is merged; phase 3, live races, is designed and next: see its section). Read the relevant one before starting planned work.
 
