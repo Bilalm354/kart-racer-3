@@ -46,7 +46,7 @@
           </div>
           <div class="hud-pos" id="hud-pos-wrap"><span id="hud-pos">1</span><sup id="hud-pos-suffix">st</sup><span class="of">/<span id="hud-count">4</span></span></div>
           <div class="hud-gaps" id="hud-gaps"><div class="gap ahead"></div><div class="gap behind"></div></div>
-          <div class="hud-best" id="hud-best-wrap">Best lap <span id="hud-best">--:--.---</span></div>
+          <div class="hud-best" id="hud-best-wrap"><span id="hud-best-label">Best lap</span> <span id="hud-best">--:--.---</span></div>
         </div>
         <div class="hud-bottom">
           <div class="speed"><span id="hud-speed">0</span><small>km/h</small></div>
@@ -113,7 +113,10 @@
                 <button role="radio" data-difficulty="medium">Medium</button>
                 <button role="radio" data-difficulty="hard">Hard</button>
               </div>
-              <button class="btn" data-action="timetrial">Time Trial</button>
+              <div class="menu-row">
+                <button class="btn" data-action="timetrial">Time Trial</button>
+                <button class="btn" data-action="challenge">Challenge</button>
+              </div>
               <div class="menu-row">
                 <button class="btn small" data-action="leaderboard">Leaderboard</button>
                 <button class="btn small" data-action="how">How to play</button>
@@ -156,6 +159,7 @@
           <h3>Boost boxes</h3>
           <p>Grab the spinning boxes scattered round the track to store a boost (up to three). Fire one whenever you like with <b class="touch-only-inline">BOOST</b><b class="desktop-only-inline"><kbd>Shift</kbd></b>.</p>
           <p><b>Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best lap. Leaderboard times come from Time Trials.</p>
+          <p><b>Challenge</b> your friends: send them a link or a 4-letter code. Everyone gets three tries at one lap from a standing start, racing the leader's ghost. Best lap wins after 7 days.</p>
           <button class="btn primary" data-action="close">Got it</button>
         </div>
       </div>
@@ -226,8 +230,43 @@
           <p id="submit-status" class="status"></p>
           <ol id="results-lb" class="lb compact"></ol>
           <div class="menu row">
-            <button class="btn primary" data-action="again">Race again</button>
+            <button class="btn primary" data-action="again" id="results-again">Race again</button>
+            <button class="btn hidden" data-action="ch-share" id="results-share">Share</button>
             <button class="btn" data-action="menu">Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="challenge" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="challenge-title">
+        <div class="panel challenge-panel">
+          <h2 id="challenge-title">Challenge</h2>
+          <label class="field"><span>Your name</span><input id="ch-name" maxlength="16" placeholder="Your name" autocomplete="nickname" /></label>
+          <section class="ch-view" data-view="home" aria-label="Start or join a challenge">
+            <p class="setting-note">Three tries each at one lap from a standing start, racing the leader's ghost. Best lap after 7 days wins.</p>
+            <h3 id="ch-track-label">Create a challenge</h3>
+            <div class="track-picker ch-tracks" role="radiogroup" aria-labelledby="ch-track-label"></div>
+            <button class="btn primary" data-action="ch-create">Create challenge</button>
+            <h3><label for="ch-code">Join with a code</label></h3>
+            <form id="ch-join" class="submit">
+              <input id="ch-code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              <button class="btn" type="submit">Join</button>
+            </form>
+            <h3 id="ch-mine-label">My challenges</h3>
+            <ul id="ch-mine" class="ch-mine" aria-labelledby="ch-mine-label"></ul>
+          </section>
+          <section class="ch-view hidden" data-view="lobby" aria-label="Challenge board">
+            <p id="ch-meta" class="ch-meta"></p>
+            <ol id="ch-board" class="lb" aria-label="Board"></ol>
+            <p id="ch-left" class="ch-left"></p>
+            <div class="menu row">
+              <button class="btn primary" data-action="ch-race">Race</button>
+              <button class="btn" data-action="ch-share">Share</button>
+            </div>
+          </section>
+          <p id="ch-status" class="status" role="status"></p>
+          <div class="menu row">
+            <button class="btn small hidden" data-action="ch-back">All challenges</button>
+            <button class="btn small" data-action="close">Close</button>
           </div>
         </div>
       </div>

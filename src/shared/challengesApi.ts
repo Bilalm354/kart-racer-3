@@ -13,17 +13,13 @@
  * this file as an ES module.
  */
 import { rankBoard, type RankAttempt } from './challengeRank.js';
+import { CHALLENGE_DAYS, CHALLENGE_LAPS, MAX_ATTEMPTS, normalizeCode, randomCode } from './challengeRules.js';
 import { cleanName, MAX_TOTAL_MS } from './scoreRules.js';
 import { clientIp, hashIp } from './scoresApi.js';
 import { TRACK_RULES } from './trackRules.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
 
-export const MAX_ATTEMPTS = 3;
-export const CHALLENGE_DAYS = 7;
-export const CHALLENGE_LAPS = 1;
-/** Consonants without look-alikes (no I, L, O, U or other vowels: no words either). */
-export const CODE_LETTERS = 'BCDFGHJKMNPQRSTVWXYZ';
-const CODE_RE = new RegExp(`^[${CODE_LETTERS}]{4}$`);
+export { CHALLENGE_DAYS, CHALLENGE_LAPS, CODE_LETTERS, MAX_ATTEMPTS, normalizeCode, randomCode } from './challengeRules.js';
 const DEVICE_RE = /^[A-Za-z0-9_-]{16,64}$/;
 /** one lap's replay is a third of a time trial's */
 export const MAX_ATTEMPT_BYTES = 50_000;
@@ -97,17 +93,6 @@ export interface ChallengeOptions {
   now?: () => number;
   /** code generator; tests pin it */
   newCode?: () => string;
-}
-
-export function normalizeCode(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const c = raw.trim().toUpperCase();
-  return CODE_RE.test(c) ? c : null;
-}
-
-export function randomCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(4));
-  return [...bytes].map((b) => CODE_LETTERS[b % CODE_LETTERS.length]).join('');
 }
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {

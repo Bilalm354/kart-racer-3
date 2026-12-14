@@ -8,7 +8,7 @@ import type { SteerMode, StickSize } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'settings' | 'results' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'settings' | 'results' | 'challenge' | 'none';
 
 export interface GapInfo {
   name: string;
@@ -17,9 +17,9 @@ export interface GapInfo {
   s: number;
 }
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'settings', 'results'];
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'settings', 'results', 'challenge'];
 /** later ones open on top of earlier ones (Settings over Pause) */
-const DIALOGS: ScreenId[] = ['how', 'leaderboard', 'pause', 'results', 'settings'];
+const DIALOGS: ScreenId[] = ['how', 'leaderboard', 'pause', 'results', 'challenge', 'settings'];
 
 const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'music', label: 'Music' },
@@ -116,7 +116,9 @@ export class UI {
 
   private focusDialog(id: ScreenId) {
     const el = $(`#${id}`);
-    const first = el.querySelector<HTMLElement>('.btn.primary:not(.hidden), .btn:not(.hidden)');
+    // the first visible button (a dialog can have hidden sections)
+    const shown = (b: HTMLElement) => b.offsetParent !== null;
+    const first = [...el.querySelectorAll<HTMLElement>('.btn.primary')].find(shown) ?? [...el.querySelectorAll<HTMLElement>('.btn')].find(shown);
     first?.focus({ preventScroll: true });
   }
 
@@ -275,10 +277,11 @@ export class UI {
   }
 
   /** Race mode shows your position; time trial shows your best lap. */
-  setHudMode(race: boolean, count: number) {
+  setHudMode(race: boolean, count: number, bestLabel = 'Best lap') {
     $('#hud-pos-wrap').classList.toggle('hidden', !race);
     $('#hud-gaps').classList.toggle('hidden', !race);
     $('#hud-best-wrap').classList.toggle('hidden', race);
+    $('#hud-best-label').textContent = bestLabel;
     $('#hud-count').textContent = String(count);
   }
 
@@ -341,15 +344,14 @@ export class UI {
   }
 
   /** Track cards with a mini-map drawn from each track's own data. */
-  buildTrackPicker(tracks: TrackDef[], selected: string, onPick: (id: string) => void) {
-    const root = $('.track-picker');
+  buildTrackPicker(tracks: TrackDef[], selected: string, onPick: (id: string) => void, root = $('.track-picker'), dataKey = 'track') {
     root.innerHTML = '';
     tracks.forEach((t) => {
       const b = document.createElement('button');
       b.className = 'track-card';
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(t.id === selected));
-      b.dataset.track = t.id;
+      b.dataset[dataKey] = t.id;
       b.style.setProperty('--ground', hex(t.palette.grass));
       b.innerHTML = `${miniMap(t)}<span></span>`;
       b.querySelector('span')!.textContent = t.name;
@@ -430,6 +432,7 @@ export class UI {
     $('#submit-form').classList.add('hidden');
     $('#submit-status').textContent = 'Leaderboard times come from Time Trial.';
     $('#results-lb').innerHTML = '';
+    this.resultButtons('Race again', false);
     document.body.classList.toggle('winner', place === 1);
     this.show('results');
   }
@@ -452,13 +455,91 @@ export class UI {
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');
     $('#results-total').textContent = formatTime(totalMs);
+    $('#results-badge').textContent = 'New personal best!';
     $('#results-badge').classList.toggle('hidden', !newPb);
     this.fillLaps(lapTimes);
     $<HTMLInputElement>('#name-input').value = name;
     $('#submit-form').classList.remove('hidden');
     $('#submit-status').textContent = '';
     $('#results-lb').innerHTML = '';
+    this.resultButtons('Race again', false);
     this.show('results');
+  }
+
+  /** "Race again" (null hides it, for a challenge with no tries left) and whether Share shows. */
+  resultButtons(again: string | null, share: boolean) {
+    const btn = $('#results-again');
+    btn.classList.toggle('hidden', again === null);
+    if (again !== null) btn.textContent = again;
+    $('#results-share').classList.toggle('hidden', !share);
+  }
+
+  /**
+   * A finished challenge attempt: the lap, this device's attempts so far, and
+   * (once the server has checked the lap) the board. Status says what's happening.
+   */
+  showChallengeResults(title: string, lapMs: number, mine: number[], status: string) {
+    $('#results-title').textContent = title;
+    $('#results-podium').classList.add('hidden');
+    $('#results-standings').classList.add('hidden');
+    document.body.classList.remove('winner');
+    $('#results-total').textContent = formatTime(lapMs);
+    $('#results-badge').classList.add('hidden');
+    this.fillAttempts('#results-laps', mine, lapMs);
+    $('#submit-form').classList.add('hidden');
+    $('#submit-status').textContent = status;
+    $('#results-lb').innerHTML = '';
+    this.resultButtons(null, false);
+    this.show('results');
+  }
+
+  /** "Attempt 1  0:31.204" for each of this device's laps, best highlighted. */
+  fillAttempts(sel: string, mine: number[], current?: number) {
+    const list = $(sel);
+    list.innerHTML = '';
+    const best = Math.min(...mine);
+    mine.forEach((ms, i) => {
+      const li = document.createElement('li');
+      li.textContent = `Attempt ${i + 1}  ${formatTime(ms)}`;
+      if (ms === best && mine.length > 1) li.className = 'best';
+      if (ms === current && i === mine.length - 1) li.setAttribute('aria-current', 'true');
+      list.appendChild(li);
+    });
+  }
+
+  /** A challenge board: rank, name, best lap (yours highlighted). */
+  renderChallengeBoard(sel: string, board: { name: string; laps: number[]; you: boolean }[], max = 10) {
+    const list = $(sel);
+    list.innerHTML = '';
+    if (!board.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = 'No laps yet. Set the first!';
+      list.appendChild(li);
+      return;
+    }
+    const mine = board.findIndex((r) => r.you);
+    let shown = -1;
+    board.forEach((r, i) => {
+      // the top ones, plus your own row wherever it is
+      if (i >= max && i !== mine) return;
+      const li = document.createElement('li');
+      if (r.you) li.className = 'me';
+      // the rank number skips the rows left out
+      if (i - shown > 1) li.style.counterIncrement = `rank ${i - shown}`;
+      shown = i;
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = r.you ? `${r.name} (you)` : r.name;
+      const tries = document.createElement('span');
+      tries.className = 'tries';
+      tries.textContent = '•'.repeat(r.laps.length);
+      tries.setAttribute('aria-label', `${r.laps.length} ${r.laps.length === 1 ? 'try' : 'tries'}`);
+      const t = document.createElement('span');
+      t.textContent = formatTime(r.laps[0]);
+      li.append(n, tries, t);
+      list.appendChild(li);
+    });
   }
 
   /**

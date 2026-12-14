@@ -606,3 +606,45 @@ body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !
   0%, 85% { opacity: 1; }
   100% { opacity: 0; }
 }
+
+/* ---------- Challenge dialog ---------- */
+#challenge .panel { max-width: min(560px, 100%); }
+#challenge h3 { margin: 14px 0 6px; }
+.field { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 800; margin: 0 0 6px; }
+.field input, #ch-code {
+  font: inherit;
+  font-weight: 800;
+  padding: 0.5em 0.8em;
+  border-radius: 14px;
+  border: 3px solid #d7dbe5;
+  width: 11em;
+  min-width: 0;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+}
+#ch-code { width: 6em; text-align: center; letter-spacing: 0.25em; text-transform: uppercase; }
+.ch-tracks { justify-content: center; margin: 4px 0 12px; }
+.ch-tracks .track-card { color: #fff; }
+.ch-mine { list-style: none; padding: 0; margin: 4px auto 0; max-width: 380px; display: grid; gap: 6px; line-height: 1.3; }
+.ch-mine .empty { opacity: 0.7; text-align: center; }
+.ch-item {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 2px solid #d7dbe5;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.ch-item b { letter-spacing: 0.15em; }
+.ch-item span { font-size: 0.85rem; color: var(--ink-2); }
+.ch-item:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.ch-meta { font-weight: 800; margin: 0 0 4px; }
+.ch-left { font-size: 0.9rem; margin: 0 0 10px; }
+.lb li .tries { color: var(--ink-2); letter-spacing: 1px; }
+#challenge .menu.row { gap: 10px; flex-wrap: wrap; }

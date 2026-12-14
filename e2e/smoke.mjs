@@ -3,7 +3,7 @@
 // Usage: npm run build && node e2e/smoke.mjs [baseUrl]
 import { chromium, devices } from 'playwright';
 import { mkdirSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
@@ -327,6 +327,103 @@ async function phoneControls() {
   await browser.close();
 }
 
+/**
+ * Async challenge end to end: one player creates a challenge and sets a lap,
+ * a second (another browser context, on a phone) opens the link, races the
+ * leader's ghost, and the board ranks them by best lap. The API is
+ * scripts/dev-api.ts (the real handler and replay verifier, in-memory db).
+ */
+async function challenge() {
+  const port = 8788;
+  // one process (not npx → tsx → node) so kill() really stops it
+  const api = spawn(process.execPath, ['--import', 'tsx', 'scripts/dev-api.ts', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve, reject) => {
+    api.stdout.on('data', (d) => { if (String(d).includes('challenge API on')) resolve(); });
+    api.on('exit', () => reject(new Error('dev-api exited')));
+  });
+  const fail = (msg) => errors.push(`challenge: ${msg}`);
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const open = async (who, options, query) => {
+    const ctx = await browser.newContext(options);
+    const page = await ctx.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`challenge ${who}: ${m.text()}`); });
+    page.on('pageerror', (e) => errors.push(`challenge ${who}: ${e.message}`));
+    await page.route('**/api/challenges**', async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const res = await fetch(`http://localhost:${port}${url.pathname}${url.search}`, {
+        method: req.method(),
+        headers: { 'content-type': 'application/json' },
+        body: req.method() === 'GET' ? undefined : req.postData(),
+      });
+      await route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
+    });
+    await page.goto(`${base}?test&${query}`);
+    await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+    return page;
+  };
+  const finishTry = async (page, who) => {
+    await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
+    const laps = await page.evaluate(() => window.__game.race.config.laps);
+    if (laps !== 1) fail(`${who}: a try has ${laps} laps, expected 1`);
+    await page.waitForSelector('#results:not(.hidden)', { timeout: 120000 });
+    await page.waitForFunction(() => /Saved|went wrong|reproduce|not/.test(document.querySelector('#submit-status').textContent), null, { timeout: 20000 });
+    const status = await page.textContent('#submit-status');
+    console.log(`challenge ${who}:`, status, await page.textContent('#results-total'));
+    if (!/^Saved/.test(status)) fail(`${who}: attempt not saved: "${status}"`);
+    return page.evaluate(() => window.__game.lastResult.lapTimes[0]);
+  };
+
+  // Ada creates a challenge on a desktop and sets the first lap (bot uses boost boxes)
+  const ada = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot');
+  await ada.click('[data-action="challenge"]');
+  await ada.waitForSelector('#challenge:not(.hidden)');
+  await axeScan(ada, 'challenge home');
+  await ada.click('[data-action="ch-create"]');
+  if (!/name/.test(await ada.textContent('#ch-status'))) fail('creating without a name did not ask for one');
+  await ada.fill('#ch-name', 'Ada');
+  await ada.click('[data-action="ch-create"]');
+  await ada.waitForSelector('#challenge [data-view="lobby"]:not(.hidden)', { timeout: 10000 });
+  const code = (await ada.textContent('#challenge-title')).replace('Challenge ', '').trim();
+  if (!/^[A-Z]{4}$/.test(code)) fail(`no code in the lobby title: "${code}"`);
+  await axeScan(ada, 'challenge lobby');
+  await ada.screenshot({ path: `${out}challenge-lobby.png` });
+  await ada.click('[data-action="ch-race"]');
+  const adaLap = await finishTry(ada, 'ada');
+  if (!(await ada.isVisible('#results-share'))) fail('no Share button on the results');
+  if (!/2 left/.test(await ada.textContent('#results-again'))) fail(`again button says "${await ada.textContent('#results-again')}"`);
+  await axeScan(ada, 'challenge results');
+
+  // Bo opens the link on a phone and races Ada's ghost (bot=0: no boost boxes, a different lap)
+  const bo = await open('bo', { ...devices['iPhone 13 landscape'] }, `bot=0&c=${code.toLowerCase()}`);
+  await bo.waitForSelector('#challenge [data-view="lobby"]:not(.hidden)', { timeout: 10000 });
+  if (new URL(bo.url()).searchParams.has('c')) fail('the ?c= code stays in the address bar');
+  const lobby = await bo.textContent('#ch-board');
+  if (!lobby.includes('Ada')) fail(`Bo's lobby board doesn't show Ada: "${lobby}"`);
+  await bo.fill('#ch-name', 'Bo');
+  await bo.tap('[data-action="ch-race"]');
+  await bo.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
+  await bo.waitForTimeout(2000);
+  const ghost = await bo.evaluate(() => ({ lap: window.__game.challenge.ghost?.lapMs, shown: window.__game.ghostModel.root.visible }));
+  if (ghost.lap !== adaLap || !ghost.shown) fail(`Bo is not racing Ada's ghost: ${JSON.stringify(ghost)}`);
+  await bo.screenshot({ path: `${out}challenge-ghost.png` });
+  const boLap = await finishTry(bo, 'bo');
+  await bo.screenshot({ path: `${out}challenge-results.png` });
+
+  // Back on Ada's desktop: My challenges → the board, fastest first
+  await ada.click('#results [data-action="menu"]');
+  await ada.click('[data-action="challenge"]');
+  await ada.click(`#ch-mine .ch-item`);
+  await ada.waitForFunction(() => document.querySelectorAll('#ch-board li').length === 2, null, { timeout: 10000 }).catch(() => {});
+  const rows = await ada.$$eval('#ch-board li', (li) => li.map((l) => l.querySelector('.n')?.textContent));
+  const expected = adaLap <= boLap ? ['Ada (you)', 'Bo'] : ['Bo', 'Ada (you)'];
+  console.log('challenge board', { adaLap, boLap, rows });
+  if (JSON.stringify(rows) !== JSON.stringify(expected)) fail(`board order ${JSON.stringify(rows)}, expected ${JSON.stringify(expected)}`);
+  if (!/try 2 of 3/.test(await ada.textContent('#challenge [data-action="ch-race"]'))) fail('lobby race button does not count tries');
+  await browser.close();
+  api.kill();
+}
+
 await keyboardAndA11y();
 await pwa();
 await phoneDrive();
@@ -338,6 +435,7 @@ await run('phone-landscape', { ...devices['iPhone 13 landscape'] }, { fullRace: 
 await run('phone-portrait', { ...devices['iPhone 13'] }, { fullRace: false });
 await run('android-portrait', { ...devices['Pixel 7'] }, { fullRace: false, track: 'dune-canyon' });
 await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
+await challenge();
 
 if (errors.length) {
   console.error('Console errors:\n' + errors.join('\n'));

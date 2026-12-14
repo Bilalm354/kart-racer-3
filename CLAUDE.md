@@ -4,7 +4,7 @@
 
 **Keep this file current.** When a change makes anything here wrong or incomplete (new module, command, architecture rule, deploy step, or a lesson worth not relearning), update this file in the same commit. Keep it short: facts a new session needs, not a changelog.
 
-**Plans:** roadmap and tickets live in `docs/*-plan.md` (current: `docs/multiplayer-plan.md`, async challenges then live races). Read the relevant one before starting planned work.
+**Plans:** roadmap and tickets live in `docs/*-plan.md` (current: `docs/multiplayer-plan.md`; phase 1, async challenges, is built). Read the relevant one before starting planned work.
 
 ## Commands
 
@@ -20,6 +20,7 @@ node scripts/svg-to-png.mjs scripts/out/<id>.svg   # view a track plan as PNG
 npx tsx scripts/race-lab.ts    # 4-kart races per difficulty: who wins, gaps (calibrating rivals)
 npx tsx scripts/gen-track-rules.ts   # after changing a track: regenerate src/shared/trackRules.ts
 npx tsx scripts/verify-replay.ts sub.json   # re-simulate a score submission as the server does
+npx tsx scripts/dev-api.ts     # /api/challenges in memory on :8787 (npm run dev proxies to it; e2e starts its own)
 node scripts/og-image.mjs [track] [ms]   # re-render public/og.png from a running preview
 node scripts/pwa-icons.mjs     # re-render the app icons in public/ from favicon.svg
 ```
@@ -30,9 +31,9 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on pushes t
 - In cloud sessions Playwright and Chromium are installed globally, but ESM `import 'playwright'` won't find them. Once per session: `ln -sf "$(npm root -g)/playwright" node_modules/playwright`.
 - Build, then start `npx vite preview --port 4173 --strictPort` as a background task (a plain `&` gets killed with the shell; background tasks also time out, so restart it if e2e reports `ERR_CONNECTION_REFUSED`).
 - `npm run e2e`, or `FULL=1 npm run e2e` to also race 3 laps with the autopilot (about 2 minutes).
-- It checks a phone driving with no autopilot, a keyboard rocket start, drift and pause, then desktop and two phone sizes. It runs axe-core on every menu screen (serious or critical issues fail), drives the menus by keyboard, checks reduced motion, asks Chrome if the app is installable and reloads it offline. With `FULL=1` the Time Trial's submission is answered by `scripts/verify-replay.ts`, so a replay recorded in Chromium must verify in Node. Screenshots go to `e2e/screenshots/` (gitignored); only look at the ones you need, since images are expensive.
+- It checks a phone driving with no autopilot, a keyboard rocket start, drift and pause, then desktop and two phone sizes. It runs axe-core on every menu screen (serious or critical issues fail), drives the menus by keyboard, checks reduced motion, asks Chrome if the app is installable and reloads it offline. Last, a challenge end to end: a desktop creates one and sets a lap, a phone opens the `?c=` link, races that ghost, and the board order is checked (about 1.5 minutes; API = `scripts/dev-api.ts`). With `FULL=1` the Time Trial's submission is answered by `scripts/verify-replay.ts`, so a replay recorded in Chromium must verify in Node. Screenshots go to `e2e/screenshots/` (gitignored); only look at the ones you need, since images are expensive.
 
-URL flags: `?test` exposes `window.__game`; `?bot` lets the autopilot drive the race.
+URL flags: `?test` exposes `window.__game`; `?bot` lets the autopilot drive the race (`?bot=0`: without boost boxes); `?c=CODE` opens a challenge.
 
 Vitest hides `console.log` from passing tests. For numbers while tuning, use `scripts/sim-lab.ts` / `track-lab.ts`, not logging in tests.
 
@@ -93,10 +94,11 @@ Add a test with any new mechanic. Add an e2e check for anything that only breaks
 - Vercel project `kart-racer-3` (team `bilal-and-haffi`) builds every push to `main` to production at https://kart-racer-3.vercel.app; other branches get preview URLs. `vercel.json`: Vite, `dist/`, immutable cache for `/assets/*`. After pushing, check the deployment reaches READY (Vercel MCP tools, if connected). **When you finish a piece of work, end your message to the owner with a link to play it** (the branch's preview URL, or production for `main`).
 - **Production (https://kart-racer-3.vercel.app) is public**, which is the owner's intent: it's the portfolio link, so keep it that way. Preview deployments stay behind Vercel login. The GitHub repo is public.
 - Leaderboard: `api/scores.ts` (Vercel function, GET/POST) → Neon via `DATABASE_URL`. The request logic lives in `src/shared/scoresApi.ts` against a `Db` interface (unit tested with a fake). Every POST must carry a replay, which `src/shared/verifyReplay.ts` re-simulates; the score is stored only if the lap times match exactly (~20 ms). Everything the function imports (`src/shared/`, `src/sim/`, `core/physics.ts`, `core/detMath.ts`, the pure track modules) is loaded by Node as ES modules: relative imports there **must end in `.js`**, and nothing there may import three.js or the DOM. `tsc -p api` uses NodeNext resolution and fails on a missing `.js`. Track limits come from the generated `src/shared/trackRules.ts`. Schema: `src/shared/schema.ts`, applied idempotently by the function on first use (`db/migrations/*.sql` in order are the same SQL, kept equal by a test). Without `DATABASE_URL`, GET answers `{configured:false}` and the game uses localStorage. `api/` is typechecked by `tsc -p api`.
+- **Challenges** (phase 1 of the plan): `src/shared/challengesApi.ts` (handler against `ChallengeDb`, fake = `challengesMemoryDb.ts`), `challengeRules.ts` (codes: 4 consonants, 3 tries, 7 days, 1 lap), `challengeRank.ts` (best lap, tie → 2nd, 3rd, earliest). Routes `api/challenges/index.ts` (GET `?c=&d=`, POST create) and `api/challenges/attempt.ts`; Neon code in `api/_challengesDb.ts`, shared client + schema-once in `api/_neon.ts` (`_` files aren't routes). Attempts are verified with `verifyReplay(..., { laps: 1, ghost: true })`: the server records the leader's ghost from the replay. A challenge is locked to its ruleset (`status: 'stale'` once the server's changes; an older client is told to reload). Device id is random (`services/challenges.ts`), stored only hashed. Client flow: `ui/challengeFlow.ts` (dialog, lobby, share, results); `game.ts` only adds `GameMode 'challenge'` (1 lap, leader ghost, no mid-try restart).
 - **Ruleset fingerprint** (`sim/ruleset.ts`): a hash of the track shape and pads, `TUNING`, `ITEM_RULES`, and a scripted probe drive through the real sim, so a change to any of those (even code-only) changes it. It's generated into `trackRules.ts`. Personal bests, ghosts, local and global leaderboard rows are all keyed by it: when it changes, old times stop showing (still stored) and the server refuses submissions from an older build. **After any change to tracks, handling, items or sim code, run `npx tsx scripts/gen-track-rules.ts`** (a test fails until you do). That resets the Time Trial boards on purpose; AI-only changes don't.
 - Time Trial records an input replay (`sim/replay.ts`: RLE triples; buttons include the item button; every player input, the `?bot` driver's too, is quantized before it reaches the sim, so a re-run is bit-exact) with its ruleset, and sends it with the score. Bump `REPLAY_VERSION` only for a format change or a sim change the ruleset probe can't see; the server only verifies the current version and tells older clients to reload. `npx tsx scripts/verify-replay.ts file.json` verifies a submission from the command line.
 
-## Map of `src/game.ts` (largest file, ~970 lines)
+## Map of `src/game.ts` (largest file, ~1070 lines)
 
 `main.ts` builds `Game`, awaits `prepare()` (shader precompile), then `start()`. In `Game`:
 - `loadTrack` / `selectTrack`: world per track (path, mesh, scenery, walls, palette lighting, PB, ghost, attract race)

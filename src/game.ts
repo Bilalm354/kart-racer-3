@@ -26,21 +26,26 @@ import { buildTrack, type BuiltTrack } from './track/buildTrack';
 import { TrackPath } from './track/trackPath';
 import type { TrackDef } from './track/tracks';
 import type { WallSegment } from './track/walls';
-import { $, UI, wireRadioGroup } from './ui/ui';
+import { $, syncRovingTabindex, UI, wireRadioGroup } from './ui/ui';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
 import { TRACK_RULES } from './shared/trackRules';
 import { ITEM_RULES } from './sim/items';
 import { STICK_SIZES, type SteerMode, type StickSize } from './core/input';
+import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
+import { ChallengeFlow } from './ui/challengeFlow';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
 
 type Screen = 'title' | 'race' | 'finished';
-export type GameMode = 'race' | 'timetrial';
+/** challenge: a 1-lap time trial against the leader's ghost (ui/challengeFlow.ts) */
+export type GameMode = 'race' | 'timetrial' | 'challenge';
 
 const params = new URLSearchParams(location.search);
 /** ?bot lets the autopilot race for the player (used by automated browser tests) */
 const BOT = params.has('bot');
+/** ?bot=0 drives without using boost boxes (a slower lap, for e2e) */
+const BOT_ITEM_SKILL = params.get('bot') ? Number(params.get('bot')) : 1;
 
 /** The player's slot on the title screen, where everyone is driven by AI. */
 const ATTRACT_DRIVER = { speed: 1, pace: 0.99, rocketStart: 0, wander: 0.5, drift: true };
@@ -84,6 +89,7 @@ export class Game {
   private readonly ui = new UI();
   private readonly leaderboard = createLeaderboard();
   private readonly touch = isTouchDevice();
+  private challenge!: ChallengeFlow;
 
   private screen: Screen = 'title';
   private gameMode: GameMode = 'race';
@@ -279,7 +285,8 @@ export class Game {
       if (this.screen === 'race') this.setPaused(!this.paused);
     };
     this.input.onRestart = () => {
-      if (this.screen === 'race') this.startRace(this.gameMode);
+      // a challenge try can't be restarted halfway, only quit
+      if (this.screen === 'race' && this.gameMode !== 'challenge') this.startRace(this.gameMode);
     };
     this.input.onAccelPress = () => {
       if (this.screen === 'race' && !this.paused && this.sim.player) {
@@ -308,7 +315,25 @@ export class Game {
     on('[data-action="resume"]', () => this.setPaused(false));
     on('[data-action="restart"]', () => this.startRace(this.gameMode));
     on('[data-action="quit"]', () => this.toTitle());
-    on('[data-action="again"]', () => this.startRace(this.gameMode));
+    on('[data-action="again"]', () => (this.gameMode === 'challenge' ? this.challenge.raceAgain() : this.startRace(this.gameMode)));
+    this.challenge = new ChallengeFlow(ui, {
+      tracks: this.tracks,
+      currentTrackId: () => this.world.def.id,
+      selectTrack: (id) => this.selectTrack(id),
+      name: () => this.settings.name,
+      setName: (name) => {
+        this.settings.name = name;
+        saveSettings(this.settings);
+      },
+      race: () => this.startRace('challenge'),
+      toast: (t) => ui.toast(t, 3500),
+    });
+    on('[data-action="challenge"]', () => this.challenge.open());
+    on('[data-action="ch-create"]', () => void this.challenge.create());
+    on('[data-action="ch-race"]', () => this.challenge.race());
+    on('[data-action="ch-share"]', () => void this.challenge.share());
+    on('[data-action="ch-back"]', () => this.challenge.back());
+    on('#challenge [data-action="close"]', () => this.challenge.close());
     on('[data-action="menu"]', () => this.toTitle());
     on('[data-action="fullscreen"]', () => toggleFullscreen());
     $('#pause-btn').addEventListener('click', () => this.setPaused(true));
@@ -316,7 +341,7 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       const top = ui.topDialog();
-      if (top === 'how' || top === 'leaderboard' || top === 'settings') ui.overlay(top, false);
+      if (top === 'how' || top === 'leaderboard' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
     });
     document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
 
@@ -443,6 +468,10 @@ export class Game {
     this.settings.trackId = id;
     saveSettings(this.settings);
     this.loadTrack(this.currentTrackDef());
+    // keep the title's picker in step when a challenge picks the track
+    const picker = $('#title .track-picker');
+    picker.querySelectorAll<HTMLElement>('[data-track]').forEach((c) => c.setAttribute('aria-checked', String(c.dataset.track === id)));
+    syncRovingTabindex(picker);
   }
 
   // ---------------------------------------------------------------- flow
@@ -461,6 +490,14 @@ export class Game {
 
   showTitle() {
     this.toTitle();
+    // a challenge link: ?c=KQXT
+    const code = normalizeCode(params.get('c'));
+    if (code) {
+      params.delete('c');
+      const q = params.toString();
+      history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
+      void this.challenge.openCode(code);
+    }
   }
 
   private toTitle() {
@@ -496,22 +533,24 @@ export class Game {
     const you: RacerSpec = { name: this.settings.name || 'You', color: colors[0]!, ai: null };
     const difficulty = this.settings.difficulty;
     const specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
-    this.newSim(specs, { laps: this.world.def.laps, countdown: RACE_COUNTDOWN_S, rubberBand: mode === 'race' && difficulty === 'easy' });
+    const laps = mode === 'challenge' ? CHALLENGE_LAPS : this.world.def.laps;
+    this.newSim(specs, { laps, countdown: RACE_COUNTDOWN_S, rubberBand: mode === 'race' && difficulty === 'easy' });
     this.recorder.reset();
-    this.replay = mode === 'timetrial' ? new ReplayRecorder(this.world.def.id, this.world.ruleset) : null;
+    this.replay = mode !== 'race' ? new ReplayRecorder(this.world.def.id, this.world.ruleset) : null;
+    $('#pause [data-action="restart"]').classList.toggle('hidden', mode === 'challenge');
     this.wrongWay = 0;
     this.chase.orbit = 0;
     this.chase.snap();
     this.input.clear();
     this.ui.show('none');
     this.ui.setRacing(true, this.touch);
-    this.ui.setHudMode(mode === 'race', specs.length);
+    this.ui.setHudMode(mode === 'race', specs.length, mode === 'challenge' ? 'To beat' : 'Best lap');
     this.ui.resetPlace();
     this.ui.boostVignette(false);
     this.ui.warn(null);
     this.ui.startHint(this.touch ? 'Tap the screen on GO! for a boost' : 'Press ↑ just as GO! appears for a boost');
     this.ui.showHint(!this.input.touchActive);
-    this.ui.setupStrip(this.sim.racers.map((r) => ({ color: r.spec.color, you: r === this.sim.player })), this.world.def.laps);
+    this.ui.setupStrip(this.sim.racers.map((r) => ({ color: r.spec.color, you: r === this.sim.player })), laps);
     this.stripTimer = 0;
     document.body.classList.remove('winner');
   }
@@ -604,7 +643,7 @@ export class Game {
     // (the ?bot autopilot too: the e2e test submits its time trial).
     const playerInput = !driving
       ? null
-      : quantizeInput(BOT ? this.sim.driveLike(p0, { itemSkill: 1 }) : this.input.read());
+      : quantizeInput(BOT ? this.sim.driveLike(p0, { itemSkill: BOT_ITEM_SKILL }) : this.input.read());
     const events = this.sim.step(dt, playerInput);
     if (recording) this.replay!.record(this.player.lastInput);
     if (this.screen !== 'title') {
@@ -696,6 +735,7 @@ export class Game {
   private onRaceEvent(e: RaceEvent) {
     const race = this.player.race;
     const tt = this.gameMode === 'timetrial';
+    const solo = this.gameMode !== 'race';
     switch (e.type) {
       case 'countdown':
         this.ui.callout(String(e.value), 'big', 900);
@@ -733,8 +773,8 @@ export class Game {
         this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish() };
         this.replay = null;
         const place = this.player.place;
-        this.ui.callout(tt ? 'FINISH!' : place === 1 ? 'YOU WIN!' : `${UI.ordinal(place)}!`, 'big', 1600);
-        if (!tt && place <= 3) this.celebrate = place === 1 ? 3 : 1.5;
+        this.ui.callout(solo ? 'FINISH!' : place === 1 ? 'YOU WIN!' : `${UI.ordinal(place)}!`, 'big', 1600);
+        if (!solo && place <= 3) this.celebrate = place === 1 ? 3 : 1.5;
         let newPb = false;
         if (tt) {
           newPb = this.pb.totalMs === null || e.totalMs < this.pb.totalMs;
@@ -753,7 +793,9 @@ export class Game {
           this.ui.setRacing(false, this.touch);
           this.ui.boostVignette(false);
           this.resultsShown = true;
-          if (tt) {
+          if (this.gameMode === 'challenge') {
+            void this.challenge.finished(e.lapTimes[0]!, this.lastResult?.replay);
+          } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
             void this.leaderboard.top(this.world.def.id, this.world.ruleset, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
           } else {
@@ -829,7 +871,7 @@ export class Game {
         raceMs: r.raceTime * 1000,
         lapMs: r.currentLapTime * 1000,
         speedKmh: (forwardSpeed(k) >= 0 ? horizontalSpeed(k) : 0) * 3.6,
-        bestLapMs: this.pb.bestLapMs,
+        bestLapMs: this.gameMode === 'challenge' ? this.challenge.leaderLapMs : this.pb.bestLapMs,
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
       });
       if (this.gameMode === 'race') this.ui.setPlace(p.place);
@@ -850,7 +892,7 @@ export class Game {
    */
   private updateStrip(dt: number) {
     const sim = this.sim;
-    const total = sim.path.length * this.world.def.laps;
+    const total = sim.path.length * sim.opts.laps;
     const p = this.player;
     this.ui.updateStrip(sim.racers.map((r) => Math.max(0, Math.min(1, sim.progress(r) / total))));
     this.stripTimer -= dt;
@@ -867,8 +909,9 @@ export class Game {
 
   private updateGhost(dt: number) {
     const race = this.race;
-    const g = this.ghostLap;
-    const show = !!g && !!race && this.settings.ghost && this.screen === 'race' && this.gameMode === 'timetrial'
+    // a challenge races the leader's ghost; a time trial, your own best lap
+    const g = this.gameMode === 'challenge' ? this.challenge.ghost : this.ghostLap;
+    const show = !!g && !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race'
       && race.phase === 'racing' && race.currentLapTime < g.lapMs / 1000 + 0.5;
     this.ghostModel.setVisible(show);
     if (!show || !g || !race) return;

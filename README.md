@@ -127,8 +127,8 @@ src/
   render/    three.js: karts, scenery (meadow / canyon), camera, effects
   ui/        DOM HUD and screens
   shared/    rules shared by the game and the API (no browser or Node APIs)
-  services/  leaderboard (API + localStorage fallback), settings storage
-api/         Vercel Function: /api/scores
+  services/  leaderboard (API + localStorage fallback), challenges client, settings storage
+api/         Vercel Functions: /api/scores, /api/challenges
 db/          SQL migrations
 tests/       Vitest unit tests        e2e/  Playwright smoke test        scripts/  tuning labs
 ```
@@ -137,7 +137,8 @@ tests/       Vitest unit tests        e2e/  Playwright smoke test        scripts
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173 (no /api here: scores stay on the device)
+npm run dev        # http://localhost:5173 (no /api/scores here: scores stay on the device)
+npx tsx scripts/dev-api.ts   # optional: challenges in memory, proxied by npm run dev
 npm test           # unit tests (Vitest)
 npm run lint
 npm run typecheck  # app + API
@@ -161,11 +162,19 @@ Without a database, times are saved on the player's device. To share one leaderb
 2. Optional: add `SCORES_IP_SALT` (any random string) under Settings → Environment Variables.
 3. Redeploy. The API creates its `scores` table itself on first use (`src/shared/schema.ts`, same as `db/migrations/0001_scores.sql`), so there's nothing to run by hand. `GET /api/scores?track=meadow-loop` should return `{"entries":[]}` instead of `{"configured":false,...}`.
 
+The same database holds **challenges** (`challenges` and `challenge_attempts`, `db/migrations/0003_challenges.sql`), also created on first use.
+
 Only Time Trial times are submitted. The track limits the server checks are generated from the track data (`npx tsx scripts/gen-track-rules.ts`, kept in sync by a test).
+
+## Challenges
+
+**Challenge** on the title screen creates a 4-letter code on a track (shared with the phone's share sheet as a `?c=CODE` link, or typed in). Everyone who opens it gets three tries at one lap from a standing start, racing the leader's ghost. Best single lap wins; a tie goes to the second-best lap, then the third, then whoever set it first (`src/shared/challengeRank.ts`, shared by game and server). A challenge is open for 7 days and locked to the ruleset it was made under.
+
+Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), and the leader's ghost is recorded by the server from that replay, so neither the time nor the ghost can be faked. Players are a name plus a random device id in localStorage (stored only as a salted hash), no accounts. Locally, `npx tsx scripts/dev-api.ts` serves challenges from memory and `npm run dev` proxies to it.
 
 ## Roadmap
 
-- **Online multiplayer.** The same sim on a server (authoritative, 60 Hz), with clients sending inputs and interpolating, as the ghost and replay already do.
+- **Multiplayer**, see `docs/multiplayer-plan.md`: race the creator with a Discord ping next, live 2-player races later.
 - **More tracks** from the piece-based format, maybe a simple in-browser track editor that shares a track as a URL.
 - **Items and hazards**, gamepad support.
 
