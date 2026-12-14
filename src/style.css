@@ -242,6 +242,11 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 }
 
 .kart-picker { display: flex; gap: 10px; }
+.track-actions { justify-content: center; }
+.track-actions .btn { white-space: nowrap; }
+.gp h3 { margin: 10px 0 4px; font-size: 1rem; }
+.gp .pts { font-weight: 900; }
+.gp .gain { opacity: 0.75; font-size: 0.8em; margin-left: 4px; }
 .track-picker { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: 10px; }
 @media (max-width: 540px) { .track-picker { grid-template-columns: repeat(2, auto); } }
 .track-card {

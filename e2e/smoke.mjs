@@ -627,11 +627,45 @@ async function liveRace() {
   }
 }
 
-// ONLY=live (or challenge) runs just that part
+// Random starts a race on another track; Grand Prix walks every track in order with points.
+async function randomAndGrandPrix() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const page = await browser.newPage({ ...devices['iPhone 13'] });
+  page.on('pageerror', (e) => errors.push(`gp: ${e.message}`));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)');
+  const state = () => page.evaluate(() => ({ track: window.__game.world.def.id, screen: window.__game.screen }));
+  const before = await state();
+  await page.tap('[data-action="random-track"]');
+  const after = await state();
+  if (after.screen !== 'race' || after.track === before.track) errors.push(`gp: Random did not race a new track ${JSON.stringify({ before, after })}`);
+  await page.evaluate(() => window.__game.toTitle());
+  await page.tap('[data-action="grandprix"]');
+  const tracks = await page.evaluate(() => window.__game.tracks.map((t) => t.id));
+  const seen = [];
+  for (let i = 0; i < tracks.length; i++) {
+    seen.push((await state()).track);
+    // skip the driving: show this race's results as they stand
+    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.showRaceResults(); });
+    if (await page.isHidden('#results-gp')) errors.push('gp: no Grand Prix standings on the results');
+    if (i === tracks.length - 1) await axeScan(page, 'grand prix results');
+    const label = await page.textContent('#results-again');
+    if (label !== (i === tracks.length - 1 ? 'New Grand Prix' : 'Next race')) errors.push(`gp: race ${i + 1} button reads ${label}`);
+    if (i < tracks.length - 1) await page.tap('#results-again');
+  }
+  if (seen.join() !== tracks.join()) errors.push(`gp: tracks out of order ${seen.join()}`);
+  const total = await page.evaluate(() => window.__game.gp.standings().reduce((a, r) => a + r.points, 0));
+  if (total !== tracks.length * 25) errors.push(`gp: points total ${total}`);
+  console.log('grand prix', { random: `${before.track} -> ${after.track}`, tracks: seen, total });
+  await browser.close();
+}
+
+// ONLY=live (or challenge, or gp) runs just that part
 const only = process.env.ONLY;
 if (!only) {
   await keyboardAndA11y();
   await pwa();
+  await randomAndGrandPrix();
   await phoneDrive();
   await phoneControls();
   await keyboardDrift();
@@ -642,12 +676,13 @@ if (!only) {
   await run('android-portrait', { ...devices['Pixel 7'] }, { fullRace: false, track: 'dune-canyon' });
   await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
 }
-const liveServer = await startLiveServer();
+if (only === 'gp') await randomAndGrandPrix();
+const liveServer = only === 'gp' ? null : await startLiveServer();
 try {
   if (!only || only === 'challenge') await challenge();
   if (!only || only === 'live') await liveRace();
 } finally {
-  liveServer.kill();
+  liveServer?.kill();
 }
 
 if (errors.length) {
