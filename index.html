@@ -110,7 +110,11 @@
           <p class="tagline">Drift. Boost. Beat the pack.</p>
           <div class="title-main">
             <div class="menu">
-              <button class="btn primary" data-action="race">Race</button>
+              <button class="btn primary" data-action="race">Race bots</button>
+              <div class="menu-row modes">
+                <button class="btn" data-action="live-open">Live race</button>
+                <button class="btn" data-action="timetrial">Time Trial</button>
+              </div>
               <div class="menu-row">
                 <button class="btn small" data-action="more" aria-expanded="false" aria-controls="title-more">Modes &amp; options</button>
                 <button class="icon-btn mute-btn title-mute" data-action="mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l6 6M22 9l-6 6"/></svg></button>
@@ -133,7 +137,6 @@
                 <button role="radio" data-difficulty="hard">Hard</button>
               </div>
               <div class="menu-row">
-                <button class="btn" data-action="timetrial">Time Trial</button>
                 <button class="btn" data-action="challenge">Challenge</button>
               </div>
               <div class="menu-row">
@@ -258,6 +261,7 @@
           <div class="menu row">
             <button class="btn primary hidden" data-action="cr-challenge" id="results-creator">Challenge</button>
             <button class="btn primary" data-action="again" id="results-again">Race again</button>
+            <button class="btn hidden" data-action="live-lobby" id="results-live-lobby">Change track</button>
             <button class="btn hidden" data-action="ch-share" id="results-share">Share</button>
             <button class="btn" data-action="menu">Menu</button>
           </div>
@@ -318,7 +322,9 @@
             <div class="track-picker ch-tracks live-tracks" role="radiogroup" aria-labelledby="live-track-label"></div>
             <div class="menu row">
               <button class="btn primary" data-action="live-create">Create race</button>
+              <button class="btn" data-action="live-create-gp">Create Grand Prix</button>
             </div>
+            <p class="setting-note">Grand Prix: every track in turn, 10 points for a win, 7 for second.</p>
             <h3><label for="live-code">Join with a code</label></h3>
             <p class="setting-note">Any code works here: a live race or a challenge.</p>
             <form id="live-join" class="submit">
@@ -332,6 +338,13 @@
             <div class="menu row">
               <button class="btn primary" data-action="live-ready">Ready</button>
               <button class="btn" data-action="live-share">Invite</button>
+              <button class="btn hidden" data-action="live-invite-creator" id="live-invite-creator">Invite creator</button>
+            </div>
+            <ol id="live-gp" class="standings hidden" aria-label="Grand Prix points"></ol>
+            <h3 id="live-next-label">Next race</h3>
+            <div class="track-picker ch-tracks live-next-tracks" role="radiogroup" aria-labelledby="live-next-label"></div>
+            <div class="menu row">
+              <button class="btn small" data-action="live-gp" aria-pressed="false">Grand Prix: all tracks</button>
             </div>
           </section>
           <p id="live-status" class="status" role="status"></p>

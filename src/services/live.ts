@@ -65,7 +65,7 @@ export class LiveClient {
 
   constructor(
     readonly code: string,
-    private readonly hello: { name: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean } },
+    private readonly hello: { name: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean; gp?: { trackId: string; ruleset: string }[] } },
     private readonly on: LiveHandlers,
   ) {
     this.token = roomToken(code);
@@ -173,6 +173,11 @@ export class LiveClient {
 
   ready(ready: boolean) {
     this.send({ t: 'ready', ready });
+  }
+
+  /** between races: the next track, or a Grand Prix over several */
+  course(tracks: { trackId: string; ruleset: string }[]) {
+    this.send({ t: 'course', tracks });
   }
 
   finish(ms: number) {

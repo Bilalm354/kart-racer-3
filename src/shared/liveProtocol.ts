@@ -45,10 +45,35 @@ export interface PublicSlot {
   left: boolean;
 }
 
+/** one race of a room's course: a track and the rules it's raced under */
+export interface CourseTrack {
+  trackId: string;
+  ruleset: string;
+}
+
+/** most tracks a live Grand Prix can have */
+export const MAX_GP_TRACKS = 8;
+/** Grand Prix points for 1st and 2nd (nothing for not finishing) */
+export const LIVE_GP_POINTS = [10, 7] as const;
+
+/** A live Grand Prix: races every track in order, points per race. */
+export interface LiveGp {
+  tracks: CourseTrack[];
+  /** the race being run (or next up), index into tracks */
+  index: number;
+  /** points per seat so far, and what the last race gave */
+  points: number[];
+  gained: number[];
+  /** races with points awarded */
+  raced: number;
+}
+
 /** Client -> room */
 export type ClientMsg =
   /** first message on every connection: creates the room (with `create`) or joins / rejoins it */
-  | { t: 'hello'; name: string; token: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean } }
+  | { t: 'hello'; name: string; token: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean; gp?: CourseTrack[] } }
+  /** between races: race this track next, or (2+ tracks) a Grand Prix over them */
+  | { t: 'course'; tracks: CourseTrack[] }
   | { t: 'ping'; c: number }
   | { t: 'ready'; ready: boolean }
   | { t: 'finish'; ms: number }
@@ -81,6 +106,8 @@ export type ServerMsg =
       goAt: number | null;
       /** made from a "race the creator" ping */
       creator: boolean;
+      /** a Grand Prix over several tracks, or null for single races */
+      gp: LiveGp | null;
       slots: (PublicSlot | null)[];
     }
   | { t: 'pong'; c: number; s: number }
@@ -95,6 +122,18 @@ const RULESET_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export function cleanLiveName(raw: unknown): string {
   const s = typeof raw === 'string' ? raw.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, MAX_NAME) : '';
   return s || 'Player';
+}
+
+function parseCourse(raw: unknown): CourseTrack[] | null {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_GP_TRACKS) return null;
+  const out: CourseTrack[] = [];
+  for (const x of raw as unknown[]) {
+    const c = x as Record<string, unknown> | null;
+    if (!c || typeof c.trackId !== 'string' || !ID_RE.test(c.trackId)) return null;
+    if (typeof c.ruleset !== 'string' || !RULESET_RE.test(c.ruleset)) return null;
+    out.push({ trackId: c.trackId, ruleset: c.ruleset });
+  }
+  return out;
 }
 
 /** Parse and check a client's JSON message; null if it isn't one. */
@@ -119,8 +158,17 @@ export function parseClientMsg(text: string): ClientMsg | null {
         if (!c || typeof c.trackId !== 'string' || !ID_RE.test(c.trackId)) return null;
         if (typeof c.ruleset !== 'string' || !RULESET_RE.test(c.ruleset)) return null;
         msg.create = { trackId: c.trackId, ruleset: c.ruleset, creator: c.creator === true };
+        if (c.gp !== undefined) {
+          const gp = parseCourse(c.gp);
+          if (!gp || gp.length < 2) return null;
+          msg.create.gp = gp;
+        }
       }
       return msg;
+    }
+    case 'course': {
+      const tracks = parseCourse(o.tracks);
+      return tracks ? { t: 'course', tracks } : null;
     }
     case 'ping':
       return typeof o.c === 'number' && Number.isFinite(o.c) ? { t: 'ping', c: o.c } : null;
@@ -156,34 +204,54 @@ export interface LivePose {
   drift: -1 | 0 | 1;
   /** distance covered in the race, metres (RaceSim.progress) */
   progress: number;
+  /** drift charge 0-3 (spark colour); 0 if the sender's game didn't say */
+  driftLevel?: number;
+  /** boost seconds left, how hard it is burning (0-1) and its strength (x2/x3 combos burn > 1.1 / 1.3) */
+  boostTime?: number;
+  boostPower?: number;
+  boostStrength?: number;
 }
 
-const POSE_FIELDS = 8;
-const POSE_VERSION = 1;
+/** fields per pose by frame version: 1 = position and drift, 2 = also drift charge and boost */
+const POSE_FIELDS: Record<number, number> = { 1: 8, 2: 12 };
+const POSE_VERSION = 2;
 
-/** [version, count, then 8 floats per pose] as float32: 3 poses = 104 bytes. */
+/** [version, count, then 12 floats per pose] as float32: 3 poses = 152 bytes. */
 export function encodePoses(poses: LivePose[]): ArrayBuffer {
-  const a = new Float32Array(2 + poses.length * POSE_FIELDS);
+  const f = POSE_FIELDS[POSE_VERSION]!;
+  const a = new Float32Array(2 + poses.length * f);
   a[0] = POSE_VERSION;
   a[1] = poses.length;
   poses.forEach((p, i) => {
-    a.set([p.t, p.x, p.y, p.z, p.yaw, p.speed, p.drift, p.progress], 2 + i * POSE_FIELDS);
+    a.set([
+      p.t, p.x, p.y, p.z, p.yaw, p.speed, p.drift, p.progress,
+      p.driftLevel ?? 0, p.boostTime ?? 0, p.boostPower ?? 0, p.boostStrength ?? 1,
+    ], 2 + i * f);
   });
   return a.buffer;
 }
 
+/** Decodes this version's frames and older ones (a rival on an older game still shows up). */
 export function decodePoses(buf: ArrayBuffer): LivePose[] | null {
   if (buf.byteLength % 4 !== 0 || buf.byteLength < 8 || buf.byteLength > MAX_FRAME_BYTES) return null;
   const a = new Float32Array(buf);
   const n = a[1]!;
-  if (a[0] !== POSE_VERSION || !Number.isInteger(n) || a.length !== 2 + n * POSE_FIELDS) return null;
+  const f = POSE_FIELDS[a[0]!];
+  if (!f || !Number.isInteger(n) || a.length !== 2 + n * f) return null;
   const out: LivePose[] = [];
   for (let i = 0; i < n; i++) {
-    const o = 2 + i * POSE_FIELDS;
-    const v = Array.from(a.subarray(o, o + POSE_FIELDS));
+    const o = 2 + i * f;
+    const v = Array.from(a.subarray(o, o + f));
     if (!v.every(Number.isFinite)) return null;
     const d = v[6]!;
-    out.push({ t: v[0]!, x: v[1]!, y: v[2]!, z: v[3]!, yaw: v[4]!, speed: v[5]!, drift: d < -0.5 ? -1 : d > 0.5 ? 1 : 0, progress: v[7]! });
+    const pose: LivePose = { t: v[0]!, x: v[1]!, y: v[2]!, z: v[3]!, yaw: v[4]!, speed: v[5]!, drift: d < -0.5 ? -1 : d > 0.5 ? 1 : 0, progress: v[7]! };
+    if (f >= 12) {
+      pose.driftLevel = Math.max(0, Math.min(3, Math.round(v[8]!)));
+      pose.boostTime = Math.max(0, Math.min(10, v[9]!));
+      pose.boostPower = Math.max(0, Math.min(1, v[10]!));
+      pose.boostStrength = Math.max(0, Math.min(2, v[11]!));
+    }
+    out.push(pose);
   }
   return out;
 }

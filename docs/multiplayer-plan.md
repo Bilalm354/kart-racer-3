@@ -101,6 +101,14 @@ Decided with the owner: **Cloudflare** (Durable Objects on the owner's own free 
 8. [x] e2e: two contexts race 3 laps live via `wrangler dev` (autopilot), disconnect one, check AI takeover and verified result
 9. [x] Update `AGENTS.md` and `README.md`
 
+### Phase 3.1 (2026-12-14)
+
+- [x] The rival's boosts and drift sparks show: pose frames v2 add drift charge and boost (time, power, strength); v1 frames from older games still decode
+- [x] Change track between races (lobby "Next race" picker or results → Change track), from either seat; everyone re-readies
+- [x] Live Grand Prix: every track in order, 10 / 7 points per race by reported finish time, standings in the lobby and results, a fresh GP after the last
+- [x] "Invite <creator>" in the live lobby while alone: `POST /api/creator/invite` pings with the room link, same rate limits as challenge pings
+- [x] Title: Race bots, Live race and Time Trial on the first view; after a Time Trial, "Challenge <creator>" with its first lap
+
 ### Owner setup (done 2026-12-14)
 
 1. Create a free Cloudflare account: https://dash.cloudflare.com/sign-up (an account needs your sign-up)

@@ -9,7 +9,7 @@ import { ITEM_RULES, placeItemBoxes, type ItemBox } from './items.js';
 import { lineLateralAt, racingLine } from '../track/racingLine.js';
 import {
   addBoost, applyResolvedMovement, createKartState, NO_INPUT, stepKart,
-  type KartEvent, type KartInput, type KartState,
+  type DriftLevel, type KartEvent, type KartInput, type KartState,
 } from './kartPhysics.js';
 import { Race, type RaceEvent } from './race.js';
 import { StartTimer, type StartResult } from './startBoost.js';
@@ -51,6 +51,11 @@ export interface RemotePose {
   /** forward speed, m/s */
   speed: number;
   drift: -1 | 0 | 1;
+  /** drawn only (sparks, flames): drift charge 0-3 and boost state, when the rival's game sends them */
+  driftLevel?: number;
+  boostTime?: number;
+  boostPower?: number;
+  boostStrength?: number;
 }
 
 export interface Racer {
@@ -180,6 +185,10 @@ export class RaceSim {
     k.vz = cos(p.yaw) * p.speed;
     k.vy = 0;
     k.driftDir = p.drift;
+    k.driftLevel = (p.drift !== 0 ? Math.max(0, Math.min(3, Math.round(p.driftLevel ?? 0))) : 0) as DriftLevel;
+    k.boostTime = p.boostTime ?? 0;
+    k.boostPower = p.boostPower ?? 0;
+    k.boostStrength = p.boostStrength ?? 1;
     r.world.teleport(p.x, p.y, p.z);
   }
 

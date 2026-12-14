@@ -8,6 +8,7 @@
  */
 import type { ChallengeView } from '../shared/challengesApi';
 import { randomCode } from '../shared/challengeRules';
+import { cleanName } from '../shared/scoreRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { asGhost, ChallengeError } from '../services/challenges';
 import { CreatorClient, creatorKey, forgetCreatorKey, type CreatorChallenge, type CreatorView } from '../services/creator';
@@ -127,6 +128,27 @@ export class CreatorFlow {
     this.ui.resultButtons('Race again', false, this.last ? `Challenge ${name}` : null);
   }
 
+  /**
+   * After a Time Trial (not on the owner's device): offer "Challenge <owner>"
+   * with its first lap, a lap from a standing start like theirs, if they have
+   * a lap on this track.
+   */
+  async offerFromTimeTrial(trackId: string, firstLapMs: number, replay: Replay | undefined, stillShowing: () => boolean) {
+    if (this.isCreator || !replay) return;
+    try {
+      const v = await this.client.get(trackId);
+      if (v.ruleset !== rulesetOf(trackId) || v.lapMs === null || !stillShowing()) return;
+      this.last = { trackId, lapMs: firstLapMs, replay };
+      const d = firstLapMs - v.lapMs;
+      const note = d < 0 ? `Your first lap beat ${v.name}'s best by ${secs(-d)}!` : `Your first lap: ${secs(firstLapMs)}. ${v.name}'s best: ${secs(v.lapMs)}.`;
+      const status = $('#submit-status');
+      status.textContent = [status.textContent, `${note} Challenge ${v.name} to beat it.`].filter(Boolean).join(' ');
+      this.ui.resultButtons('Race again', false, `Challenge ${v.name}`);
+    } catch {
+      // no server here: no button
+    }
+  }
+
   /** On the owner's device, after any 1-lap run or Time Trial: keep the server's ghost up to date. */
   async offer(trackId: string, lapMs: number, replay: Replay | undefined) {
     if (!this.isCreator || !replay) return;
@@ -155,12 +177,20 @@ export class CreatorFlow {
   async challenge() {
     const last = this.last;
     if (!last || this.busy) return;
+    // a first-time visitor may only have typed a name in the results' name box
+    const box = $<HTMLInputElement>('#name-input');
+    const player = cleanName(this.host.name()) || (box.offsetParent !== null ? cleanName(box.value) : '');
+    if (!player) {
+      $('#submit-status').textContent = 'Type your name first, so they know who challenged them';
+      if (box.offsetParent !== null) box.focus();
+      return;
+    }
     this.busy = true;
     $('#submit-status').textContent = 'Creating your challenge…';
     try {
       // a live room to wait in, in case the owner sees the ping straight away
       const liveCode = randomCode();
-      const ch: CreatorChallenge = await this.client.challenge(last.trackId, rulesetOf(last.trackId), this.host.name(), last.lapMs, last.replay, liveCode);
+      const ch: CreatorChallenge = await this.client.challenge(last.trackId, rulesetOf(last.trackId), player, last.lapMs, last.replay, liveCode);
       this.last = null;
       const name = ch.creatorName;
       if (ch.ping === 'sent') {

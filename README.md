@@ -184,12 +184,14 @@ Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), a
 
 ## Live races
 
-**Challenge → Live race** races a friend at the same time: two phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link; both press Ready and the room starts the countdown on both phones together.
+**Live race** (on the title screen) races a friend at the same time: two phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link; both press Ready and the room starts the countdown on both phones together.
 
 - Each phone runs its own simulation and sends its kart's position 20 times a second, three at a time; the rival is drawn a quarter second behind, interpolated like a ghost. The rooms are a Cloudflare Worker with one Durable Object per room (`party/`), whose rules are shared TypeScript (`src/shared/liveRoom.ts`).
 - At the finish each phone sends its input replay through the room, and the other phone re-simulates it to check the time, the same proof the leaderboard uses.
 - If a rival drops out for 10 seconds, the AI drives their kart to the line and the result says so.
-- After **Challenge Bilal**, the visitor waits in a live room for 10 minutes; the ping (phone push or Discord) carries its link.
+- Between races either player can pick the next track, or start a **live Grand Prix** over every track (10 points for a win, 7 for second). The rival's boosts and drift sparks show as they happen.
+- Alone in the lobby, **Invite Bilal** pings the game's creator with the room link.
+- After **Challenge Bilal** (from a race against Bilal's ghost or after a Time Trial), the visitor waits in a live room for 10 minutes; the ping (phone push or Discord) carries its link.
 
 ## Roadmap
 

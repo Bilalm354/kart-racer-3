@@ -11,13 +11,15 @@
  *   POST /api/creator/challenge      { trackId, ruleset, name, deviceId, lapMs, replay, liveCode? }:
  *                                    a normal challenge with that lap as attempt 1, then a ping
  *                                    (with a ?r= link to the live room the visitor waits in, if given)
+ *   POST /api/creator/invite         { trackId, liveCode, name, deviceId }: ping the owner to join a
+ *                                    live room (no lap needed; same rate limits as challenges)
  *
  * Every lap is re-simulated (verifyReplay.ts), so neither the owner's ghost
  * nor a visitor's time can be faked. Imports use .js: Node runs this file.
  */
 import { CHALLENGE_LAPS, normalizeCode } from './challengeRules.js';
 import { handleChallenges, type ChallengeDb, type ChallengeView } from './challengesApi.js';
-import { MAX_REPLAY_BYTES, MAX_TOTAL_MS } from './scoreRules.js';
+import { cleanName, MAX_REPLAY_BYTES, MAX_TOTAL_MS } from './scoreRules.js';
 import { clientIp, hashIp } from './scoresApi.js';
 import { TRACK_RULES } from './trackRules.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
@@ -101,6 +103,12 @@ export function pingText(o: { player: string; trackId: string; lapMs: number; cr
   const vs = diff < 0 ? `${lapText(-diff)} faster than you` : diff > 0 ? `${lapText(diff)} behind you` : 'dead level with you';
   const live = o.liveUrl ? `\n🔴 Race them live in the next 10 minutes: ${o.liveUrl}` : '';
   return `🏁 **${o.player}** challenged you on ${track}: ${lapText(o.lapMs)} (${vs}). 3 tries each, 7 days.\n${o.url}${live}`;
+}
+
+/** The ping for "Invite <owner>" from a live race lobby. */
+export function inviteText(o: { player: string; trackId: string; liveUrl: string }): string {
+  const track = TRACKS.find((t) => t.id === o.trackId)?.name ?? o.trackId;
+  return `🔴 **${o.player}** invites you to a live race on ${track}. They're waiting in the lobby (up to 10 minutes).\n${o.liveUrl}`;
 }
 
 /** A Discord webhook: one POST, mentions switched off so a name can't ping anyone. */
@@ -206,6 +214,32 @@ export async function handleCreator(
       if (!opts.notify) return json(200, { ping: 'off' satisfies PingResult });
       const ok = await opts.notify(`🏁 Test ping from Kart Racer 3. Challenges will arrive like this.\n${url.origin}/`, `${url.origin}/`);
       return json(200, { ping: (ok ? 'sent' : 'failed') satisfies PingResult });
+    }
+    // a visitor in a live lobby invites the owner: a ping with the room's link, nothing stored but the ping
+    if (path.endsWith('/creator/invite')) {
+      if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
+      const text = await req.text();
+      if (text.length > 2_000) return json(413, { error: 'Too large' });
+      let b: Record<string, unknown>;
+      try {
+        b = JSON.parse(text) as Record<string, unknown>;
+        if (!b || typeof b !== 'object' || Array.isArray(b)) return json(400, { error: 'Expected a JSON object' });
+      } catch {
+        return json(400, { error: 'Expected JSON' });
+      }
+      const trackId = typeof b.trackId === 'string' && Object.hasOwn(TRACK_RULES, b.trackId) ? b.trackId : null;
+      if (!trackId) return json(422, { error: 'Unknown track' });
+      const live = normalizeCode(b.liveCode);
+      if (!live) return json(422, { error: 'Not a live race code' });
+      if (typeof b.deviceId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(b.deviceId)) return json(422, { error: 'Bad device' });
+      const player = cleanName(typeof b.name === 'string' ? b.name : '') || 'Someone';
+      const visitor = { deviceHash: await hashIp(`device:${b.deviceId}`, salt), ipHash: await hashIp(clientIp(req), salt) };
+      const allowed = await pingAllowed(db, opts, visitor, now);
+      if (allowed !== 'ok') return json(200, { ping: allowed satisfies PingResult, creatorName });
+      const liveUrl = `${url.origin}/?r=${live}`;
+      const sent = await opts.notify!(inviteText({ player, trackId, liveUrl }), liveUrl);
+      if (sent) await db.addPing({ code: live, ...visitor, createdAt: new Date(now).toISOString() });
+      return json(200, { ping: (sent ? 'sent' : 'failed') satisfies PingResult, creatorName });
     }
     const isGhost = path.endsWith('/creator/ghost');
     const isChallenge = path.endsWith('/creator/challenge');

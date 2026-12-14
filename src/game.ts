@@ -410,9 +410,14 @@ export class Game {
     });
     on('[data-action="live-open"]', () => {
       this.challenge.close();
-      this.live.open();
+      if (this.live.inRoom) this.live.rematch(false);
+      else this.live.open();
     });
     on('[data-action="live-create"]', () => this.live.create());
+    on('[data-action="live-create-gp"]', () => this.live.create(true));
+    on('[data-action="live-gp"]', () => this.live.toggleGp());
+    on('[data-action="live-invite-creator"]', () => void this.live.inviteCreator());
+    on('[data-action="live-lobby"]', () => this.live.rematch(false));
     on('[data-action="live-ready"]', () => this.live.toggleReady());
     on('[data-action="live-share"]', () => void this.live.share());
     on('#live [data-action="close"]', () => this.live.leave());
@@ -1056,6 +1061,9 @@ export class Game {
             this.showLiveResults();
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
+            const run = this.lastResult;
+            const stillShowing = () => this.lastResult === run && this.screen === 'finished' && this.gameMode === 'timetrial';
+            void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes[0]!, replay, stillShowing);
             void this.leaderboard.top(this.world.def.id, this.world.ruleset, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
           } else {
             this.showRaceResults();
@@ -1120,7 +1128,9 @@ export class Game {
     if (lr.finishedAt !== null && Date.now() - lr.finishedAt > 5000) return;
     if (lr.steps++ % POSE_EVERY !== 0) return;
     const k = p.kart;
-    lr.outbox.push({ t: this.sim.sinceGo, x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: forwardSpeed(k), drift: k.driftDir, progress: this.sim.progress(p) });
+    lr.outbox.push({ t: this.sim.sinceGo, x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: forwardSpeed(k), drift: k.driftDir, progress: this.sim.progress(p),
+      driftLevel: k.driftDir !== 0 ? k.driftLevel : 0, boostTime: k.boostTime, boostPower: k.boostPower, boostStrength: k.boostStrength,
+    });
     if (lr.outbox.length >= POSES_PER_FRAME) {
       this.live.sendPoses(lr.outbox);
       lr.outbox = [];
@@ -1161,7 +1171,19 @@ export class Game {
     rows.sort((a, b) => (a.timeMs ?? Infinity) - (b.timeMs ?? Infinity));
     this.ui.showRaceResults(rows, p.race.lapTimes);
     $('#submit-status').textContent = this.live.resultNote(lr.rivalName, lr.ai);
-    this.ui.resultButtons('Rematch', false);
+    const gp = this.live.gpStandings();
+    const you = this.live.view?.you ?? 0;
+    this.ui.showGrandPrix(gp && {
+      title: gp.title,
+      rows: gp.rows.map((r) => ({
+        name: r.slot === you ? this.settings.name || 'You' : lr.rivalName,
+        color: r.slot === you ? p.spec.color : lr.rival.spec.color,
+        points: r.points,
+        gained: r.gained,
+        you: r.slot === you,
+      })),
+    });
+    this.ui.resultButtons(gp ? (gp.last ? 'New Grand Prix' : 'Next race') : 'Rematch', false, null, true);
   }
 
   // ---------------------------------------------------------------- render

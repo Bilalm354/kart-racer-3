@@ -542,7 +542,8 @@ export class UI {
    * "Race again" (null hides it, for a challenge with no tries left), whether
    * Share shows, and "Challenge <creator>" after racing the creator (null hides it).
    */
-  resultButtons(again: string | null, share: boolean, challengeCreator: string | null = null) {
+  resultButtons(again: string | null, share: boolean, challengeCreator: string | null = null, changeTrack = false) {
+    $('#results-live-lobby').classList.toggle('hidden', !changeTrack);
     const btn = $('#results-again');
     btn.classList.toggle('hidden', again === null);
     if (again !== null) btn.textContent = again;

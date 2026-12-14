@@ -173,6 +173,31 @@ describe('challenge the creator', () => {
   });
 });
 
+describe('invite the creator to a live race', () => {
+  const invite = (t: ReturnType<typeof api>, deviceId = DEV_B, ip = '5.6.7.8', extra: object = {}) =>
+    t.call('POST', '/api/creator/invite', { trackId: meadow.id, liveCode: 'KQXT', name: 'Bo', deviceId, ...extra }, { 'x-forwarded-for': ip });
+
+  it('pings with the live room link, no lap needed, under the same rate limits', async () => {
+    const t = api();
+    const res = await invite(t);
+    expect(res.status).toBe(200);
+    expect(res.body.ping).toBe('sent');
+    expect(t.sent[0]).toContain('**Bo** invites you to a live race on Meadow Loop');
+    expect(t.sent[0]).toContain('https://kart.test/?r=KQXT');
+    expect((await invite(t, DEV_B, '9.9.9.9')).body.ping).toBe('limited');
+    expect(t.sent).toHaveLength(1);
+    expect(JSON.stringify(t.db.pings)).not.toContain('5.6.7.8');
+  });
+
+  it('refuses a bad code or track, and stays quiet when pings are off', async () => {
+    const t = api();
+    expect((await invite(t, DEV_B, '1.1.1.1', { liveCode: 'no!' })).status).toBe(422);
+    expect((await invite(t, DEV_B, '1.1.1.1', { trackId: 'nope' })).status).toBe(422);
+    expect((await invite(api({ pings: 'off' }))).body.ping).toBe('off');
+    expect(t.sent).toHaveLength(0);
+  });
+});
+
 describe('discord webhook', () => {
   it('posts the text with mentions switched off', async () => {
     let got: { url: string; body: unknown } | null = null;
