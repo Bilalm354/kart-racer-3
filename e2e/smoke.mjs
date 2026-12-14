@@ -591,7 +591,7 @@ async function liveRace() {
       await cy.click('[data-action="challenge"]');
       await cy.fill('#ch-code', 'ZZZZ');
       await cy.click('#ch-join button[type="submit"]');
-      await cy.waitForFunction(() => /No challenge or live race/.test(document.querySelector('#ch-status').textContent), null, { timeout: 15000 })
+      await cy.waitForFunction(() => /No challenge or online race/.test(document.querySelector('#ch-status').textContent), null, { timeout: 15000 })
         .catch(async () => fail(`unknown code: "${await cy.textContent('#ch-status')}"`));
       await cyCtx.close();
       await ada.waitForFunction(() => document.querySelectorAll('#live-players li .state').length === 1, null, { timeout: 10000 }).catch(() => {});

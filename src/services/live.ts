@@ -33,11 +33,11 @@ function roomToken(code: string): string {
 }
 
 export const LIVE_ERRORS: Record<LiveError | 'busy', string> = {
-  missing: 'No live race with that code. Check it, or create one.',
+  missing: 'No online race with that code. Check it, or create one.',
   taken: 'That code was just taken. Try again.',
   full: 'That race is full, or already started.',
   bad: 'Something went wrong with the race.',
-  busy: 'Live races are busy right now. Try a challenge instead!',
+  busy: 'Online races are busy right now. Try a challenge instead!',
 };
 
 export type RivalReplay = Extract<ServerMsg, { t: 'replay' }>;

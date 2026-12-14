@@ -137,7 +137,7 @@ export class LiveFlow {
       if (found) return;
       this.showView('home');
       this.ui.overlay('live', true);
-      this.status(`No live race or challenge with code ${code}. Check it, or create one.`);
+      this.status(`No online race or challenge with code ${code}. Check it, or create one.`);
     });
   }
 
@@ -315,7 +315,7 @@ export class LiveFlow {
 
   private renderLobby(v: RoomView, setStatus = true) {
     this.showView('lobby');
-    $('#live-title').textContent = v.gp ? 'Live Grand Prix' : 'Live race';
+    $('#live-title').textContent = v.gp ? 'Online Grand Prix' : 'Play a friend online';
     const next = this.nextTrack(v);
     const track = this.host.tracks.find((t) => t.id === next)?.name ?? next;
     const meta = $('#live-meta');
@@ -458,10 +458,10 @@ export class LiveFlow {
     if (!v) return;
     const url = `${location.origin}/?r=${v.code}`;
     const track = this.host.tracks.find((t) => t.id === v.trackId)?.name ?? 'Kart Racer 3';
-    const text = `Race me live on ${track}! Kart Racer 3, code ${v.code}.`;
+    const text = `Race me online on ${track}! Kart Racer 3, code ${v.code}.`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Kart Racer 3 live race', text, url });
+        await navigator.share({ title: 'Kart Racer 3 online race', text, url });
         return;
       } catch (e) {
         if ((e as Error).name === 'AbortError') return;
