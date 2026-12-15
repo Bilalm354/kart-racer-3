@@ -1,8 +1,18 @@
 import { Music, type MusicTheme } from './music';
 
 export type SoundGroup = 'music' | 'engine' | 'effects';
+export type BoostLevel = 1 | 2 | 3;
+export type BoostSource = 'drift' | 'pad' | 'item' | 'start';
 
 const MASTER = 0.55;
+
+/** True when lap distance `s` falls inside a scenery arch/tunnel span [from, to]. */
+export function isInTunnel(s: number, trackLength: number, arches?: readonly [number, number]): boolean {
+  if (!arches || trackLength <= 0) return false;
+  const u = ((s / trackLength) % 1 + 1) % 1;
+  const [from, to] = arches;
+  return from <= to ? u >= from && u <= to : u >= from || u <= to;
+}
 
 /**
  * All sound is synthesised with the Web Audio API: no audio files to load or
@@ -21,11 +31,15 @@ export class Sound {
   private music: Music | null = null;
   private theme: MusicTheme = 'meadow';
   private wantMusic = false;
+  private finalLap = false;
   private engineGain: GainNode | null = null;
   private engineOsc: OscillatorNode[] = [];
   private engineFilter: BiquadFilterNode | null = null;
   private skidGain: GainNode | null = null;
   private skidFilter: BiquadFilterNode | null = null;
+  private rumbleGain: GainNode | null = null;
+  private rumbleFilter: BiquadFilterNode | null = null;
+  private tunnelIn: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private _muted = false;
 
@@ -49,6 +63,12 @@ export class Sound {
   setTheme(theme: MusicTheme) {
     this.theme = theme;
     this.music?.setTheme(theme);
+  }
+
+  /** Speed up and pitch-lift the music during the final lap. */
+  setFinalLap(on: boolean) {
+    this.finalLap = on;
+    this.music?.setFinalLap(on);
   }
 
   /** Play or stop the background loop (starts once the context is unlocked). */
@@ -82,7 +102,7 @@ export class Sound {
       this.buses.set(g, bus);
     }
 
-    // Noise buffer shared by skids and whooshes
+    // Noise buffer shared by skids, rumble and whooshes
     const len = ctx.sampleRate;
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -120,8 +140,44 @@ export class Sound {
     skid.connect(this.skidFilter).connect(this.skidGain).connect(this.bus('engine'));
     skid.start();
 
+    // Off-road gravel/grass rumble: looping low-passed noise
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = this.noise;
+    rumble.loop = true;
+    this.rumbleFilter = ctx.createBiquadFilter();
+    this.rumbleFilter.type = 'lowpass';
+    this.rumbleFilter.frequency.value = 230;
+    this.rumbleFilter.Q.value = 1.4;
+    this.rumbleGain = ctx.createGain();
+    this.rumbleGain.gain.value = 0;
+    rumble.connect(this.rumbleFilter).connect(this.rumbleGain).connect(this.bus('engine'));
+    rumble.start();
+
+    // Tunnel slapback echo send fed by engine + effects
+    this.tunnelIn = ctx.createGain();
+    this.tunnelIn.gain.value = 0;
+    const delay = ctx.createDelay(0.2);
+    delay.delayTime.value = 0.065;
+    const echoFilter = ctx.createBiquadFilter();
+    echoFilter.type = 'bandpass';
+    echoFilter.frequency.value = 1100;
+    echoFilter.Q.value = 0.7;
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.28;
+    const wetOut = ctx.createGain();
+    wetOut.gain.value = 0.65;
+    this.tunnelIn.connect(delay);
+    delay.connect(echoFilter);
+    echoFilter.connect(feedback);
+    feedback.connect(delay);
+    echoFilter.connect(wetOut);
+    wetOut.connect(this.master);
+    this.bus('engine').connect(this.tunnelIn);
+    this.bus('effects').connect(this.tunnelIn);
+
     this.music = new Music(ctx, this.bus('music'), this.noise);
     this.music.setTheme(this.theme);
+    this.music.setFinalLap(this.finalLap);
     if (this.wantMusic) this.music.start();
 
     document.addEventListener('visibilitychange', () => {
@@ -131,7 +187,7 @@ export class Sound {
   }
 
   /** speedRatio 0..~1.4, drifting level -1 = not drifting. */
-  updateEngine(speedRatio: number, throttle: number, driftLevel: number, active: boolean) {
+  updateEngine(speedRatio: number, throttle: number, driftLevel: number, active: boolean, offRoad = false, inTunnel = false) {
     const ctx = this.ctx;
     if (!ctx || !this.engineGain || !this.engineFilter || !this.skidGain || !this.skidFilter) return;
     const t = ctx.currentTime;
@@ -142,6 +198,14 @@ export class Sound {
     const skidOn = active && driftLevel >= 0;
     this.skidGain.gain.setTargetAtTime(skidOn ? 0.07 : 0, t, 0.05);
     this.skidFilter.frequency.setTargetAtTime(1200 + Math.max(0, driftLevel) * 350, t, 0.05);
+    if (this.rumbleGain && this.rumbleFilter) {
+      const rumbleVol = active && offRoad && speedRatio > 0.08 ? Math.min(0.24, 0.08 + speedRatio * 0.16) : 0;
+      this.rumbleGain.gain.setTargetAtTime(rumbleVol, t, 0.06);
+      this.rumbleFilter.frequency.setTargetAtTime(170 + speedRatio * 180, t, 0.06);
+    }
+    if (this.tunnelIn) {
+      this.tunnelIn.gain.setTargetAtTime(active && inTunnel ? 0.34 : 0, t, 0.08);
+    }
   }
 
   private tone(freq: number, duration: number, type: OscillatorType = 'sine', volume = 0.3, when = 0, slideTo?: number) {
@@ -194,7 +258,25 @@ export class Sound {
     this.tone(500 + level * 220, 0.12, 'triangle', 0.16);
   }
 
-  boost() {
+  boost(level: BoostLevel = 1, source: BoostSource = 'item') {
+    if (source === 'drift') {
+      this.whoosh(0.45, 500, 2000, 0.32);
+      this.tone(280, 0.22, 'triangle', 0.14, 0, 520);
+      return;
+    }
+    if (level === 2) {
+      this.whoosh(0.8, 800, 3400, 0.5);
+      this.tone(330, 0.38, 'sawtooth', 0.09, 0, 660);
+      this.tone(495, 0.36, 'triangle', 0.12, 0.04, 740);
+      return;
+    }
+    if (level === 3) {
+      this.whoosh(0.95, 1000, 4400, 0.55);
+      this.tone(440, 0.44, 'sawtooth', 0.1, 0, 880);
+      this.tone(554, 0.36, 'triangle', 0.12, 0.04, 830);
+      this.tone(659, 0.38, 'triangle', 0.12, 0.08, 988);
+      return;
+    }
     this.whoosh(0.7, 600, 2600, 0.45);
     this.tone(220, 0.35, 'sawtooth', 0.08, 0, 440);
   }
