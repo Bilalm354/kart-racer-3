@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_STATEMENTS } from '../src/shared/schema';
 import { computeTrackRules } from '../src/shared/computeTrackRules';
-import { cleanName, validateSubmission } from '../src/shared/scoreRules';
+import { ALL_TRACKS, allTracksRuleset, cleanName, validateSubmission } from '../src/shared/scoreRules';
 import { handleScores, RATE_LIMITS, type Db, type ScoreRow } from '../src/shared/scoresApi';
 import { TRACK_RULES } from '../src/shared/trackRules';
 import type { VerifyReplay } from '../src/shared/verifyReplay';
@@ -171,5 +171,37 @@ describe('/api/scores handler', () => {
     expect((await handle(new Request('https://x/api/scores', { method: 'POST', body: '{nope' }), db)).status).toBe(400);
     expect((await handle(new Request('https://x/api/scores?track=moon'), db)).status).toBe(400);
     expect((await handle(new Request('https://x/api/scores', { method: 'DELETE' }), db)).status).toBe(405);
+  });
+});
+
+describe('/api/scores All tracks board', () => {
+  const runs = TRACKS.map((def) => ({ trackId: def.id, ...recordTimeTrial(def) }));
+  const totals = runs.map((r) => r.lapTimes.reduce((a, b) => a + b, 0));
+  const body = (over: Record<string, unknown> = {}) => ({
+    trackId: ALL_TRACKS, ruleset: allTracksRuleset(), name: 'Ada', totalMs: totals.reduce((a, b) => a + b, 0),
+    runs: runs.map((r) => ({ trackId: r.trackId, lapTimes: r.lapTimes, replay: r.replay })), ...over,
+  });
+
+  it('stores one total after re-simulating every track, and lists it', async () => {
+    const db = new FakeDb();
+    const res = await handleScores(post(body()), db);
+    expect(res.status).toBe(201);
+    expect(db.rows[0]!.trackId).toBe(ALL_TRACKS);
+    expect(db.rows[0]!.lapTimes).toEqual(totals);
+    const list = await handleScores(new Request(`https://x/api/scores?track=${ALL_TRACKS}`), db);
+    expect(((await list.json()) as { entries: ScoreRow[] }).entries.map((e) => e.totalMs)).toEqual([totals.reduce((a, b) => a + b, 0)]);
+  });
+
+  it('refuses a missing track, runs out of order, an edited time or old rules', async () => {
+    const db = new FakeDb();
+    const b = body();
+    expect((await handleScores(post({ ...b, runs: b.runs.slice(1) }), db)).status).toBe(422);
+    expect((await handleScores(post({ ...b, runs: [...b.runs].reverse() }), db)).status).toBe(422);
+    const edited = b.runs.map((r, i) => (i === 1 ? { ...r, lapTimes: [r.lapTimes[0]! - 500, ...r.lapTimes.slice(1)] } : r));
+    const res = await handleScores(post({ ...b, runs: edited, totalMs: b.totalMs - 500 }), db);
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { error: string }).error).toMatch(/reproduce/);
+    expect((await handleScores(post({ ...b, ruleset: 'old' }), db)).status).toBe(422);
+    expect(db.rows).toHaveLength(0);
   });
 });

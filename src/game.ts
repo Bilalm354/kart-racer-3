@@ -18,6 +18,8 @@ import { rivalSpecs, type Difficulty } from './sim/rivals';
 import { GrandPrix } from './sim/grandPrix';
 import type { StartResult } from './sim/startBoost';
 import { createLeaderboard, cleanName, ScoreRejected, type ScoreEntry } from './services/leaderboard';
+import { TrialSeries } from './sim/trialSeries';
+import { ALL_TRACKS, allTracksRuleset } from './shared/scoreRules';
 import { GhostRunner } from './render/ghostRunner';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder, type Replay } from './sim/replay';
 import {
@@ -173,6 +175,8 @@ export class Game {
   private resultsShown = false;
   /** a Grand Prix in progress: every track in order, points per race */
   private gp: GrandPrix | null = null;
+  /** a Time Trial over every track in a row, one total */
+  private series: TrialSeries | null = null;
   private lastResult: { totalMs: number; lapTimes: number[]; replay?: Replay } | null = null;
   /** input replay of the current time trial, sent with the score */
   private replay: ReplayRecorder | null = null;
@@ -352,7 +356,7 @@ export class Game {
     };
     this.input.onRestart = () => {
       // a challenge try can't be restarted halfway, only quit
-      if (this.screen === 'race' && this.gameMode !== 'challenge' && this.gameMode !== 'live') this.startRace(this.gameMode);
+      if (this.screen === 'race' && this.gameMode !== 'challenge' && this.gameMode !== 'live') this.restart();
     };
     this.input.onStartPress = () => {
       if (this.screen === 'race' && !this.paused && this.sim.player) {
@@ -383,8 +387,10 @@ export class Game {
       },
       showBoard: () => void this.showBoard(),
       start: (mode, kind) => {
-        if (mode === 'race' && kind === 'all') this.startGrandPrix();
-        else this.startRace(mode);
+        if (kind === 'all') {
+          if (mode === 'race') this.startGrandPrix();
+          else this.startSeries();
+        } else this.startRace(mode);
       },
       click: () => {
         this.sound.unlock();
@@ -406,7 +412,7 @@ export class Game {
     on('[data-action="settings"]', () => ui.overlay('settings', true));
     on('#settings [data-action="close"]', () => ui.overlay('settings', false));
     on('[data-action="resume"]', () => this.setPaused(false));
-    on('[data-action="restart"]', () => this.startRace(this.gameMode));
+    on('[data-action="restart"]', () => this.restart());
     on('[data-action="quit"]', () => this.toTitle());
     on('[data-action="again"]', () => {
       if (this.gameMode === 'challenge') this.challenge.raceAgain();
@@ -416,8 +422,14 @@ export class Game {
           this.selectTrack(this.gp.trackId);
           this.startRace('race');
         } else this.startGrandPrix();
+      } else if (this.series) {
+        if (this.series.next()) {
+          this.selectTrack(this.series.trackId);
+          this.startRace('timetrial');
+        } else this.startSeries();
       } else this.startRace(this.gameMode);
     });
+    on('[data-action="series-submit"]', () => void this.submitSeries());
     this.live = new LiveFlow(ui, {
       tracks: this.tracks,
       currentTrackId: () => this.world.def.id,
@@ -674,8 +686,22 @@ export class Game {
     this.startRace('race');
   }
 
+  /** Time Trial All tracks from the first track. */
+  private startSeries() {
+    this.series = new TrialSeries(this.tracks.map((t) => t.id));
+    this.selectTrack(this.series.trackId);
+    this.startRace('timetrial');
+  }
+
+  /** Restart (R, or the pause menu): an All tracks run starts over from its first track. */
+  private restart() {
+    if (this.series && this.gameMode === 'timetrial') this.startSeries();
+    else this.startRace(this.gameMode);
+  }
+
   private toTitle() {
     this.gp = null;
+    this.series = null;
     this.screen = 'title';
     this.paused = false;
     window.clearTimeout(this.finishTimer);
@@ -751,6 +777,8 @@ export class Game {
       : null;
     $('#results-gp').classList.add('hidden');
     if (this.gp && mode !== 'race') this.gp = null;
+    if (this.series && mode !== 'timetrial') this.series = null;
+    if (this.series) this.ui.toast(`All tracks · ${this.series.index + 1}/${this.series.trackIds.length} · ${this.world.def.name}`, 2600);
     if (this.gp) this.ui.toast(`Grand Prix · Race ${this.gp.index + 1}/${this.gp.trackIds.length} · ${this.world.def.name}`, 2600);
     this.recorder.reset();
     this.replay = mode !== 'race' ? new ReplayRecorder(this.world.def.id, this.world.ruleset) : null;
@@ -800,10 +828,16 @@ export class Game {
 
   /** Time Trial setup: the selected track's top 10. */
   private async showBoard() {
+    if (this.setup.mode === 'timetrial' && this.setup.kind === 'all') {
+      await this.showSeriesBoard();
+      return;
+    }
     const id = this.world.def.id;
+    this.ui.setTitlePb(this.pb.totalMs);
     $('#lb-source').textContent = '';
     $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
     const entries = await this.leaderboard.top(id, this.world.ruleset, 10);
+    if (this.setup.kind === 'all') return;
     // the player may have picked another track while this loaded
     if (id !== this.world.def.id) return;
     $('#lb-source').textContent = `${this.world.def.name} · ${this.leaderboard.label}`;
@@ -819,6 +853,77 @@ export class Game {
     }
     this.setRung(pick ?? null);
     this.renderBoard();
+  }
+
+  /** Time Trial setup, All tracks: the totals board and your best total. */
+  private async showSeriesBoard() {
+    const ruleset = allTracksRuleset();
+    this.ui.setTitlePb(loadPersonalBest(ALL_TRACKS, ruleset).totalMs);
+    $('#lb-source').textContent = '';
+    $('#lb-ghost-note').textContent = '';
+    $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
+    const entries = await this.leaderboard.top(ALL_TRACKS, ruleset, 10);
+    if (this.setup.kind !== 'all') return;
+    $('#lb-source').textContent = `All tracks · ${this.leaderboard.label}`;
+    this.ui.renderLeaderboard('#lb-list', entries);
+  }
+
+  /** After each track of an All tracks run: every track's time so far, the total, and what's next. */
+  private showSeriesResults(lapTimes: number[], replay: Replay | undefined) {
+    const series = this.series;
+    if (!series) return;
+    series.record({ trackId: this.world.def.id, lapTimes, replay });
+    const ruleset = allTracksRuleset();
+    const pb = loadPersonalBest(ALL_TRACKS, ruleset);
+    let newPb = false;
+    if (series.done && (pb.totalMs === null || series.totalMs < pb.totalMs)) {
+      newPb = true;
+      savePersonalBest(ALL_TRACKS, ruleset, { totalMs: series.totalMs, bestLapMs: null });
+    }
+    const n = series.trackIds.length;
+    this.ui.showSeries({
+      title: series.done ? (newPb ? 'All tracks: new best total!' : 'All tracks: done') : `All tracks · ${series.runs.length} of ${n}`,
+      rows: series.trackIds.map((id, i) => ({
+        name: this.tracks.find((t) => t.id === id)?.name ?? id,
+        ms: series.runs[i]?.totalMs ?? null,
+        current: i === series.index,
+      })),
+      totalMs: series.totalMs,
+      canSubmit: series.done && series.runs.every((r) => r.replay !== undefined),
+    });
+    this.ui.resultButtons(series.done ? 'New run' : 'Next track', false);
+  }
+
+  /** The finished All tracks run to its own board. */
+  private async submitSeries() {
+    const series = this.series;
+    if (!series?.done) return;
+    const input = $<HTMLInputElement>('#name-input');
+    const name = cleanName(input.value) || cleanName(this.settings.name);
+    if (!name) {
+      $('#series-status').textContent = 'Type your name in the box above first';
+      input.focus();
+      return;
+    }
+    this.settings.name = name;
+    saveSettings(this.settings);
+    $('#series-status').textContent = 'Saving…';
+    const totals = series.runs.map((r) => r.totalMs);
+    const entry = {
+      ruleset: allTracksRuleset(),
+      name,
+      totalMs: series.totalMs,
+      bestLapMs: Math.min(...totals),
+      lapTimes: totals,
+      runs: series.runs.map((r) => ({ trackId: r.trackId, lapTimes: r.lapTimes, replay: r.replay })),
+    };
+    try {
+      await this.leaderboard.submit(ALL_TRACKS, entry);
+      $('#series-status').textContent = this.leaderboard.kind === 'local' ? 'Total saved on this device' : 'Total saved to the global All tracks board';
+      $('#series-submit').classList.add('hidden');
+    } catch (e) {
+      $('#series-status').textContent = e instanceof ScoreRejected ? e.message : 'Could not save that total';
+    }
   }
 
   /** The setup screen's board, with a Ghost button on every time that has one. */
@@ -1163,6 +1268,7 @@ export class Game {
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
             this.ui.challengeFriend(true, newPb);
+            if (this.series) this.showSeriesResults(e.lapTimes, replay);
             const rung = this.rung;
             if (rung && rung.trackId === this.world.def.id && e.totalMs < rung.totalMs) {
               $('#submit-status').textContent = `You beat ${rung.name}'s time! Submit it to climb the board.`;
@@ -1171,7 +1277,7 @@ export class Game {
             if (newPb && this.rungPick === 'auto') void this.showBoard();
             const run = this.lastResult;
             const stillShowing = () => this.lastResult === run && this.screen === 'finished' && this.gameMode === 'timetrial';
-            void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes[0]!, replay, stillShowing);
+            if (!this.series) void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes[0]!, replay, stillShowing);
             void this.leaderboard.top(this.world.def.id, this.world.ruleset, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
           } else {
             this.showRaceResults();

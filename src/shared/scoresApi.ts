@@ -4,7 +4,7 @@
  * Uses only web-standard Request/Response/crypto (Node 20+ and browsers).
  */
 import { TRACK_RULES } from './trackRules.js';
-import { MAX_REPLAY_BYTES, validateSubmission, type ScoreSubmission } from './scoreRules.js';
+import { ALL_TRACKS, boardRuleset, MAX_REPLAY_BYTES, validateSeries, validateSubmission, type ScoreSubmission, type SeriesRun } from './scoreRules.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
 
 export interface ScoreRow {
@@ -31,6 +31,8 @@ export const RATE_LIMITS = [
   { windowMs: 24 * 60 * 60 * 1000, max: 40 },
 ];
 const MAX_BODY_BYTES = MAX_REPLAY_BYTES + 4_000;
+/** an All tracks entry carries a replay per track */
+const MAX_SERIES_BYTES = MAX_REPLAY_BYTES * Object.keys(TRACK_RULES).length + 8_000;
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -72,23 +74,26 @@ export async function handleScores(
       const url = new URL(req.url);
       if (url.searchParams.has('ghost')) return await ghostOf(db, url.searchParams.get('ghost'), verify);
       const track = url.searchParams.get('track') ?? '';
-      if (!Object.hasOwn(TRACK_RULES, track)) return json(400, { error: 'Unknown track' });
+      const ruleset = boardRuleset(track);
+      if (!ruleset) return json(400, { error: 'Unknown track' });
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
-      const entries = await db.top(track, TRACK_RULES[track]!.ruleset, limit);
+      const entries = await db.top(track, ruleset, limit);
       return json(200, { entries }, { 'cache-control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=60' });
     }
     if (req.method === 'POST') {
       const length = Number(req.headers.get('content-length') ?? 0);
-      if (length > MAX_BODY_BYTES) return json(413, { error: 'Too large' });
+      if (length > MAX_SERIES_BYTES) return json(413, { error: 'Too large' });
       const text = await req.text();
-      if (text.length > MAX_BODY_BYTES) return json(413, { error: 'Too large' });
+      if (text.length > MAX_SERIES_BYTES) return json(413, { error: 'Too large' });
       let body: unknown;
       try {
         body = JSON.parse(text);
       } catch {
         return json(400, { error: 'Expected JSON' });
       }
-      const check = validateSubmission(body);
+      const series = (body as { trackId?: unknown } | null)?.trackId === ALL_TRACKS;
+      if (!series && text.length > MAX_BODY_BYTES) return json(413, { error: 'Too large' });
+      const check = series ? validateSeries(body) : validateSubmission(body);
       if (!check.ok) return json(422, { error: check.error });
       const ipHash = await hashIp(clientIp(req), salt);
       const now = Date.now();
@@ -99,8 +104,16 @@ export async function handleScores(
       }
       // Only after the cheap checks: re-running a race costs real CPU.
       if (check.value.replay === undefined) return json(422, { error: 'A replay is required' });
-      const verdict = verify(check.value.trackId, check.value.lapTimes, check.value.replay);
-      if (!verdict.ok) return json(422, { error: verdict.error });
+      const runs = series ? (check as { runs?: SeriesRun[] }).runs : undefined;
+      if (runs) {
+        for (const run of runs) {
+          const verdict = verify(run.trackId, run.lapTimes, run.replay);
+          if (!verdict.ok) return json(422, { error: verdict.error });
+        }
+      } else {
+        const verdict = verify(check.value.trackId, check.value.lapTimes, check.value.replay);
+        if (!verdict.ok) return json(422, { error: verdict.error });
+      }
       await db.insert({ ...check.value, ipHash });
       return json(201, { ok: true });
     }

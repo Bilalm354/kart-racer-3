@@ -470,6 +470,7 @@ export class UI {
     });
     $('#results-total').textContent = formatTime(standings[you]?.timeMs ?? null);
     this.challengeFriend(false);
+    this.showSeries(null);
     $('#results-badge').classList.add('hidden');
     this.fillLaps(lapTimes);
     $('#submit-form').classList.add('hidden');
@@ -486,6 +487,30 @@ export class UI {
     b.classList.toggle('hidden', !show);
     b.classList.toggle('primary', highlight);
     b.textContent = highlight ? 'New PB! Challenge a friend' : 'Challenge a friend';
+  }
+
+  /** Time Trial All tracks under a track's results: each track's time so far and the total; null hides it. */
+  showSeries(series: { title: string; rows: { name: string; ms: number | null; current: boolean }[]; totalMs: number; canSubmit: boolean } | null) {
+    const box = $('#results-series');
+    box.classList.toggle('hidden', series === null);
+    if (!series) return;
+    $('#results-series-title').textContent = series.title;
+    const list = $('#results-series-list');
+    list.innerHTML = '';
+    for (const r of series.rows) {
+      const li = document.createElement('li');
+      if (r.current) li.className = 'me';
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = r.name;
+      const t = document.createElement('span');
+      t.textContent = r.ms === null ? 'next' : formatTime(r.ms);
+      li.append(n, t);
+      list.appendChild(li);
+    }
+    $('#results-series-total').textContent = formatTime(series.totalMs);
+    $('#series-submit').classList.toggle('hidden', !series.canSubmit);
+    $('#series-status').textContent = '';
   }
 
   /** Grand Prix totals under a race's results; null hides them. */
@@ -533,6 +558,7 @@ export class UI {
   showResults(totalMs: number, lapTimes: number[], newPb: boolean, name: string) {
     $('#results-title').textContent = 'Finished!';
     this.challengeFriend(false);
+    this.showSeries(null);
     $('#results-podium').classList.add('hidden');
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');
@@ -586,6 +612,7 @@ export class UI {
   showChallengeResults(title: string, lapMs: number, mine: number[], status: string) {
     $('#results-title').textContent = title;
     this.challengeFriend(false);
+    this.showSeries(null);
     $('#results-podium').classList.add('hidden');
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');
