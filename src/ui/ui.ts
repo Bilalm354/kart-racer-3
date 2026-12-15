@@ -8,7 +8,7 @@ import type { SteerMode, StickSize } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'none';
 
 export interface GapInfo {
   name: string;
@@ -17,9 +17,9 @@ export interface GapInfo {
   s: number;
 }
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'settings', 'results', 'challenge', 'live'];
-/** later ones open on top of earlier ones (Settings over Pause) */
-const DIALOGS: ScreenId[] = ['how', 'leaderboard', 'pause', 'results', 'challenge', 'live', 'settings'];
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live'];
+/** later ones open on top of earlier ones (Settings over Pause, How to play over Settings) */
+const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'settings', 'how'];
 
 const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'music', label: 'Music' },
@@ -80,7 +80,7 @@ export class UI {
       // back from a race, keyboard users land on the main menu instead of <body>
       // (not on first load: a focus ring there would greet every mouse user)
       if (!(document.activeElement instanceof HTMLElement) || document.activeElement === document.body) {
-        $('#title [data-action="race"]').focus({ preventScroll: true });
+        $('#title [data-action="quick"]').focus({ preventScroll: true });
       }
     }
   }
@@ -133,17 +133,6 @@ export class UI {
   setRacing(visible: boolean, touch: boolean) {
     this.hud.classList.toggle('hidden', !visible);
     this.touch.classList.toggle('hidden', !(visible && touch));
-  }
-
-  /**
-   * The title shows Race and the tracks; modes, difficulty, kart and options
-   * sit on a second view behind "Modes & options".
-   */
-  titleMore(open: boolean, focus = true) {
-    $('#title .title-main').classList.toggle('hidden', open);
-    $('#title-more').classList.toggle('hidden', !open);
-    $('#title [data-action="more"]').setAttribute('aria-expanded', String(open));
-    if (focus) $(open ? '#title-more [data-difficulty][aria-checked="true"]' : '#title [data-action="more"]').focus({ preventScroll: true });
   }
 
   /** Small line under the countdown about the rocket start (null hides it). */
@@ -355,7 +344,7 @@ export class UI {
   setTitlePb(ms: number | null) {
     $('#title-pb').textContent = formatTime(ms);
     // no time yet: say nothing rather than show a row of dashes
-    $('#title .pb').classList.toggle('hidden', ms === null);
+    $('#setup .pb').classList.toggle('hidden', ms === null);
   }
 
   /** pressed = null for a button that cycles through values rather than switching on and off */
@@ -469,6 +458,7 @@ export class UI {
       list.appendChild(li);
     });
     $('#results-total').textContent = formatTime(standings[you]?.timeMs ?? null);
+    this.challengeFriend(false);
     $('#results-badge').classList.add('hidden');
     this.fillLaps(lapTimes);
     $('#submit-form').classList.add('hidden');
@@ -477,6 +467,14 @@ export class UI {
     this.resultButtons('Race again', false);
     document.body.classList.toggle('winner', place === 1);
     this.show('results');
+  }
+
+  /** Time Trial results: "Challenge a friend", highlighted after a personal best. */
+  challengeFriend(show: boolean, highlight = false) {
+    const b = $('#results-challenge');
+    b.classList.toggle('hidden', !show);
+    b.classList.toggle('primary', highlight);
+    b.textContent = highlight ? 'New PB! Challenge a friend' : 'Challenge a friend';
   }
 
   /** Grand Prix totals under a race's results; null hides them. */
@@ -523,6 +521,7 @@ export class UI {
 
   showResults(totalMs: number, lapTimes: number[], newPb: boolean, name: string) {
     $('#results-title').textContent = 'Finished!';
+    this.challengeFriend(false);
     $('#results-podium').classList.add('hidden');
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');
@@ -575,6 +574,7 @@ export class UI {
    */
   showChallengeResults(title: string, lapMs: number, mine: number[], status: string) {
     $('#results-title').textContent = title;
+    this.challengeFriend(false);
     $('#results-podium').classList.add('hidden');
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');

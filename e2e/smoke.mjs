@@ -26,12 +26,23 @@ const out = new URL('./screenshots/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 const errors = [];
 
-/** Modes, difficulty, kart and options live behind "Modes & options" on the title. */
-async function openMore(page, tap = false) {
-  if (await page.isVisible('#title-more')) return;
-  if (tap) await page.tap('[data-action="more"]');
-  else await page.click('[data-action="more"]');
-  await page.waitForSelector('#title-more:not(.hidden)');
+/** Title card → setup screen (track, difficulty, kart) → GO. mode: 'race' (Quick Race) or 'timetrial'. */
+async function startMode(page, mode, { tap = false, track, kind } = {}) {
+  const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
+  await act(`#title [data-action="${mode === 'race' ? 'quick' : 'timetrial'}"]`);
+  await page.waitForSelector('#setup:not(.hidden)');
+  if (kind) await act(`#setup [data-kind="${kind}"]`);
+  if (track) await act(`#setup [data-track="${track}"]`);
+  await act('#setup [data-action="go"]');
+}
+
+/** Challenges (codes, my challenges, race the creator) open from the online dialog. */
+async function openChallenges(page, tap = false) {
+  const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
+  await act('#title [data-action="live-open"]');
+  await page.waitForSelector('#live:not(.hidden)');
+  await act('#live [data-action="challenge"]');
+  await page.waitForSelector('#challenge:not(.hidden)');
 }
 
 async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
@@ -43,11 +54,9 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   if (mode === 'timetrial') await serveScores(page, name);
   await page.goto(`${base}?test&bot`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
-  if (track) await page.click(`[data-track="${track}"]`);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${out}${name}-title.png` });
-  // Race bots, Live race and Time Trial are all on the title's first view
-  await page.click(`.title-main [data-action="${mode}"]`);
+  await startMode(page, mode, { track });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}${name}-countdown.png` });
   const karts = await page.evaluate(() => window.__game.racers.length);
@@ -123,7 +132,7 @@ async function keyboardDrift() {
   page.on('pageerror', (e) => errors.push(`keyboard: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
-  await page.click('[data-action="timetrial"]');
+  await startMode(page, 'timetrial');
   // rocket start: press boost (Shift) right as the countdown ends
   await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
   // no ↑: the kart accelerates on its own with a keyboard too
@@ -177,7 +186,7 @@ async function phoneDrive() {
   page.on('pageerror', (e) => errors.push(`phone-drive: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
-  await page.tap('[data-action="timetrial"]');
+  await startMode(page, 'timetrial', { tap: true });
   // the BOOST button pulses during the countdown; tapping it on GO is the rocket start
   await page.waitForFunction(() => window.__game.race.countdown < 0.06, null, { polling: 'raf' });
   if (!(await page.evaluate(() => document.querySelector('[data-touch="item"]').classList.contains('cue')))) errors.push('phone-drive: BOOST button is not cued during the countdown');
@@ -221,12 +230,13 @@ async function keyboardAndA11y() {
     return a ? (a.dataset.action ?? a.dataset.difficulty ?? a.dataset.track ?? a.getAttribute('aria-label') ?? a.id ?? a.tagName) : null;
   });
 
-  // "Modes & options" opens the second title view and moves focus into it
-  await page.focus('[data-action="more"]');
+  // Quick Race opens the setup screen with focus on GO; the title behind goes inert
+  await page.focus('#title [data-action="quick"]');
   await page.keyboard.press('Enter');
-  if (!(await page.isVisible('#title-more'))) fail('Enter on "Modes & options" did not open it');
-  if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-difficulty')))) fail(`focus after "Modes & options" is on ${await focused()}, expected Difficulty`);
-  await axeScan(page, 'title: modes & options');
+  await page.waitForSelector('#setup:not(.hidden)');
+  if ((await focused()) !== 'go') fail(`focus in the setup screen is on ${await focused()}, expected GO`);
+  if (!(await page.evaluate(() => document.querySelector('#title').inert))) fail('title is not inert behind the setup screen');
+  await axeScan(page, 'setup: quick race');
 
   // radio group: one Tab stop, arrows change the choice
   await page.focus('[data-difficulty][aria-checked="true"]');
@@ -237,36 +247,39 @@ async function keyboardAndA11y() {
   const tabStops = await page.$$eval('[data-difficulty]', (r) => r.filter((b) => b.tabIndex === 0).length);
   if (tabStops !== 1) fail(`Difficulty has ${tabStops} Tab stops, expected 1`);
   await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Escape');
+  if (await page.isVisible('#setup')) fail('Escape did not close the setup screen');
+  if ((await focused()) !== 'quick') fail(`focus went to ${await focused()} after closing setup, expected Quick Race`);
 
-  // Space presses a focused button; the dialog takes focus, the title behind it goes inert
-  await page.focus('[data-action="how"]');
+  // Time Trial's setup shows the leaderboard
+  await page.focus('#title [data-action="timetrial"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#lb-list li');
+  await axeScan(page, 'setup: time trial');
+  await page.keyboard.press('Escape');
+
+  // Settings (the gear): radio groups, sliders, options; How to play opens on top of it
+  await page.focus('#title [data-action="settings"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#settings:not(.hidden)');
+  await axeScan(page, 'settings');
+  await page.focus('#settings [data-action="how"]');
   await page.keyboard.press('Space');
   if (await page.isHidden('#how')) fail('Space on "How to play" did not open it');
   if ((await focused()) !== 'close') fail(`focus in How to play is on ${await focused()}, expected its button`);
-  if (!(await page.evaluate(() => document.querySelector('#title').inert))) fail('title is not inert behind a dialog');
+  if (!(await page.evaluate(() => document.querySelector('#settings').inert))) fail('Settings is not inert behind How to play');
   await axeScan(page, 'how to play');
   await page.keyboard.press('Escape');
   if (await page.isVisible('#how')) fail('Escape did not close How to play');
   if ((await focused()) !== 'how') fail(`focus went to ${await focused()} after closing, expected the How to play button`);
-
-  await page.focus('[data-action="leaderboard"]');
-  await page.keyboard.press('Enter');
-  await page.waitForSelector('#lb-list li');
-  await axeScan(page, 'leaderboard');
-  await page.keyboard.press('Escape');
-
-  // Settings: three more radio groups and volume sliders
-  await page.focus('[data-action="settings"]');
-  await page.keyboard.press('Enter');
-  await page.waitForSelector('#settings:not(.hidden)');
-  await axeScan(page, 'settings');
   await page.keyboard.press('Escape');
   if (await page.isVisible('#settings')) fail('Escape did not close Settings');
 
-  // start a time trial from the keyboard and pause it (it's on the title's first view)
-  await page.click('[data-action="less"]');
-  await page.focus('[data-action="timetrial"]');
+  // start a time trial from the keyboard and pause it
+  await page.focus('#title [data-action="timetrial"]');
   await page.keyboard.press('Space');
+  await page.waitForSelector('#setup:not(.hidden)');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 10000 }).catch(() => fail('Space on Time Trial did not start a race'));
   await page.waitForTimeout(800);
   const speed = await page.evaluate(() => Math.hypot(window.__game.kart.vx, window.__game.kart.vz));
@@ -318,7 +331,7 @@ async function phoneControls() {
   page.on('pageerror', (e) => errors.push(`phone-controls: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
-  await page.tap('[data-action="race"]');
+  await startMode(page, 'race', { tap: true });
   await page.waitForTimeout(1200);
   const ghost = await page.evaluate(() => {
     const el = document.querySelector('#touch .stick');
@@ -422,8 +435,7 @@ async function challenge() {
   // Ada is also the creator device (scripts/dev-api.ts's key): that lap becomes the creator's ghost.
   const ada = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot&creator=dev-creator-key-0000');
   if (new URL(ada.url()).searchParams.has('creator')) fail('the ?creator= key stays in the address bar');
-  await openMore(ada);
-  await ada.click('[data-action="challenge"]');
+  await openChallenges(ada);
   await ada.waitForSelector('#challenge:not(.hidden)');
   await axeScan(ada, 'challenge home');
   await ada.click('[data-action="ch-create"]');
@@ -461,8 +473,7 @@ async function challenge() {
   for (let i = 0; i < 40 && !apiLog.includes('POST /api/creator/ghost 201'); i++) await new Promise((r) => setTimeout(r, 250));
   if (!apiLog.includes('POST /api/creator/ghost 201')) fail("the creator device's lap was not uploaded");
   const cy = await open('cy', { ...devices['Pixel 7'] }, 'bot=0');
-  await openMore(cy, true);
-  await cy.tap('[data-action="challenge"]');
+  await openChallenges(cy, true);
   await cy.waitForSelector('#challenge:not(.hidden)');
   await cy.fill('#ch-name', 'Cy');
   await cy.tap('[data-action="cr-race"]');
@@ -497,8 +508,7 @@ async function challenge() {
 
   // Back on Ada's desktop: My challenges → the board, fastest first
   await ada.click('#results [data-action="menu"]');
-  await openMore(ada);
-  await ada.click('[data-action="challenge"]');
+  await openChallenges(ada);
   await ada.click(`#ch-mine .ch-item`);
   await ada.waitForFunction(() => document.querySelectorAll('#ch-board li').length === 2, null, { timeout: 10000 }).catch(() => {});
   const rows = await ada.$$eval('#ch-board li', (li) => li.map((l) => l.querySelector('.n')?.textContent));
@@ -557,9 +567,7 @@ async function liveRace() {
   };
   try {
     const { page: ada } = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot');
-    await openMore(ada);
-    await ada.click('[data-action="challenge"]');
-    await ada.click('#challenge [data-action="live-open"]');
+    await ada.click('#title [data-action="live-open"]');
     await ada.waitForSelector('#live:not(.hidden)');
     await axeScan(ada, 'live home');
     await ada.fill('#live-name', 'Ada');
@@ -581,14 +589,13 @@ async function liveRace() {
       const { page: cy, ctx: cyCtx } = await open('cy', { viewport: { width: 1280, height: 720 } }, '');
       // no challenge has these codes (the challenge part of this test checks the real API)
       await cy.route(/\/api\/challenges/, (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"No challenge"}' }));
-      await openMore(cy);
-      await cy.click('[data-action="challenge"]');
+      await openChallenges(cy);
       await cy.fill('#ch-code', code);
       await cy.click('#ch-join button[type="submit"]');
       await cy.waitForSelector('#live [data-view="lobby"]:not(.hidden)', { timeout: 15000 }).catch(() => fail('a live code in the Challenge box did not join the race'));
       await cy.click('#live [data-action="close"]');
       // and a code that is neither says so in the box it was typed in
-      await cy.click('[data-action="challenge"]');
+      await openChallenges(cy);
       await cy.fill('#ch-code', 'ZZZZ');
       await cy.click('#ch-join button[type="submit"]');
       await cy.waitForFunction(() => /No challenge or online race/.test(document.querySelector('#ch-status').textContent), null, { timeout: 15000 })
@@ -685,11 +692,13 @@ async function randomAndGrandPrix() {
   await page.waitForSelector('#title:not(.hidden)');
   const state = () => page.evaluate(() => ({ track: window.__game.world.def.id, screen: window.__game.screen }));
   const before = await state();
-  await page.tap('[data-action="random-track"]');
+  await page.tap('#title [data-action="quick"]');
+  await page.tap('#setup [data-kind="single"]');
+  await page.tap('#setup [data-action="random-track"]');
   const after = await state();
   if (after.screen !== 'race' || after.track === before.track) errors.push(`gp: Random did not race a new track ${JSON.stringify({ before, after })}`);
   await page.evaluate(() => window.__game.toTitle());
-  await page.tap('[data-action="grandprix"]');
+  await startMode(page, 'race', { tap: true, kind: 'gp' });
   const tracks = await page.evaluate(() => window.__game.tracks.map((t) => t.id));
   const seen = [];
   for (let i = 0; i < tracks.length; i++) {

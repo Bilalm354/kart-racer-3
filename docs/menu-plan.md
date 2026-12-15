@@ -1,0 +1,42 @@
+# Menu, Time Trial and online plan
+
+Goal: a first-time visitor knows what to play the moment the game opens. Decisions from the owner's grilling (Dec 2026); items marked *(assumed)* were left to Claude.
+
+## Phase 1: menu restructure
+
+- Title: logo, tagline and three big cards, each with one line saying what it is:
+  - **Quick Race** (renamed from "Race bots"): vs 3 AI karts, single race or Grand Prix.
+  - **Play a friend online**: opens the live dialog as today.
+  - **Time Trial**: beat the clock and other players' ghosts.
+- Top-right corner: settings gear and mute, side by side. "Modes & options" view is gone.
+- Tapping Quick Race or Time Trial opens one **setup screen** (`#setup`):
+  - Quick Race: Single race / Grand Prix, track picker with Random (hidden for GP), difficulty, kart colour, GO.
+  - Time Trial: Single track / All tracks, track picker, kart colour, PB, that track's top 10 inline, GO.
+  - Remembers last choices, so a returning player just taps GO.
+- Settings (gear) holds everything else: sound, touch steering, ghost, quality, reduce motion, full screen, install, How to play.
+- Challenge button removed from the title. Challenges are offered on Time Trial results ("Challenge a friend", highlighted on a PB) and stay reachable from the online dialog (codes, my challenges, race the creator). `?c=` links still work.
+- First-run guide: on a first visit the Quick Race card carries a "Start here" badge, Easy is the default.
+
+## Phase 2: Time Trial leaderboard ghosts
+
+- The setup screen's board has a **Race ghost** button on each row. Ghosts are rebuilt from the stored replay (every board time has one): `GET /api/scores?ghost=<id>` re-simulates it server side and returns a 20 Hz ghost lap of its best lap.
+- By default you race the **next rung**: the time just above your PB (or the 10th place time if you have none), plus your own PB ghost. Picking a row swaps the rung ghost for that one.
+- Ghosts carry a name tag.
+
+## Phase 3: Time Trial "All tracks"
+
+- Back-to-back on every track in `TRACKS` order, 3 laps each, timer paused between tracks.
+- Total goes on its own "All tracks" board (local first; the server board files it under a combined ruleset of all tracks).
+- Each track's run also updates that track's PB and ghost and can be submitted to that track's board.
+
+## Phase 4: online extras
+
+- **Finish alert** *(assumed: live gap)*: when a rival finishes, a banner "Sam finished! +2.4 s" then the gap counts until you finish.
+- **Saved ghosts** *(assumed: local ghost library)*: a friend's best lap from a live race is kept on your device ("Sam, Alpine 1:02.3", newest 5 per track) and can be picked as a ghost in Time Trial.
+- **Emoji reactions** *(assumed: lobby + results only)*: 6 quick emotes, no mid-race button so thumbs stay on the controls; rivals' emotes float over their kart if it's still on screen.
+- **Head-to-head stats**: "You 5 - 3 Sam" in the lobby, kept per friend name on each device.
+- **Up to 4 players** per room: grid, protocol and room reducer to N seats. Largest item; done last.
+
+## Phase 5: daily track *(assumed: track + twist)*
+
+- One track per day (UTC) plus a twist from a fixed list that the sim already supports without a new ruleset: 1 lap sprint, 5 laps, no boost boxes. Own daily board, seeded by date. Reverse direction is out for now (needs its own racing line and rules per track).
