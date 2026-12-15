@@ -63,6 +63,33 @@ function ribbon(
   return g;
 }
 
+/**
+ * Texture from a canvas with its mip levels drawn on the CPU. Some phone GPUs
+ * (ANGLE on Metal) build black mips for sRGB textures, which turned flat road
+ * decals black where they're seen at a low angle; this skips the GPU's
+ * generateMipmap entirely.
+ */
+function canvasTexture(c: HTMLCanvasElement): CanvasTexture {
+  const levels: HTMLCanvasElement[] = [c];
+  let prev = c;
+  while (prev.width > 1 || prev.height > 1) {
+    const next = document.createElement('canvas');
+    next.width = Math.max(1, prev.width >> 1);
+    next.height = Math.max(1, prev.height >> 1);
+    const ctx = next.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(prev, 0, 0, next.width, next.height);
+    levels.push(next);
+    prev = next;
+  }
+  const t = new CanvasTexture(c);
+  t.mipmaps = levels;
+  t.generateMipmaps = false;
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 function checkerTexture(): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
@@ -74,9 +101,7 @@ function checkerTexture(): CanvasTexture {
       ctx.fillRect(x * 8, y * 8, 8, 8);
     }
   }
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  return t;
+  return canvasTexture(c);
 }
 
 function chevronTexture(): CanvasTexture {
@@ -99,8 +124,7 @@ function chevronTexture(): CanvasTexture {
     ctx.closePath();
     ctx.fill();
   }
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
+  const t = canvasTexture(c);
   t.wrapS = RepeatWrapping;
   t.wrapT = RepeatWrapping;
   return t;
