@@ -259,8 +259,8 @@ export class KartModel {
       add(new Mesh(new IcosahedronGeometry(0.08, 0), skinMat), side * 0.17, 0.92, 0.33);
     }
     // F1-style helmet in the kart's colour: a tall dome, a narrow dark visor slot
-    // with an accent brow above it, twin accent stripes from brow to nape, a small
-    // spoiler at the back of the crown and a chin bar with two air vents
+    // with an accent brow above it, a small spoiler at the back of the crown and a
+    // chin bar with two air vents
     const head = new Group();
     head.position.set(0, 1.45, -0.18);
     this.body.add(head);
@@ -282,19 +282,8 @@ export class KartModel {
     // chin bar with vents
     part(new Mesh(new BoxGeometry(0.36, 0.13, 0.16), bodyMat), 0, -0.2, 0.26);
     for (const side of [-1, 1]) part(new Mesh(new BoxGeometry(0.07, 0.05, 0.02), darkMat), side * 0.07, -0.2, 0.345);
-    for (const side of [-1, 1]) {
-      // A thin band of the dome sphere, turned to run front to back over the top
-      const x = side * 0.1;
-      const t0 = Math.acos(-x / R);
-      const half = 0.03 / R;
-      const brow = Math.PI - Math.acos(0.5); // starts at the visor brow
-      const nape = Math.PI * 2 - Math.acos(0.3);
-      const g = new SphereGeometry(R * 1.03, 14, 1, brow, nape - brow, t0 - half, 2 * half);
-      g.rotateZ(Math.PI / 2);
-      part(new Mesh(g, accentMat)).scale.set(domeScale.x, domeScale.y, domeScale.z);
-    }
     // rear spoiler on the crown
-    const spoiler = part(new Mesh(new BoxGeometry(0.3, 0.035, 0.12), accentMat), 0, 0.31, -0.24);
+    const spoiler = part(new Mesh(new BoxGeometry(0.3, 0.035, 0.12), accentMat), 0, 0.27, -0.22);
     spoiler.rotation.x = -0.35;
 
     // Wheels
