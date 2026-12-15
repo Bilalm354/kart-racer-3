@@ -965,21 +965,30 @@ export class Game {
       canSubmit: series.done && series.runs.every((r) => r.replay !== undefined),
     });
     this.ui.resultButtons(series.done ? 'New run' : 'Next track', false);
+    // the total posts by itself when it beats what this name has (the button stays, to post under another name)
+    if (series.done && !BOT && series.runs.every((r) => r.replay !== undefined)) {
+      const posted = load<{ name: string; totalMs: number } | null>(`posted:${ALL_TRACKS}:${ruleset}`, null);
+      const name = this.boardName();
+      if (!posted || posted.name !== name || series.totalMs < posted.totalMs) void this.submitSeries(name);
+      else $('#series-status').textContent = `Your best total is ${formatTime(posted.totalMs)}.`;
+    }
   }
 
-  /** The finished All tracks run to its own board. */
-  private async submitSeries() {
+  /** The finished All tracks run to its own board: `auto` under the board name, else the name typed. */
+  private async submitSeries(auto?: string) {
     const series = this.series;
     if (!series?.done) return;
     const input = $<HTMLInputElement>('#name-input');
-    const name = cleanName(input.value) || cleanName(this.settings.name);
+    const name = auto ?? (cleanName(input.value) || cleanName(this.settings.name));
     if (!name) {
       $('#series-status').textContent = 'Type your name in the box above first';
       input.focus();
       return;
     }
-    this.settings.name = name;
-    saveSettings(this.settings);
+    if (!auto) {
+      this.settings.name = name;
+      saveSettings(this.settings);
+    }
     $('#series-status').textContent = 'Saving…';
     const totals = series.runs.map((r) => r.totalMs);
     const entry: ScoreSubmit = {
@@ -993,8 +1002,12 @@ export class Game {
     };
     try {
       await this.leaderboard.submit(ALL_TRACKS, entry);
-      $('#series-status').textContent = this.leaderboard.kind === 'local' ? 'Total saved on this device' : 'Total saved to the global All tracks board';
-      $('#series-submit').classList.add('hidden');
+      const key = `posted:${ALL_TRACKS}:${entry.ruleset}`;
+      const prev = load<{ name: string; totalMs: number } | null>(key, null);
+      if (!prev || prev.name !== name || entry.totalMs < prev.totalMs) save(key, { name, totalMs: entry.totalMs });
+      const where = this.leaderboard.kind === 'local' ? 'Total saved on this device' : 'Total saved to the global All tracks board';
+      $('#series-status').textContent = `${where} as ${name}.`;
+      if (!auto) $('#series-submit').classList.add('hidden');
     } catch (e) {
       $('#series-status').textContent = e instanceof ScoreRejected ? e.message : 'Could not save that total';
     }
