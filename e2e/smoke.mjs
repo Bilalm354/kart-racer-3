@@ -737,12 +737,56 @@ async function randomAndGrandPrix() {
   await browser.close();
 }
 
+// Time Trial All tracks: every track in order, each track's time kept, one total, restart starts over.
+async function allTracksTrial() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const fail = (msg) => errors.push(`all tracks: ${msg}`);
+  page.on('pageerror', (e) => fail(e.message));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)');
+  await page.click('#title [data-action="timetrial"]');
+  await page.click('#setup [data-kind="gp"]');
+  if (await page.isVisible('#setup .setup-tracks-wrap')) fail('the track picker shows for All tracks');
+  await page.waitForFunction(() => /All tracks/.test(document.querySelector('#lb-source').textContent), null, { timeout: 10000 }).catch(() => fail('no All tracks board in setup'));
+  await axeScan(page, 'setup: all tracks');
+  await page.click('#setup [data-action="go"]');
+  const tracks = await page.evaluate(() => window.__game.tracks.map((t) => t.id));
+  const seen = [];
+  for (let i = 0; i < tracks.length; i++) {
+    const st = await page.evaluate(() => ({ track: window.__game.world.def.id, mode: window.__game.gameMode, laps: window.__game.race.config.laps }));
+    seen.push(st.track);
+    if (st.mode !== 'timetrial') fail(`track ${i + 1} is a ${st.mode}`);
+    // skip the driving: this track's results with a made-up time
+    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.showSeriesResults([30000, 30000, 30000], undefined); });
+    if (await page.isHidden('#results-series')) fail('no All tracks panel on the results');
+    const label = await page.textContent('#results-again');
+    if (label !== (i === tracks.length - 1 ? 'New run' : 'Next track')) fail(`track ${i + 1} button reads ${label}`);
+    if (i === 0) {
+      // Restart from the pause menu starts the whole run again
+      await page.click('#results-again');
+      await page.evaluate(() => window.__game.setPaused(true));
+      await page.click('#pause [data-action="restart"]');
+      if ((await page.evaluate(() => window.__game.world.def.id)) !== tracks[0]) fail('Restart did not go back to the first track');
+      await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.showSeriesResults([30000, 30000, 30000], undefined); });
+    }
+    if (i < tracks.length - 1) await page.click('#results-again');
+  }
+  const total = await page.textContent('#results-series-total');
+  if (seen.join() !== tracks.join()) fail(`tracks out of order ${seen.join()}`);
+  if (total !== `${Math.floor(tracks.length * 90 / 60)}:${String(tracks.length * 90 % 60).padStart(2, '0')}.000`) fail(`total reads ${total}`);
+  await axeScan(page, 'all tracks results');
+  console.log('all tracks', { tracks: seen, total });
+  await browser.close();
+}
+
 // ONLY=live (or challenge, or gp) runs just that part
 const only = process.env.ONLY;
 if (!only) {
   await keyboardAndA11y();
   await pwa();
   await randomAndGrandPrix();
+  await allTracksTrial();
   await phoneDrive();
   await phoneControls();
   await keyboardDrift();
@@ -753,7 +797,10 @@ if (!only) {
   await run('android-portrait', { ...devices['Pixel 7'] }, { fullRace: false, track: 'dune-canyon' });
   await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
 }
-if (only === 'gp') await randomAndGrandPrix();
+if (only === 'gp') {
+  await randomAndGrandPrix();
+  await allTracksTrial();
+}
 const liveServer = only === 'gp' ? null : await startLiveServer();
 try {
   if (!only || only === 'challenge') await challenge();

@@ -23,6 +23,8 @@ export interface ScoreSubmit {
   lapTimes: number[];
   /** input replay (sim/replay.ts) so the server can keep proof of the run */
   replay?: unknown;
+  /** the All tracks board: every track's run, each with its replay */
+  runs?: { trackId: string; lapTimes: number[]; replay: unknown }[];
 }
 
 /**

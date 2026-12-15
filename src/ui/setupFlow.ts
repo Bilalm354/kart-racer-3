@@ -47,8 +47,6 @@ const TEXT: Record<SetupMode, { title: string; single: string; all: string; note
  */
 export class SetupFlow {
   mode: SetupMode = 'race';
-  /** Time Trial "All tracks" is offered once the game supports it */
-  allTracksTrial = false;
 
   constructor(private readonly ui: UI, private readonly host: SetupHost) {
     const picker = $('#setup .track-picker');
@@ -62,6 +60,7 @@ export class SetupFlow {
         host.click();
         host.setKind(this.mode, b.dataset.kind === 'gp' ? 'all' : 'single');
         this.sync();
+        if (this.mode === 'timetrial') host.showBoard();
       }),
     );
   }
@@ -82,8 +81,7 @@ export class SetupFlow {
   }
 
   get kind(): SetupKind {
-    const k = this.host.kind(this.mode);
-    return this.mode === 'timetrial' && !this.allTracksTrial ? 'single' : k;
+    return this.host.kind(this.mode);
   }
 
   /** The selected track changed elsewhere (a challenge, Random). */
@@ -112,7 +110,6 @@ export class SetupFlow {
     const race = this.mode === 'race';
     $('#setup-title').textContent = t.title;
     const group = $('#setup .setup-kind');
-    group.classList.toggle('hidden', !race && !this.allTracksTrial);
     const [single, all] = [...group.querySelectorAll<HTMLElement>('[data-kind]')];
     single!.textContent = t.single;
     all!.textContent = t.all;
@@ -124,6 +121,6 @@ export class SetupFlow {
     $('#setup .setup-tracks-wrap').classList.toggle('hidden', kind === 'all');
     $('#setup [data-action="random-track"]').classList.toggle('hidden', kind === 'all');
     $('#setup .setup-race-only').classList.toggle('hidden', !race);
-    $('#setup .setup-tt-only').classList.toggle('hidden', race || kind === 'all');
+    $('#setup .setup-tt-only').classList.toggle('hidden', race);
   }
 }

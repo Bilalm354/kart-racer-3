@@ -263,6 +263,13 @@
             <h3 id="results-gp-title">Grand Prix</h3>
             <ol id="results-gp-list" class="standings"></ol>
           </section>
+          <section id="results-series" class="gp hidden" aria-labelledby="results-series-title">
+            <h3 id="results-series-title">All tracks</h3>
+            <ol id="results-series-list" class="standings"></ol>
+            <p class="series-total">Total <strong id="results-series-total">--:--.---</strong></p>
+            <button class="btn primary hidden" data-action="series-submit" id="series-submit">Submit total</button>
+            <p id="series-status" class="status"></p>
+          </section>
           <form id="submit-form" class="submit">
             <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" />
             <button class="btn primary" type="submit">Submit time</button>
