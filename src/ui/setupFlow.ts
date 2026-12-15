@@ -1,12 +1,15 @@
 import type { TrackDef } from '../track/tracks';
 import type { BoardKind } from '../services/leaderboard';
-import { UI, syncRovingTabindex, wireRadioGroup } from './ui';
+import { UI, syncRovingTabindex, miniMap } from './ui';
+import { KartPreview } from '../render/kartPreview';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
 export type SetupMode = 'race' | 'timetrial';
 /** Quick Race: one race or a Grand Prix. Time Trial: one track or all of them back to back. */
 export type SetupKind = 'single' | 'all';
+/** kart: difficulty + colour; track: the 2x2 grid; board: Time Trial's leaderboard and ghost. */
+export type SetupStep = 'kart' | 'track' | 'board';
 
 export interface SetupHost {
   tracks: TrackDef[];
@@ -17,53 +20,59 @@ export interface SetupHost {
   /** fill the setup screen's board for the selected track */
   showBoard(): void;
   start(mode: SetupMode, kind: SetupKind): void;
+  kartColor(): number;
   click(): void;
 }
 
-const TEXT: Record<SetupMode, { title: string; single: string; all: string; notes: Record<SetupKind, string> }> = {
+const TEXT: Record<SetupMode, { title: string; kartNote: string; all: string; allNote: string; boardNotes: Record<SetupKind, string> }> = {
   race: {
     title: 'Quick Race',
-    single: 'Single race',
+    kartNote: 'You vs 3 AI karts, 3 laps.',
     all: 'Grand Prix',
-    notes: {
-      single: 'You vs 3 AI karts, 3 laps.',
-      all: 'Every track in turn. 10 points for a win, 7 for second, 5 for third, 3 for fourth.',
-    },
+    allNote: 'Every track, 10 / 7 / 5 / 3 points',
+    boardNotes: { single: '', all: '' },
   },
   timetrial: {
     title: 'Time Trial',
-    single: 'One track',
+    kartNote: 'Just you, your ghost and the clock.',
     all: 'All tracks',
-    notes: {
-      single: 'Race your best lap\'s ghost and a time from the board, then post yours.',
+    allNote: 'Every track back to back, one total',
+    boardNotes: {
+      single: 'Race your best lap\'s ghost and a time from the board.',
       all: 'Every track back to back, one total time. Each track still counts for its own best.',
     },
   },
 };
 
 /**
- * The screen between the title's mode cards and the race: race type, track,
- * difficulty (Quick Race), kart colour and, for Time Trial, the leaderboard.
- * It remembers the last choices, so a returning player only taps GO.
+ * The screens between the title's mode cards and the race, one choice each:
+ * kart (difficulty and colour), then track (2x2 grid, Grand Prix / All tracks, Random).
+ * Quick Race starts as soon as a track is tapped; Time Trial shows the track's board
+ * and ghost pick first. It remembers the last choices, so a returning player taps Next and a track.
  */
 export class SetupFlow {
   mode: SetupMode = 'race';
+  step: SetupStep = 'kart';
+  /** Which board shows on Time Trial's board step. */
+  board: BoardKind = 'tt';
+
+  private readonly preview = new KartPreview($<HTMLCanvasElement>('#setup-kart'));
 
   constructor(private readonly ui: UI, private readonly host: SetupHost) {
-    const picker = $('#setup .track-picker');
-    ui.buildTrackPicker(host.tracks, host.currentTrackId(), (id) => {
-      host.click();
-      host.selectTrack(id);
-      host.showBoard();
-    }, picker);
-    document.querySelectorAll<HTMLElement>('#setup [data-kind]').forEach((b) =>
+    const grid = $('#setup .setup-tracks');
+    for (const t of host.tracks) {
+      const b = document.createElement('button');
+      b.className = 'track-card';
+      b.dataset.track = t.id;
+      b.style.setProperty('--ground', '#' + t.palette.grass.toString(16).padStart(6, '0'));
+      b.innerHTML = `${miniMap(t)}<span></span>`;
+      b.querySelector('span')!.textContent = t.name;
       b.addEventListener('click', () => {
         host.click();
-        host.setKind(this.mode, b.dataset.kind === 'gp' ? 'all' : 'single');
-        this.sync();
-        host.showBoard();
-      }),
-    );
+        this.pickTrack(t.id);
+      });
+      grid.appendChild(b);
+    }
     const tabs = $('#setup .lb-tabs');
     tabs.querySelectorAll<HTMLElement>('[data-board]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -73,11 +82,7 @@ export class SetupFlow {
         host.showBoard();
       }),
     );
-    wireRadioGroup(tabs);
   }
-
-  /** Which board shows: Time Trial opens on its own, Quick Race on Best laps. */
-  board: BoardKind = 'tt';
 
   private syncTabs() {
     const tabs = $('#setup .lb-tabs');
@@ -88,13 +93,13 @@ export class SetupFlow {
 
   open(mode: SetupMode) {
     this.mode = mode;
-    this.board = mode === 'timetrial' ? 'tt' : 'laps';
-    this.sync();
+    this.board = 'tt';
+    this.show('kart');
     this.ui.overlay('setup', true);
-    this.host.showBoard();
   }
 
   close() {
+    this.preview.hide();
     this.ui.overlay('setup', false);
   }
 
@@ -108,9 +113,37 @@ export class SetupFlow {
 
   /** The selected track changed elsewhere (a challenge, Random). */
   syncTrack(id: string) {
-    const picker = $('#setup .track-picker');
-    picker.querySelectorAll<HTMLElement>('[data-track]').forEach((c) => c.setAttribute('aria-checked', String(c.dataset.track === id)));
-    syncRovingTabindex(picker);
+    $('#setup .setup-tracks').querySelectorAll<HTMLElement>('[data-track]').forEach((c) => c.classList.toggle('current', c.dataset.track === id));
+  }
+
+  /** The kart colour was picked: turn the preview into it. */
+  previewColor(i: number) {
+    this.preview.setColor(i);
+  }
+
+  next() {
+    this.show('track');
+  }
+
+  /** Back one step; from the first, close. */
+  back() {
+    if (this.step === 'board') this.show('track');
+    else if (this.step === 'track') this.show('kart');
+    else this.close();
+  }
+
+  pickTrack(id: string) {
+    this.host.selectTrack(id);
+    this.host.setKind(this.mode, 'single');
+    if (this.mode === 'race') this.go();
+    else this.show('board');
+  }
+
+  /** Grand Prix (Quick Race) or All tracks (Time Trial). */
+  pickAll() {
+    this.host.setKind(this.mode, 'all');
+    if (this.mode === 'race') this.go();
+    else this.show('board');
   }
 
   go() {
@@ -122,31 +155,50 @@ export class SetupFlow {
     const others = this.host.tracks.filter((t) => t.id !== this.host.currentTrackId());
     const pick = others[Math.floor(Math.random() * others.length)];
     if (pick) this.host.selectTrack(pick.id);
-    this.close();
-    this.host.start(this.mode, 'single');
+    this.host.setKind(this.mode, 'single');
+    if (this.mode === 'race') this.go();
+    else this.show('board');
   }
 
-  private sync() {
+  private show(step: SetupStep) {
+    this.step = step;
     const t = TEXT[this.mode];
-    const kind = this.kind;
     const race = this.mode === 'race';
-    $('#setup-title').textContent = t.title;
-    const group = $('#setup .setup-kind');
-    const [single, all] = [...group.querySelectorAll<HTMLElement>('[data-kind]')];
-    single!.textContent = t.single;
-    all!.textContent = t.all;
-    single!.setAttribute('aria-checked', String(kind === 'single'));
-    all!.setAttribute('aria-checked', String(kind === 'all'));
-    syncRovingTabindex(group);
-    $('#setup-note').textContent = t.notes[kind];
-    // a Grand Prix runs every track, so there's no track to pick
-    $('#setup .setup-tracks-wrap').classList.toggle('hidden', kind === 'all');
-    $('#setup [data-action="random-track"]').classList.toggle('hidden', kind === 'all');
+    document.querySelectorAll<HTMLElement>('#setup .setup-step').forEach((s) => s.classList.toggle('hidden', s.dataset.step !== step));
+    const all = this.kind === 'all';
+    let title = t.title;
+    let note = '';
+    if (step === 'kart') note = t.kartNote;
+    else if (step === 'track') title = 'Pick a track';
+    else {
+      title = all ? t.all : (this.host.tracks.find((d) => d.id === this.host.currentTrackId())?.name ?? t.title);
+      note = t.boardNotes[all ? 'all' : 'single'];
+    }
+    $('#setup-title').textContent = title;
+    $('#setup-note').textContent = note;
+    $('#setup-note').classList.toggle('hidden', !note);
     $('#setup .setup-race-only').classList.toggle('hidden', !race);
-    // a Grand Prix has no one track to show; All tracks shows its own board, totals only
-    $('#setup .setup-board').classList.toggle('hidden', race && kind === 'all');
-    $('#setup .lb-tabs').classList.toggle('hidden', !race && kind === 'all');
-    if (!race && kind === 'all') this.board = 'tt';
-    this.syncTabs();
+    $('#setup-all-name').textContent = t.all;
+    $('#setup-all-note').textContent = t.allNote;
+    this.syncTrack(this.host.currentTrackId());
+    if (step === 'kart') this.preview.show(this.host.kartColor());
+    else this.preview.hide();
+    if (step === 'board') {
+      // All tracks has its own board of totals only
+      $('#setup .lb-tabs').classList.toggle('hidden', all);
+      if (all) this.board = 'tt';
+      this.syncTabs();
+      this.host.showBoard();
+    }
+    if (this.isOpen) this.focusStep();
+  }
+
+  private focusStep() {
+    const step = $(`#setup [data-step="${this.step}"]`);
+    const target = this.step === 'track'
+      ? step.querySelector<HTMLElement>('.track-card.current') ?? step.querySelector<HTMLElement>('.track-card')
+      : step.querySelector<HTMLElement>('.btn.primary');
+    target?.focus({ preventScroll: true });
+    $('#setup .panel').scrollTop = 0;
   }
 }

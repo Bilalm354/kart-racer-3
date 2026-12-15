@@ -40,3 +40,12 @@ Goal: a first-time visitor knows what to play the moment the game opens. Decisio
 ## Phase 5: daily track *(assumed: track + twist)*
 
 - One track per day (UTC) plus a twist from a fixed list that the sim already supports without a new ruleset: 1 lap sprint, 5 laps, no boost boxes. Own daily board, seeded by date. Reverse direction is out for now (needs its own racing line and rules per track).
+
+## Setup steps (Dec 2026 grilling)
+
+The one setup screen was too busy on a phone. Now one choice per step, all steps the same size:
+1. **Kart**: difficulty (Quick Race), a slowly turning preview kart in the picked colour, the colour swatches, Next.
+2. **Track**: 2x2 grid of big track cards, then Grand Prix (Time Trial: All tracks), then Random track. One tap goes on: Quick Race starts.
+3. **Board** (Time Trial only): that track's board with the Time Trial / Best laps tabs, ghost pick, GO.
+
+No leaderboard on any Quick Race screen. Title screen unchanged.

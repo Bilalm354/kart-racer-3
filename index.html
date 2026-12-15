@@ -212,16 +212,8 @@
       <div id="setup" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="setup-title">
         <div class="panel setup-panel">
           <h2 id="setup-title">Quick Race</h2>
-          <div class="segmented setup-kind" role="radiogroup" aria-label="Race type">
-            <button role="radio" data-kind="single">Single race</button>
-            <button role="radio" data-kind="gp">Grand Prix</button>
-          </div>
           <p class="setting-note" id="setup-note"></p>
-          <div class="setup-tracks-wrap">
-            <h3 id="setup-track-label">Track</h3>
-            <div class="track-picker ch-tracks setup-tracks" role="radiogroup" aria-labelledby="setup-track-label"></div>
-          </div>
-          <div class="setup-row">
+          <div class="setup-step" data-step="kart">
             <div class="setup-race-only">
               <h3 id="setup-diff-label">Difficulty</h3>
               <div class="segmented" role="radiogroup" aria-labelledby="setup-diff-label">
@@ -230,30 +222,42 @@
                 <button role="radio" data-difficulty="hard">Hard</button>
               </div>
             </div>
-            <div>
-              <h3 id="setup-kart-label">Kart</h3>
-              <div class="kart-picker" role="radiogroup" aria-labelledby="setup-kart-label"></div>
+            <h3 id="setup-kart-label">Kart</h3>
+            <canvas id="setup-kart" aria-hidden="true"></canvas>
+            <div class="kart-picker" role="radiogroup" aria-labelledby="setup-kart-label"></div>
+            <div class="menu row setup-buttons">
+              <button class="btn" data-action="close">Back</button>
+              <button class="btn primary" data-action="next">Next</button>
             </div>
           </div>
-          <section class="setup-board" aria-labelledby="setup-lb-title">
-            <h3 id="setup-lb-title">Leaderboard <small id="lb-source"></small></h3>
-            <div class="segmented lb-tabs" role="radiogroup" aria-label="Board">
-              <button role="radio" data-board="tt">Time Trial</button>
-              <button role="radio" data-board="laps">Best laps</button>
+          <div class="setup-step" data-step="track">
+            <div class="setup-tracks" role="group" aria-label="Tracks"></div>
+            <div class="menu setup-more">
+              <button class="btn setup-all" data-action="all"><span id="setup-all-name">Grand Prix</span><small id="setup-all-note">Every track, most points wins</small></button>
+              <button class="btn" data-action="random-track">Random track</button>
+              <button class="btn" data-action="back">Back</button>
             </div>
-            <p class="lb-note hidden" id="lb-laps-note">Best lap from every race. TT = Time Trial, Bots = Quick Race, Online = a friend online.</p>
-            <p class="pb hidden">Your best: <strong id="title-pb">--:--.---</strong></p>
-            <ol id="lb-list" class="lb compact"></ol>
-            <div id="lb-saved-wrap" class="hidden">
-              <h3 id="lb-saved-title">Friends' ghosts <small>best laps from online races</small></h3>
-              <ol id="lb-saved" class="lb compact" aria-labelledby="lb-saved-title"></ol>
+          </div>
+          <div class="setup-step" data-step="board">
+            <section class="setup-board" aria-labelledby="setup-lb-title">
+              <h3 id="setup-lb-title">Leaderboard <small id="lb-source"></small></h3>
+              <div class="segmented lb-tabs" role="radiogroup" aria-label="Board">
+                <button role="radio" data-board="tt">Time Trial</button>
+                <button role="radio" data-board="laps">Best laps</button>
+              </div>
+              <p class="lb-note hidden" id="lb-laps-note">Best lap from every race. TT = Time Trial, Bots = Quick Race, Online = a friend online.</p>
+              <p class="pb hidden">Your best: <strong id="title-pb">--:--.---</strong></p>
+              <ol id="lb-list" class="lb compact"></ol>
+              <div id="lb-saved-wrap" class="hidden">
+                <h3 id="lb-saved-title">Friends' ghosts <small>best laps from online races</small></h3>
+                <ol id="lb-saved" class="lb compact" aria-labelledby="lb-saved-title"></ol>
+              </div>
+              <p class="setting-note" id="lb-ghost-note"></p>
+            </section>
+            <div class="menu row setup-buttons">
+              <button class="btn" data-action="back">Back</button>
+              <button class="btn primary" data-action="go">GO!</button>
             </div>
-            <p class="setting-note" id="lb-ghost-note"></p>
-          </section>
-          <div class="menu row setup-buttons">
-            <button class="btn" data-action="close">Back</button>
-            <button class="btn" data-action="random-track">Random track</button>
-            <button class="btn primary" data-action="go">GO!</button>
           </div>
         </div>
       </div>
