@@ -17,7 +17,7 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 
 ## Play
 
-- **Phone (portrait or landscape):** the kart accelerates for you. Drag on the left half to steer (a faded stick shows where), hold **DRIFT** through corners, **BRAKE** to slow down, **BOOST** to fire a stored boost, **LOOK BACK** to see who's behind. Tap **BOOST** right on **GO!** for a rocket start (it pulses during the countdown). Settings offer a floating or fixed stick or arrow buttons, in three sizes. A full-screen button appears where the browser supports it.
+- **Phone (portrait or landscape):** the kart accelerates for you. Drag the stick in the bottom-left to steer, hold **DRIFT** through corners, **BRAKE** to slow down, **BOOST** to fire a stored boost, **LOOK BACK** to see who's behind. Tap **BOOST** right on **GO!** for a rocket start (it pulses during the countdown). Settings offer a fixed or floating stick or arrow buttons. A full-screen button appears where the browser supports it.
 - **Desktop:** the kart accelerates for you too. <kbd>←</kbd>/<kbd>→</kbd> steer, <kbd>↓</kbd> brake. Hold <kbd>Space</kbd> while turning to drift and release to boost, <kbd>Shift</kbd> fires a stored boost, <kbd>A</kbd> looks back, <kbd>Esc</kbd> pause, <kbd>R</kbd> restart. A key guide stays in the corner while you race. Press <kbd>Shift</kbd> on **GO!** for a rocket start (too early and you stall).
 - **Sound:** mute from the HUD, pause menu or title screen; separate Music, Engine and Effects volumes.
 

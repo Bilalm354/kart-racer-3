@@ -323,7 +323,7 @@ async function pwa() {
   await browser.close();
 }
 
-// Touch options: the faded ghost stick, arrow buttons, the mute button.
+// Touch options: the fixed stick (the default), arrow buttons, the mute button.
 async function phoneControls() {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext({ ...devices['iPhone 13 landscape'] });
@@ -338,9 +338,10 @@ async function phoneControls() {
     const r = el.getBoundingClientRect();
     return { opacity: Number(getComputedStyle(el).opacity), x: r.left, y: r.top, w: r.width };
   });
-  console.log('phone-controls: ghost stick', ghost);
-  if (!(ghost.opacity > 0.2 && ghost.opacity < 0.8)) errors.push(`phone-controls: ghost stick not faded-visible (opacity ${ghost.opacity})`);
-  if (!(ghost.y > 150 && ghost.x < 200)) errors.push('phone-controls: ghost stick is not resting bottom-left');
+  console.log('phone-controls: fixed stick', ghost);
+  if (!(ghost.opacity >= 0.7)) errors.push(`phone-controls: fixed stick not clearly visible (opacity ${ghost.opacity})`);
+  if (!(ghost.y > 150 && ghost.x < 200)) errors.push('phone-controls: fixed stick is not bottom-left');
+  if (Math.round(ghost.w) !== 156) errors.push(`phone-controls: stick is ${ghost.w}px wide, expected the large 156px`);
   await page.screenshot({ path: `${out}phone-controls-ghost.png` });
 
   // mute from the HUD
@@ -359,7 +360,6 @@ async function phoneControls() {
   if (!(await page.textContent('#pause-info'))?.includes('Lap')) errors.push('phone-controls: pause menu does not say which lap');
   await page.tap('#pause [data-action="settings"]');
   await page.tap('[data-steer-mode="dpad"]');
-  await page.tap('[data-stick-size="large"]');
   await page.screenshot({ path: `${out}phone-controls-settings.png` });
   await page.tap('#settings [data-action="close"]');
   await page.tap('[data-action="resume"]');

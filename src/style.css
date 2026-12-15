@@ -549,7 +549,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #touch { position: absolute; inset: 0; z-index: 11; pointer-events: none; }
 .steer-zone { position: absolute; left: 0; top: 30%; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
 /* the stick rests in the lower third (clear of the home bar and the screen edge) */
-#touch { --stick: 124px; --stick-y: min(66%, calc(100% - var(--stick) / 2 - 30px - var(--safe-bottom))); }
+#touch { --stick: 156px; --stick-y: min(66%, calc(100% - var(--stick) / 2 - 30px - var(--safe-bottom))); }
 .steer-hint {
   position: absolute;
   padding: 2px 10px;
