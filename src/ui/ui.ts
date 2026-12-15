@@ -515,6 +515,7 @@ export class UI {
       list.appendChild(li);
     });
     $('#results-total').textContent = formatTime(standings[you]?.timeMs ?? null);
+    this.gpTotal(false);
     this.challengeFriend(false);
     this.showSeries(null);
     $('#results-badge').classList.add('hidden');
@@ -557,7 +558,17 @@ export class UI {
   }
 
   /** Grand Prix totals under a race's results; null hides them. */
-  showGrandPrix(gp: { title: string; rows: { name: string; color: number; points: number; gained: number; you: boolean }[] } | null) {
+  showGrandPrix(
+    gp: {
+      title: string;
+      rows: { name: string; color: number; points: number; gained: number; you: boolean; totalMs?: number | null }[];
+      /** your time on each track of the GP (null: not raced yet) */
+      races?: { name: string; ms: number | null; current: boolean }[];
+      totalMs?: number | null;
+      /** the last race: the big number becomes the GP total */
+      final?: boolean;
+    } | null,
+  ) {
     const box = $('#results-gp');
     box.classList.toggle('hidden', gp === null);
     if (!gp) return;
@@ -581,9 +592,42 @@ export class UI {
         g.textContent = `+${r.gained}`;
         t.appendChild(g);
       }
-      li.append(dot, n, t);
+      if (gp.races) {
+        const tm = document.createElement('span');
+        tm.className = 'gp-time';
+        tm.textContent = r.totalMs == null ? '--' : formatTime(r.totalMs);
+        li.append(dot, n, tm, t);
+      } else li.append(dot, n, t);
       list.appendChild(li);
     }
+    const races = $('#results-gp-races');
+    races.innerHTML = '';
+    races.classList.toggle('hidden', !gp.races);
+    // on the last race the big number is the total already
+    $('#results-gp-total').classList.toggle('hidden', !gp.races || (!!gp.final && gp.totalMs != null));
+    if (!gp.races) return;
+    for (const r of gp.races) {
+      const li = document.createElement('li');
+      if (r.current) li.className = 'me';
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = r.name;
+      const t = document.createElement('span');
+      t.textContent = r.ms === null ? (r.current ? 'racing…' : 'next') : formatTime(r.ms);
+      li.append(n, t);
+      races.appendChild(li);
+    }
+    $('#results-gp-total-ms').textContent = formatTime(gp.totalMs ?? null);
+    if (gp.final && gp.totalMs != null) {
+      $('#results-total').textContent = formatTime(gp.totalMs);
+      this.gpTotal(true);
+    }
+  }
+
+  /** The big number as the Grand Prix total (label on, a race's laps hidden), or back to a race's time. */
+  private gpTotal(on: boolean) {
+    $('#results-total-label').classList.toggle('hidden', !on);
+    $('#results-laps').classList.toggle('hidden', on);
   }
 
   private fillLaps(lapTimes: number[]) {
@@ -606,6 +650,7 @@ export class UI {
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');
     $('#results-total').textContent = formatTime(totalMs);
+    this.gpTotal(false);
     $('#results-badge').textContent = 'New personal best!';
     $('#results-badge').classList.toggle('hidden', !newPb);
     this.fillLaps(lapTimes);
@@ -656,6 +701,7 @@ export class UI {
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');
     $('#results-total').textContent = formatTime(lapMs);
+    this.gpTotal(false);
     $('#results-badge').classList.add('hidden');
     this.fillAttempts('#results-laps', mine, lapMs);
     this.hideBoard();
