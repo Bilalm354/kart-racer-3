@@ -21,7 +21,7 @@ export function save(key: string, value: unknown): void {
   }
 }
 
-import type { SteerMode, StickSize } from '../core/input';
+import type { SteerMode } from '../core/input';
 import type { Difficulty } from '../sim/rivals';
 
 /** Volume of each sound group, 0..1. */
@@ -36,13 +36,17 @@ export interface Settings {
   muted: boolean;
   volumes: Volumes;
   steerMode: SteerMode;
-  stickSize: StickSize;
   ghost: boolean;
   quality: 'auto' | 'high' | 'low';
   name: string;
   kartColor: number;
   difficulty: Difficulty;
   trackId: string;
+  /** Quick Race: single race or Grand Prix; Time Trial: one track or all tracks */
+  raceKind: 'single' | 'all';
+  trialKind: 'single' | 'all';
+  /** set after the first race: the title stops pointing at "Start here" */
+  played: boolean;
   /** undefined = follow the system's reduced-motion setting */
   reduceMotion?: boolean;
 }
@@ -50,19 +54,30 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   muted: false,
   volumes: { music: 0.6, engine: 0.6, effects: 0.9 },
-  steerMode: 'floating',
-  stickSize: 'medium',
+  steerMode: 'fixed',
   ghost: true,
   quality: 'auto',
   name: '',
   kartColor: 0,
   difficulty: 'easy',
   trackId: 'meadow-loop',
+  raceKind: 'single',
+  trialKind: 'single',
+  played: false,
 };
 
 export function loadSettings(): Settings {
   const saved = load<Partial<Settings>>('settings', {});
-  return { ...DEFAULT_SETTINGS, ...saved, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
+  // settings saved by an older version: they have played before
+  const played = saved.played ?? Object.keys(saved).length > 0;
+  // Older versions saved a stick size and had the floating stick as the default:
+  // move them once to the new default, the large fixed stick.
+  const legacy = saved as Partial<Settings> & { stickSize?: unknown };
+  if ('stickSize' in legacy) {
+    if (legacy.steerMode === 'floating') legacy.steerMode = 'fixed';
+    delete legacy.stickSize;
+  }
+  return { ...DEFAULT_SETTINGS, ...legacy, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
 }
 
 export function saveSettings(s: Settings): void {

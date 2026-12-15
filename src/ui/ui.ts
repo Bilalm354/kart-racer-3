@@ -1,14 +1,14 @@
 import { formatTime } from '../services/storage';
-import type { ScoreEntry } from '../services/leaderboard';
+import type { BoardKind, ScoreEntry } from '../services/leaderboard';
 import { KART_COLORS } from '../render/kartModel';
 import { TrackPath } from '../track/trackPath';
 import type { TrackDef } from '../track/tracks';
 import type { SoundGroup } from '../audio/sound';
-import type { SteerMode, StickSize } from '../core/input';
+import type { SteerMode } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'leaderboard' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'none';
 
 export interface GapInfo {
   name: string;
@@ -17,9 +17,9 @@ export interface GapInfo {
   s: number;
 }
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'leaderboard', 'pause', 'settings', 'results', 'challenge', 'live'];
-/** later ones open on top of earlier ones (Settings over Pause) */
-const DIALOGS: ScreenId[] = ['how', 'leaderboard', 'pause', 'results', 'challenge', 'live', 'settings'];
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live'];
+/** later ones open on top of earlier ones (Settings over Pause, How to play over Settings) */
+const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'settings', 'how'];
 
 const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'music', label: 'Music' },
@@ -83,7 +83,7 @@ export class UI {
       // back from a race, keyboard users land on the main menu instead of <body>
       // (not on first load: a focus ring there would greet every mouse user)
       if (!(document.activeElement instanceof HTMLElement) || document.activeElement === document.body) {
-        $('#title [data-action="race"]').focus({ preventScroll: true });
+        $('#title [data-action="quick"]').focus({ preventScroll: true });
       }
     }
   }
@@ -136,17 +136,6 @@ export class UI {
   setRacing(visible: boolean, touch: boolean) {
     this.hud.classList.toggle('hidden', !visible);
     this.touch.classList.toggle('hidden', !(visible && touch));
-  }
-
-  /**
-   * The title shows Race and the tracks; modes, difficulty, kart and options
-   * sit on a second view behind "Modes & options".
-   */
-  titleMore(open: boolean, focus = true) {
-    $('#title .title-main').classList.toggle('hidden', open);
-    $('#title-more').classList.toggle('hidden', !open);
-    $('#title [data-action="more"]').setAttribute('aria-expanded', String(open));
-    if (focus) $(open ? '#title-more [data-difficulty][aria-checked="true"]' : '#title [data-action="more"]').focus({ preventScroll: true });
   }
 
   /** Small line under the countdown about the rocket start (null hides it). */
@@ -358,7 +347,7 @@ export class UI {
   setTitlePb(ms: number | null) {
     $('#title-pb').textContent = formatTime(ms);
     // no time yet: say nothing rather than show a row of dashes
-    $('#title .pb').classList.toggle('hidden', ms === null);
+    $('#setup .pb').classList.toggle('hidden', ms === null);
   }
 
   /** pressed = null for a button that cycles through values rather than switching on and off */
@@ -409,30 +398,55 @@ export class UI {
     syncRovingTabindex(root);
   }
 
-  renderLeaderboard(listSel: string, entries: ScoreEntry[], highlight?: { name: string; bestLapMs: number }) {
+  /**
+   * A board: 'tt' lists 3-lap totals, 'laps' best laps tagged with their mode.
+   * `highlight`: your row (name and its time on this board).
+   * `ghosts` (Time Trial): a Ghost button on each time with a stored run, pressed on the one being raced.
+   */
+  renderLeaderboard(
+    listSel: string,
+    entries: ScoreEntry[],
+    highlight?: { name: string; ms: number },
+    ghosts?: { picked: number | null; onPick: (e: ScoreEntry) => void },
+    board: BoardKind = 'tt',
+  ) {
     const list = $(listSel);
     list.innerHTML = '';
     if (!entries.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'No laps yet. Be the first!';
+      li.textContent = board === 'laps' ? 'No laps yet. Be the first!' : 'No times yet. Be the first!';
       list.appendChild(li);
       return;
     }
     for (const e of entries) {
       const li = document.createElement('li');
-      if (highlight && e.name.toLowerCase() === highlight.name.toLowerCase() && e.bestLapMs === highlight.bestLapMs) li.className = 'me';
+      const ms = board === 'laps' ? e.bestLapMs : e.totalMs;
+      if (highlight && e.name.toLowerCase() === highlight.name.toLowerCase() && ms === highlight.ms) li.className = 'me';
       const n = document.createElement('span');
       n.className = 'n';
       n.textContent = e.name;
-      const tag = document.createElement('span');
-      const mode = e.mode ?? 'tt';
-      tag.className = `tag ${mode}`;
-      tag.textContent = MODE_TAGS[mode];
-      tag.title = MODE_NAMES[mode];
+      li.appendChild(n);
+      if (board === 'laps') {
+        const tag = document.createElement('span');
+        const mode = e.mode ?? 'tt';
+        tag.className = `tag ${mode}`;
+        tag.textContent = MODE_TAGS[mode];
+        tag.title = MODE_NAMES[mode];
+        li.appendChild(tag);
+      }
       const t = document.createElement('span');
-      t.textContent = formatTime(e.bestLapMs);
-      li.append(n, tag, t);
+      t.textContent = formatTime(ms);
+      li.appendChild(t);
+      if (ghosts && e.id !== undefined) {
+        const g = document.createElement('button');
+        g.className = 'ghost-pick';
+        g.textContent = 'Ghost';
+        g.setAttribute('aria-pressed', String(ghosts.picked === e.id));
+        g.setAttribute('aria-label', `Race ${e.name}'s ghost`);
+        g.addEventListener('click', () => ghosts.onPick(e));
+        li.appendChild(g);
+      }
       list.appendChild(li);
     }
   }
@@ -494,11 +508,45 @@ export class UI {
       list.appendChild(li);
     });
     $('#results-total').textContent = formatTime(standings[you]?.timeMs ?? null);
+    this.challengeFriend(false);
+    this.showSeries(null);
     $('#results-badge').classList.add('hidden');
     this.fillLaps(lapTimes);
     this.resultButtons('Race again', false);
     document.body.classList.toggle('winner', place === 1);
     this.show('results');
+  }
+
+  /** Time Trial results: "Challenge a friend", highlighted after a personal best. */
+  challengeFriend(show: boolean, highlight = false) {
+    const b = $('#results-challenge');
+    b.classList.toggle('hidden', !show);
+    b.classList.toggle('primary', highlight);
+    b.textContent = highlight ? 'New PB! Challenge a friend' : 'Challenge a friend';
+  }
+
+  /** Time Trial All tracks under a track's results: each track's time so far and the total; null hides it. */
+  showSeries(series: { title: string; rows: { name: string; ms: number | null; current: boolean }[]; totalMs: number; canSubmit: boolean } | null) {
+    const box = $('#results-series');
+    box.classList.toggle('hidden', series === null);
+    if (!series) return;
+    $('#results-series-title').textContent = series.title;
+    const list = $('#results-series-list');
+    list.innerHTML = '';
+    for (const r of series.rows) {
+      const li = document.createElement('li');
+      if (r.current) li.className = 'me';
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = r.name;
+      const t = document.createElement('span');
+      t.textContent = r.ms === null ? 'next' : formatTime(r.ms);
+      li.append(n, t);
+      list.appendChild(li);
+    }
+    $('#results-series-total').textContent = formatTime(series.totalMs);
+    $('#series-submit').classList.toggle('hidden', !series.canSubmit);
+    $('#series-status').textContent = '';
   }
 
   /** Grand Prix totals under a race's results; null hides them. */
@@ -545,6 +593,8 @@ export class UI {
 
   showResults(totalMs: number, lapTimes: number[], newPb: boolean) {
     $('#results-title').textContent = 'Finished!';
+    this.challengeFriend(false);
+    this.showSeries(null);
     $('#results-podium').classList.add('hidden');
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');
@@ -593,6 +643,8 @@ export class UI {
    */
   showChallengeResults(title: string, lapMs: number, mine: number[], status: string) {
     $('#results-title').textContent = title;
+    this.challengeFriend(false);
+    this.showSeries(null);
     $('#results-podium').classList.add('hidden');
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');
@@ -698,15 +750,11 @@ export class UI {
     document.body.classList.toggle('muted', muted);
   }
 
-  setSteerSettings(mode: SteerMode, size: StickSize) {
+  setSteerSettings(mode: SteerMode) {
     document.querySelectorAll<HTMLElement>('[data-steer-mode]').forEach((b) =>
       b.setAttribute('aria-checked', String(b.dataset.steerMode === mode)),
     );
-    document.querySelectorAll<HTMLElement>('[data-stick-size]').forEach((b) =>
-      b.setAttribute('aria-checked', String(b.dataset.stickSize === size)),
-    );
     syncRovingTabindex($('[data-steer-mode]').parentElement!);
-    syncRovingTabindex($('[data-stick-size]').parentElement!);
     $('#steer-note').textContent = {
       floating: 'Put your thumb anywhere on the left half: the stick appears under it.',
       fixed: 'The stick stays in the bottom-left corner. Drag its knob.',

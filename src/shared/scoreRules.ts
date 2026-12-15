@@ -111,3 +111,57 @@ export function validateSubmission(body: unknown, rules: Record<string, TrackRul
     },
   };
 }
+
+/** The Time Trial "All tracks" board: every track back to back, one total. */
+export const ALL_TRACKS = 'all-tracks';
+
+/** Its ruleset: every track's, in order, so any change to any track starts a fresh board. */
+export function allTracksRuleset(rules: Record<string, TrackRule> = TRACK_RULES): string {
+  return Object.values(rules).map((r) => r.ruleset).join('-');
+}
+
+/** The ruleset a board is filed under (a track's, or All tracks'), or undefined for an unknown board. */
+export function boardRuleset(trackId: string, rules: Record<string, TrackRule> = TRACK_RULES): string | undefined {
+  if (trackId === ALL_TRACKS) return allTracksRuleset(rules);
+  return Object.hasOwn(rules, trackId) ? rules[trackId]!.ruleset : undefined;
+}
+
+export interface SeriesRun {
+  trackId: string;
+  lapTimes: number[];
+  replay: unknown;
+}
+
+/**
+ * An All tracks entry: one run per track, in order, each a normal Time Trial
+ * submission. Stored as one row: lap_ms = each track's total, replay = the runs.
+ */
+export function validateSeries(body: unknown, rules: Record<string, TrackRule> = TRACK_RULES): Validation & { runs?: SeriesRun[] } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'Expected a JSON object' };
+  const b = body as Record<string, unknown>;
+  if (b.ruleset !== allTracksRuleset(rules)) return { ok: false, error: 'The game was updated since this race. Reload to set a new time' };
+  const ids = Object.keys(rules);
+  if (!Array.isArray(b.runs) || b.runs.length !== ids.length) return { ok: false, error: 'An All tracks time needs a run on every track' };
+  const runs: SeriesRun[] = [];
+  const totals: number[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    const r = b.runs[i] as Record<string, unknown> | null;
+    if (!r || r.trackId !== ids[i]) return { ok: false, error: 'Runs are not in track order' };
+    const lapTimes = r.lapTimes as number[];
+    const one = validateSubmission({
+      trackId: r.trackId, ruleset: rules[ids[i]!]!.ruleset, name: b.name, lapTimes,
+      totalMs: Array.isArray(lapTimes) ? lapTimes.reduce((a, l) => a + l, 0) : NaN, replay: r.replay,
+    }, rules);
+    if (!one.ok) return one;
+    if (one.value.replay === undefined) return { ok: false, error: 'A replay is required' };
+    runs.push({ trackId: one.value.trackId, lapTimes: one.value.lapTimes, replay: one.value.replay });
+    totals.push(one.value.totalMs);
+  }
+  const total = totals.reduce((a, t) => a + t, 0);
+  if (b.totalMs !== total || total > MAX_TOTAL_MS) return { ok: false, error: 'Total time is not plausible' };
+  return {
+    ok: true,
+    runs,
+    value: { mode: 'tt', trackId: ALL_TRACKS, ruleset: allTracksRuleset(rules), name: cleanName(String(b.name)), totalMs: total, lapTimes: totals, bestLapMs: Math.min(...totals), replay: runs },
+  };
+}

@@ -8,7 +8,7 @@ import { ItemBoxView } from './render/itemBoxes';
 import { COMBO_PINK, COMBO_PURPLE, DRIFT_COLORS, ParticleSystem, SkidMarks } from './render/effects';
 import { KART_COLORS, KartModel } from './render/kartModel';
 import { buildScenery, type Scenery } from './render/scenery';
-import { GhostRecorder, ghostPoseAt, type GhostLap, type GhostPose } from './sim/ghost';
+import { GhostRecorder, type GhostLap } from './sim/ghost';
 import {
   createKartState, forwardSpeed, horizontalSpeed, TUNING, type KartEvent, type KartState,
 } from './sim/kartPhysics';
@@ -17,7 +17,10 @@ import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSi
 import { rivalSpecs, type Difficulty } from './sim/rivals';
 import { GrandPrix } from './sim/grandPrix';
 import type { StartResult } from './sim/startBoost';
-import { createLeaderboard, cleanName, ScoreRejected, type ScoreSubmit } from './services/leaderboard';
+import { createLeaderboard, cleanName, ScoreRejected, type BoardKind, type ScoreEntry, type ScoreSubmit } from './services/leaderboard';
+import { TrialSeries } from './sim/trialSeries';
+import { ALL_TRACKS, allTracksRuleset } from './shared/scoreRules';
+import { GhostRunner } from './render/ghostRunner';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder, type Replay } from './sim/replay';
 import {
   formatTime, load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
@@ -27,13 +30,14 @@ import { buildTrack, type BuiltTrack } from './track/buildTrack';
 import { TrackPath } from './track/trackPath';
 import type { TrackDef } from './track/tracks';
 import type { WallSegment } from './track/walls';
-import { $, syncRovingTabindex, UI, wireRadioGroup } from './ui/ui';
+import { $, UI, wireRadioGroup } from './ui/ui';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
 import { TRACK_RULES } from './shared/trackRules';
 import { ITEM_RULES } from './sim/items';
-import { STICK_SIZES, type SteerMode, type StickSize } from './core/input';
+import type { SteerMode } from './core/input';
 import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
 import { ChallengeFlow } from './ui/challengeFlow';
+import { SetupFlow } from './ui/setupFlow';
 import { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
 import { LiveFlow, type LiveRaceStart } from './ui/liveFlow';
@@ -123,7 +127,15 @@ export class Game {
   private models: KartModel[] = [];
   private boxView: ItemBoxView | null = null;
   private views: KartState[] = [];
-  private readonly ghostModel: KartModel;
+  /** your best lap (Time Trial), the challenge leader or the creator */
+  private readonly ownGhost = new GhostRunner({ body: 0xffffff, accent: 0xbfe6ff });
+  /** Time Trial: a leaderboard time's ghost, with its name over it */
+  private readonly boardGhost = new GhostRunner({ body: 0xffd23f, accent: 0xfff1b0 }, $('#ghost-tag'));
+  /** the board time whose ghost you race: the next rung above your PB, or one picked on the board */
+  private rung: { trackId: string; id: number; name: string; totalMs: number; lap: GhostLap | null } | null = null;
+  /** 'auto' = the next rung up; null = none; or the board id picked */
+  private rungPick: 'auto' | number | null = 'auto';
+  private boardEntries: ScoreEntry[] = [];
   private readonly sparks = new ParticleSystem(700, true);
   private readonly smoke = new ParticleSystem(400, false);
   private readonly skids = new SkidMarks(1200);
@@ -135,6 +147,7 @@ export class Game {
   private challenge!: ChallengeFlow;
   private creator!: CreatorFlow;
   private live!: LiveFlow;
+  private setup!: SetupFlow;
   private liveRace: LiveRace | null = null;
 
   private screen: Screen = 'title';
@@ -144,8 +157,6 @@ export class Game {
   private pb!: PersonalBest;
   private ghostLap: GhostLap | null = null;
   private readonly recorder = new GhostRecorder();
-  private readonly ghostPose: GhostPose = { x: 0, y: 0, z: 0, yaw: 0, drift: 0 };
-  private readonly ghostView = createKartState();
 
   private accumulator = 0;
   private livePauseMenu = false;
@@ -166,6 +177,8 @@ export class Game {
   private resultsShown = false;
   /** a Grand Prix in progress: every track in order, points per race */
   private gp: GrandPrix | null = null;
+  /** a Time Trial over every track in a row, one total */
+  private series: TrialSeries | null = null;
   private lastResult: { totalMs: number; lapTimes: number[]; replay?: Replay; board?: BoardRun } | null = null;
   /** input replay of the current time trial, sent with the score */
   private replay: ReplayRecorder | null = null;
@@ -191,9 +204,7 @@ export class Game {
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.scene.add(this.skids.mesh, this.sparks.points, this.smoke.points);
 
-    this.ghostModel = new KartModel({ body: 0xffffff, accent: 0xbfe6ff }, true);
-    this.ghostModel.setVisible(false);
-    this.scene.add(this.ghostModel.root);
+    this.scene.add(this.ownGhost.root, this.boardGhost.root);
 
     this.loadTrack(this.currentTrackDef());
     this.bindUi();
@@ -207,6 +218,11 @@ export class Game {
   }
 
   // ------------------------------------------------- handles for tests/debug
+
+  /** the challenge / creator / own-best ghost (e2e checks it) */
+  get ghostModel(): KartModel {
+    return this.ownGhost.model;
+  }
 
   get player(): Racer {
     return this.sim.player ?? this.sim.racers[0]!;
@@ -342,7 +358,7 @@ export class Game {
     };
     this.input.onRestart = () => {
       // a challenge try can't be restarted halfway, only quit
-      if (this.screen === 'race' && this.gameMode !== 'challenge' && this.gameMode !== 'live') this.startRace(this.gameMode);
+      if (this.screen === 'race' && this.gameMode !== 'challenge' && this.gameMode !== 'live') this.restart();
     };
     this.input.onStartPress = () => {
       if (this.screen === 'race' && !this.paused && this.sim.player) {
@@ -360,23 +376,45 @@ export class Game {
         }),
       );
 
-    on('[data-action="race"]', () => this.startRace('race'));
-    on('[data-action="random-track"]', () => {
-      const others = this.tracks.filter((t) => t.id !== this.world.def.id);
-      const pick = others[Math.floor(Math.random() * others.length)];
-      if (pick) this.selectTrack(pick.id);
-      this.startRace('race');
+    // the title's mode cards open the setup screen; GO starts the race
+    this.setup = new SetupFlow(ui, {
+      tracks: this.tracks,
+      currentTrackId: () => this.world.def.id,
+      selectTrack: (id) => this.selectTrack(id),
+      kind: (mode) => (mode === 'race' ? this.settings.raceKind : this.settings.trialKind),
+      setKind: (mode, kind) => {
+        if (mode === 'race') this.settings.raceKind = kind;
+        else this.settings.trialKind = kind;
+        saveSettings(this.settings);
+      },
+      showBoard: () => void this.showBoard(),
+      start: (mode, kind) => {
+        if (kind === 'all') {
+          if (mode === 'race') this.startGrandPrix();
+          else this.startSeries();
+        } else this.startRace(mode);
+      },
+      click: () => {
+        this.sound.unlock();
+        this.sound.click();
+      },
     });
-    on('[data-action="grandprix"]', () => this.startGrandPrix());
-    on('[data-action="timetrial"]', () => this.startRace('timetrial'));
+    on('[data-action="quick"]', () => this.setup.open('race'));
+    on('[data-action="timetrial"]', () => this.setup.open('timetrial'));
+    on('#setup [data-action="go"]', () => this.setup.go());
+    on('#setup [data-action="random-track"]', () => this.setup.random());
+    on('#setup [data-action="close"]', () => this.setup.close());
+    on('[data-action="code"]', () => {
+      this.live.open();
+      $('#live-code').focus();
+    });
     on('[data-action="how"]', () => ui.overlay('how', true));
     on('#how [data-action="close"]', () => ui.overlay('how', false));
-    on('[data-action="leaderboard"]', () => void this.openLeaderboard());
-    on('#leaderboard [data-action="close"]', () => ui.overlay('leaderboard', false));
+    on('[data-action="tt-challenge"]', () => void this.challengeFromTrial());
     on('[data-action="settings"]', () => ui.overlay('settings', true));
     on('#settings [data-action="close"]', () => ui.overlay('settings', false));
     on('[data-action="resume"]', () => this.setPaused(false));
-    on('[data-action="restart"]', () => this.startRace(this.gameMode));
+    on('[data-action="restart"]', () => this.restart());
     on('[data-action="quit"]', () => this.toTitle());
     on('[data-action="again"]', () => {
       if (this.gameMode === 'challenge') this.challenge.raceAgain();
@@ -386,8 +424,14 @@ export class Game {
           this.selectTrack(this.gp.trackId);
           this.startRace('race');
         } else this.startGrandPrix();
+      } else if (this.series) {
+        if (this.series.next()) {
+          this.selectTrack(this.series.trackId);
+          this.startRace('timetrial');
+        } else this.startSeries();
       } else this.startRace(this.gameMode);
     });
+    on('[data-action="series-submit"]', () => void this.submitSeries());
     this.live = new LiveFlow(ui, {
       tracks: this.tracks,
       currentTrackId: () => this.world.def.id,
@@ -451,7 +495,10 @@ export class Game {
       toast: (t) => ui.toast(t, 3500),
       tryLive: (code, notFound) => this.live.openCode(code, notFound),
     });
-    on('[data-action="challenge"]', () => this.challenge.open());
+    on('[data-action="challenge"]', () => {
+      if (!this.live.inRoom) this.live.leave();
+      this.challenge.open();
+    });
     on('[data-action="ch-create"]', () => void this.challenge.create());
     on('[data-action="ch-race"]', () => this.challenge.race());
     on('[data-action="ch-share"]', () => void this.challenge.share());
@@ -461,14 +508,12 @@ export class Game {
     on('#challenge [data-action="close"]', () => this.challenge.close());
     on('[data-action="menu"]', () => this.toTitle());
     on('[data-action="fullscreen"]', () => toggleFullscreen());
-    on('[data-action="more"]', () => this.ui.titleMore(true));
-    on('[data-action="less"]', () => this.ui.titleMore(false));
     $('#pause-btn').addEventListener('click', () => this.setPaused(true));
     // Escape closes the info dialogs (in a race it pauses and resumes, see input.ts)
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       const top = ui.topDialog();
-      if (top === 'how' || top === 'leaderboard' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
+      if (top === 'how' || top === 'setup' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
       else if (top === 'live') this.live.leave();
     });
     document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
@@ -511,20 +556,14 @@ export class Game {
     });
     this.sound.playMusic(true);
 
-    // Touch steering style and stick size
+    // Touch steering style
     const applySteer = () => {
-      if (!(this.settings.stickSize in STICK_SIZES)) this.settings.stickSize = 'medium';
-      this.input.configureTouch(this.settings.steerMode, this.settings.stickSize);
-      ui.setSteerSettings(this.settings.steerMode, this.settings.stickSize);
+      this.input.configureTouch(this.settings.steerMode);
+      ui.setSteerSettings(this.settings.steerMode);
     };
     applySteer();
     on('[data-steer-mode]', (el) => {
       this.settings.steerMode = el.dataset.steerMode as SteerMode;
-      saveSettings(this.settings);
-      applySteer();
-    });
-    on('[data-stick-size]', (el) => {
-      this.settings.stickSize = el.dataset.stickSize as StickSize;
       saveSettings(this.settings);
       applySteer();
     });
@@ -575,12 +614,6 @@ export class Game {
       if (this.screen === 'title') this.setupAttract();
     });
 
-    ui.buildTrackPicker(this.tracks, this.currentTrackDef().id, (id) => {
-      this.sound.unlock();
-      this.sound.click();
-      this.selectTrack(id);
-    });
-
     $('#submit-form').addEventListener('submit', (e) => {
       e.preventDefault();
       void this.submitScore();
@@ -595,11 +628,11 @@ export class Game {
     if (id === this.world.def.id) return;
     this.settings.trackId = id;
     saveSettings(this.settings);
+    this.rung = null;
+    this.rungPick = 'auto';
     this.loadTrack(this.currentTrackDef());
-    // keep the title's picker in step when a challenge picks the track
-    const picker = $('#title .track-picker');
-    picker.querySelectorAll<HTMLElement>('[data-track]').forEach((c) => c.setAttribute('aria-checked', String(c.dataset.track === id)));
-    syncRovingTabindex(picker);
+    // keep the setup screen's picker in step when a challenge or Random picks the track
+    this.setup.syncTrack(id);
   }
 
   // ---------------------------------------------------------------- flow
@@ -649,13 +682,27 @@ export class Game {
     this.startRace('race');
   }
 
+  /** Time Trial All tracks from the first track. */
+  private startSeries() {
+    this.series = new TrialSeries(this.tracks.map((t) => t.id));
+    this.selectTrack(this.series.trackId);
+    this.startRace('timetrial');
+  }
+
+  /** Restart (R, or the pause menu): an All tracks run starts over from its first track. */
+  private restart() {
+    if (this.series && this.gameMode === 'timetrial') this.startSeries();
+    else this.startRace(this.gameMode);
+  }
+
   private toTitle() {
     this.gp = null;
+    this.series = null;
     this.screen = 'title';
     this.paused = false;
     window.clearTimeout(this.finishTimer);
-    this.ui.titleMore(false, false);
     this.ui.show('title');
+    $('#title .start-here').classList.toggle('hidden', this.settings.played);
     this.ui.setRacing(false, this.touch);
     this.ui.showHint(false);
     this.ui.startHint(null);
@@ -663,7 +710,9 @@ export class Game {
     this.ui.warn(null);
     this.ui.boostVignette(false);
     this.ui.setTitlePb(this.pb.totalMs);
-    this.ghostModel.setVisible(false);
+    this.ownGhost.model.setVisible(false);
+    this.boardGhost.model.setVisible(false);
+    this.boardGhost.placeTag(null, this.chase.camera, { x: 0, z: 0 });
     this.chase.orbit = 0.35;
     this.input.clear();
     this.celebrate = 0;
@@ -678,6 +727,10 @@ export class Game {
     // don't leave focus on a menu button that is about to hide
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.sound.unlock();
+    if (!this.settings.played) {
+      this.settings.played = true;
+      saveSettings(this.settings);
+    }
     this.gameMode = mode;
     this.screen = 'race';
     this.paused = false;
@@ -720,6 +773,8 @@ export class Game {
       : null;
     $('#results-gp').classList.add('hidden');
     if (this.gp && mode !== 'race') this.gp = null;
+    if (this.series && mode !== 'timetrial') this.series = null;
+    if (this.series) this.ui.toast(`All tracks · ${this.series.index + 1}/${this.series.trackIds.length} · ${this.world.def.name}`, 2600);
     if (this.gp) this.ui.toast(`Grand Prix · Race ${this.gp.index + 1}/${this.gp.trackIds.length} · ${this.world.def.name}`, 2600);
     this.recorder.reset();
     // every mode records: a race's best lap can go on the leaderboard too
@@ -768,13 +823,57 @@ export class Game {
     return parts.join(' · ');
   }
 
-  private async openLeaderboard() {
+  /** Time Trial setup: the selected track's top 10. */
+  private async showBoard() {
+    if (this.setup.mode === 'timetrial' && this.setup.kind === 'all') {
+      await this.showSeriesBoard();
+      return;
+    }
+    if (this.setup.mode === 'race' && this.setup.kind === 'all') return;
     const id = this.world.def.id;
-    this.ui.overlay('leaderboard', true);
+    const trial = this.setup.mode === 'timetrial';
+    const board = this.setup.board;
+    this.ui.setTitlePb(trial ? this.pb.totalMs : null);
+    $('#lb-ghost-note').textContent = '';
     $('#lb-source').textContent = '';
     $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
-    const entries = await this.leaderboard.top(id, this.world.ruleset, 10);
+    // a Time Trial always works out its ghost rung, whichever board is showing
+    const [ttEntries, lapEntries] = await Promise.all([
+      trial || board === 'tt' ? this.leaderboard.top(id, this.world.ruleset, 10) : Promise.resolve([]),
+      board === 'laps' ? this.leaderboard.top(id, this.world.ruleset, 10, 'laps') : Promise.resolve([]),
+    ]);
+    // the player may have picked another track, mode or board while this loaded
+    if (id !== this.world.def.id || this.setup.kind === 'all' || board !== this.setup.board || trial !== (this.setup.mode === 'timetrial')) return;
     $('#lb-source').textContent = `${this.world.def.name} · ${this.leaderboard.label}`;
+    if (trial) {
+      this.boardEntries = ttEntries;
+      const raceable = ttEntries.filter((e) => e.id !== undefined);
+      let pick: ScoreEntry | undefined;
+      if (this.rungPick === 'auto') {
+        // the next rung: the slowest time that still beats yours (no PB yet: the last on the board)
+        const pb = this.pb.totalMs;
+        pick = raceable.filter((e) => pb === null || e.totalMs < pb).pop();
+      } else if (this.rungPick !== null) {
+        pick = raceable.find((e) => e.id === this.rungPick);
+      }
+      this.setRung(pick ?? null);
+    }
+    if (board === 'laps') this.ui.renderLeaderboard('#lb-list', lapEntries, undefined, undefined, 'laps');
+    else if (trial) this.renderBoard();
+    else this.ui.renderLeaderboard('#lb-list', ttEntries);
+  }
+
+
+  /** Time Trial setup, All tracks: the totals board and your best total. */
+  private async showSeriesBoard() {
+    const ruleset = allTracksRuleset();
+    this.ui.setTitlePb(loadPersonalBest(ALL_TRACKS, ruleset).totalMs);
+    $('#lb-source').textContent = '';
+    $('#lb-ghost-note').textContent = '';
+    $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
+    const entries = await this.leaderboard.top(ALL_TRACKS, ruleset, 10);
+    if (this.setup.kind !== 'all') return;
+    $('#lb-source').textContent = `All tracks · ${this.leaderboard.label}`;
     this.ui.renderLeaderboard('#lb-list', entries);
   }
 
@@ -801,24 +900,159 @@ export class Game {
   }
 
   /**
-   * Results: every finished race posts its best lap by itself when it beats
-   * what this name already has on the track (the ?bot autopilot waits for the
-   * button, so it never fills the real board). The name box renames.
+   * Results: every finished race posts by itself when it beats what this
+   * name already has on the track: a better best lap (the Best laps board),
+   * or a better total in a Time Trial (its own board). The ?bot autopilot
+   * waits for the button, so it never fills the real boards. The name box renames.
    */
   private offerBoard() {
     const run = this.lastResult;
     if (!run?.board) return;
     const name = this.boardName();
     this.ui.offerBoard(name, BOT ? 'Submit time' : 'Save name');
-    const id = this.world.def.id;
-    const best = Math.min(...run.lapTimes);
-    const posted = load<{ name: string; lapMs: number } | null>(`posted:${id}:${this.world.ruleset}`, null);
-    if (!BOT && (!posted || posted.name !== name || best < posted.lapMs)) {
+    const posted = this.posted();
+    const lap = Math.min(...run.lapTimes);
+    const tt = run.board.mode === 'tt';
+    const better = !posted || posted.name !== name || lap < posted.lapMs || (tt && (posted.totalMs === null || run.totalMs < posted.totalMs));
+    if (!BOT && better) {
       void this.postLap(name);
-    } else {
-      if (!BOT && posted) this.ui.setBoardStatus(`Your best lap here is ${formatTime(posted.lapMs)}. Beat it to post a new one.`);
-      void this.leaderboard.top(id, this.world.ruleset, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top, posted ? { name: posted.name, bestLapMs: posted.lapMs } : undefined));
+      return;
     }
+    if (!BOT && posted) {
+      this.ui.setBoardStatus(tt && posted.totalMs !== null
+        ? `Your best here: ${formatTime(posted.totalMs)}, best lap ${formatTime(posted.lapMs)}. Beat either to post again.`
+        : `Your best lap here is ${formatTime(posted.lapMs)}. Beat it to post a new one.`);
+    }
+    void this.showResultsBoard(run, posted && posted.name === name ? posted : null);
+  }
+
+  /** What this device last posted on this track and ruleset. */
+  private posted(): { name: string; lapMs: number; totalMs: number | null } | null {
+    const p = load<{ name: string; lapMs: number; totalMs?: number | null } | null>(`posted:${this.world.def.id}:${this.world.ruleset}`, null);
+    return p && { name: p.name, lapMs: p.lapMs, totalMs: p.totalMs ?? null };
+  }
+
+  /** Under the results: the Time Trial board after a Time Trial, the Best laps board after anything else. */
+  private async showResultsBoard(run: NonNullable<Game['lastResult']>, mine: { name: string; lapMs: number; totalMs: number | null } | null) {
+    const board: BoardKind = run.board?.mode === 'tt' ? 'tt' : 'laps';
+    const top = await this.leaderboard.top(this.world.def.id, this.world.ruleset, 8, board);
+    if (this.lastResult !== run) return;
+    const ms = board === 'tt' ? mine?.totalMs : mine?.lapMs;
+    this.ui.renderLeaderboard('#results-lb', top, mine && ms != null ? { name: mine.name, ms } : undefined, undefined, board);
+  }
+
+  /** After each track of an All tracks run: every track's time so far, the total, and what's next. */
+  private showSeriesResults(lapTimes: number[], replay: Replay | undefined) {
+    const series = this.series;
+    if (!series) return;
+    series.record({ trackId: this.world.def.id, lapTimes, replay });
+    const ruleset = allTracksRuleset();
+    const pb = loadPersonalBest(ALL_TRACKS, ruleset);
+    let newPb = false;
+    if (series.done && (pb.totalMs === null || series.totalMs < pb.totalMs)) {
+      newPb = true;
+      savePersonalBest(ALL_TRACKS, ruleset, { totalMs: series.totalMs, bestLapMs: null });
+    }
+    const n = series.trackIds.length;
+    this.ui.showSeries({
+      title: series.done ? (newPb ? 'All tracks: new best total!' : 'All tracks: done') : `All tracks · ${series.runs.length} of ${n}`,
+      rows: series.trackIds.map((id, i) => ({
+        name: this.tracks.find((t) => t.id === id)?.name ?? id,
+        ms: series.runs[i]?.totalMs ?? null,
+        current: i === series.index,
+      })),
+      totalMs: series.totalMs,
+      canSubmit: series.done && series.runs.every((r) => r.replay !== undefined),
+    });
+    this.ui.resultButtons(series.done ? 'New run' : 'Next track', false);
+  }
+
+  /** The finished All tracks run to its own board. */
+  private async submitSeries() {
+    const series = this.series;
+    if (!series?.done) return;
+    const input = $<HTMLInputElement>('#name-input');
+    const name = cleanName(input.value) || cleanName(this.settings.name);
+    if (!name) {
+      $('#series-status').textContent = 'Type your name in the box above first';
+      input.focus();
+      return;
+    }
+    this.settings.name = name;
+    saveSettings(this.settings);
+    $('#series-status').textContent = 'Saving…';
+    const totals = series.runs.map((r) => r.totalMs);
+    const entry: ScoreSubmit = {
+      mode: 'tt',
+      ruleset: allTracksRuleset(),
+      name,
+      totalMs: series.totalMs,
+      bestLapMs: Math.min(...totals),
+      lapTimes: totals,
+      runs: series.runs.map((r) => ({ trackId: r.trackId, lapTimes: r.lapTimes, replay: r.replay })),
+    };
+    try {
+      await this.leaderboard.submit(ALL_TRACKS, entry);
+      $('#series-status').textContent = this.leaderboard.kind === 'local' ? 'Total saved on this device' : 'Total saved to the global All tracks board';
+      $('#series-submit').classList.add('hidden');
+    } catch (e) {
+      $('#series-status').textContent = e instanceof ScoreRejected ? e.message : 'Could not save that total';
+    }
+  }
+
+  /** The setup screen's board, with a Ghost button on every time that has one. */
+  private renderBoard() {
+    const rung = this.rung;
+    this.ui.renderLeaderboard('#lb-list', this.boardEntries, undefined, {
+      picked: rung?.id ?? null,
+      onPick: (e) => {
+        this.sound.click();
+        const off = this.rung?.id === e.id;
+        this.rungPick = off ? null : e.id!;
+        this.setRung(off ? null : e);
+        this.renderBoard();
+      },
+    });
+    const raceable = this.boardEntries.some((e) => e.id !== undefined);
+    $('#lb-ghost-note').textContent = rung
+      ? `Racing ${rung.name}'s ghost${this.rungPick === 'auto' ? ', the next time above yours' : ''}. Tap Ghost to change.`
+      : raceable ? 'Tap Ghost on a time to race it.' : '';
+  }
+
+  private setRung(e: ScoreEntry | null) {
+    const trackId = this.world.def.id;
+    if (!e || e.id === undefined) {
+      this.rung = null;
+      return;
+    }
+    if (this.rung?.id === e.id && this.rung.trackId === trackId) return;
+    const rung = { trackId, id: e.id, name: e.name, totalMs: e.totalMs, lap: null as GhostLap | null };
+    this.rung = rung;
+    // it may land after GO: the ghost joins as soon as it's here
+    void this.leaderboard.ghost(trackId, this.world.ruleset, e.id).then((lap) => {
+      rung.lap = lap;
+    });
+  }
+
+  /** Time Trial results → Challenge a friend, with the run's first lap. */
+  private async challengeFromTrial() {
+    const run = this.lastResult;
+    if (!run) return;
+    const input = $<HTMLInputElement>('#name-input');
+    const name = cleanName(input.value) || cleanName(this.settings.name);
+    if (!name) {
+      $('#submit-status').textContent = 'Type your name first, then tap Challenge a friend';
+      input.focus();
+      return;
+    }
+    this.settings.name = name;
+    saveSettings(this.settings);
+    $('#submit-status').textContent = 'Creating your challenge…';
+    const stillShowing = () => this.lastResult === run && this.screen === 'finished';
+    const err = await this.challenge.fromTimeTrial(this.world.def.id, run.lapTimes[0]!, run.replay, name, () => {
+      if (stillShowing()) this.toTitle();
+    });
+    if (err && stillShowing()) $('#submit-status').textContent = err;
   }
 
   /** Results' name box: post this run's lap under the typed name (and keep it). */
@@ -841,7 +1075,7 @@ export class Game {
     this.ui.setBoardStatus('Saving…');
     const id = this.world.def.id;
     const ruleset = this.world.ruleset;
-    const entry = {
+    const entry: ScoreSubmit = {
       ...run.board,
       ruleset,
       name,
@@ -850,19 +1084,23 @@ export class Game {
       lapTimes: run.lapTimes,
       replay: run.replay,
     };
+    const tt = run.board.mode === 'tt';
+    let mine = this.posted();
     try {
       await this.leaderboard.submit(id, entry);
-      const key = `posted:${id}:${ruleset}`;
-      const posted = load<{ name: string; lapMs: number } | null>(key, null);
-      if (!posted || posted.name !== name || entry.bestLapMs < posted.lapMs) save(key, { name, lapMs: entry.bestLapMs });
+      const same = mine?.name === name ? mine : null;
+      mine = {
+        name,
+        lapMs: Math.min(entry.bestLapMs, same?.lapMs ?? Infinity),
+        totalMs: tt ? Math.min(entry.totalMs, same?.totalMs ?? Infinity) : (same?.totalMs ?? null),
+      };
+      save(`posted:${id}:${ruleset}`, mine);
       const where = this.leaderboard.kind === 'local' ? 'Saved on this device' : 'Saved to the global leaderboard';
-      this.ui.setBoardStatus(`${where} as ${name}: best lap ${formatTime(entry.bestLapMs)}.`);
+      this.ui.setBoardStatus(tt ? `${where} as ${name}: ${formatTime(entry.totalMs)}.` : `${where} as ${name}: best lap ${formatTime(entry.bestLapMs)}.`);
     } catch (e) {
       this.ui.setBoardStatus(e instanceof ScoreRejected ? e.message : 'Could not save that lap');
     }
-    if (this.lastResult !== run) return;
-    const top = await this.leaderboard.top(id, ruleset, 8);
-    if (this.lastResult === run) this.ui.renderLeaderboard('#results-lb', top, { name, bestLapMs: entry.bestLapMs });
+    if (this.lastResult === run) await this.showResultsBoard(run, mine?.name === name ? mine : null);
   }
 
   // ---------------------------------------------------------------- loop
@@ -1118,10 +1356,18 @@ export class Game {
             this.offerBoard();
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb);
+            this.ui.challengeFriend(true, newPb);
+            if (this.series) this.showSeriesResults(e.lapTimes, replay);
             this.offerBoard();
+            const rung = this.rung;
+            if (rung && rung.trackId === this.world.def.id && e.totalMs < rung.totalMs) {
+              $('#submit-status').textContent = `You beat ${rung.name}'s time!`;
+            }
+            // the ladder: after a new best, Race again races the next time up
+            if (newPb && this.rungPick === 'auto') void this.showBoard();
             const run = this.lastResult;
             const stillShowing = () => this.lastResult === run && this.screen === 'finished' && this.gameMode === 'timetrial';
-            void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes[0]!, replay, stillShowing);
+            if (!this.series) void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes[0]!, replay, stillShowing);
           } else {
             this.showRaceResults();
             this.offerBoard();
@@ -1374,26 +1620,15 @@ export class Game {
 
   private updateGhost(dt: number) {
     const race = this.race;
-    // a challenge races the leader's ghost, racing the creator theirs; a time trial, your own best lap
+    // a challenge races the leader's ghost, racing the creator theirs; a time trial, your own best lap and a board time
     const g = this.gameMode === 'challenge' ? this.challenge.ghost : this.gameMode === 'creator' ? this.creator.ghost : this.ghostLap;
-    const show = !!g && !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race' && this.gameMode !== 'live'
-      && race.phase === 'racing' && race.currentLapTime < g.lapMs / 1000 + 0.5;
-    this.ghostModel.setVisible(show);
-    if (!show || !g || !race) return;
-    const px = this.ghostPose.x;
-    const pz = this.ghostPose.z;
-    ghostPoseAt(g, race.currentLapTime, this.ghostPose);
-    const gv = this.ghostView;
-    gv.x = this.ghostPose.x;
-    gv.y = this.ghostPose.y;
-    gv.z = this.ghostPose.z;
-    gv.yaw = this.ghostPose.yaw;
-    gv.driftDir = this.ghostPose.drift as -1 | 0 | 1;
-    if (dt > 0) {
-      gv.vx = (gv.x - px) / dt;
-      gv.vz = (gv.z - pz) / dt;
-    }
-    this.ghostModel.update(gv, dt, this.time);
+    const on = !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race' && this.gameMode !== 'live'
+      && race.phase === 'racing';
+    const t = race?.currentLapTime ?? 0;
+    this.ownGhost.update(g, t, on, dt, this.time);
+    const rung = this.gameMode === 'timetrial' && this.rung?.trackId === this.world.def.id ? this.rung : null;
+    this.boardGhost.update(rung?.lap ?? null, t, on, dt, this.time);
+    this.boardGhost.placeTag(on && rung ? rung.name : null, this.chase.camera, this.views[this.player.index]!);
   }
 
   private emitEffects(racer: Racer, v: KartState, model: KartModel, dt: number) {
