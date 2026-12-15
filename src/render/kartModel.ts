@@ -29,7 +29,7 @@ export const KART_COLORS: KartColors[] = [
   { body: 0xf4f1ea, accent: 0xff4d4d },
 ];
 
-export const LIVERIES = ['none', 'stripes', 'chequers', 'flames'] as const;
+export const LIVERIES = ['none', 'stripes', 'flames'] as const;
 export type Livery = (typeof LIVERIES)[number];
 
 /** Looks only, the player's own kart: paint design on the bodywork and a race number (null = none). */
@@ -71,8 +71,8 @@ function roundel(g: CanvasRenderingContext2D, n: number, x: number, y: number, r
 
 /**
  * Top-face paint for the chassis or nose. On a box's top face the canvas top is the
- * kart's rear and its left is the kart's left as seen from behind, mirrored: so
- * anything to read from the chase camera is drawn rotated 180 degrees.
+ * kart's rear and its left is the kart's right. The nose number is drawn upright so it
+ * reads from the front (the setup preview); from the chase camera the driver hides it.
  */
 function topPaint(w: number, h: number, colors: KartColors, look: KartLook, nose: boolean): CanvasTexture {
   return canvasTex(w, h, (g) => {
@@ -82,18 +82,6 @@ function topPaint(w: number, h: number, colors: KartColors, look: KartLook, nose
       g.fillStyle = css(colors.accent);
       g.fillRect(w * 0.3, 0, w * 0.13, h);
       g.fillRect(w * 0.57, 0, w * 0.13, h);
-    } else if (look.livery === 'chequers') {
-      const n = 8;
-      const sq = w / n;
-      const rows = nose ? Math.floor(h / sq) : 2;
-      // nose: all over; chassis: a band at the front
-      const y0 = nose ? 0 : h - rows * sq;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < n; c++) {
-          g.fillStyle = (r + c) % 2 ? '#1a1a1a' : '#ffffff';
-          g.fillRect(c * sq, y0 + r * sq, sq + 0.5, sq + 0.5);
-        }
-      }
     } else if (look.livery === 'flames') {
       // flames lick back from the front (canvas bottom) towards the rear (top)
       const tongues = 5;
@@ -115,7 +103,7 @@ function topPaint(w: number, h: number, colors: KartColors, look: KartLook, nose
         g.fill();
       }
     }
-    if (nose && look.number !== null) roundel(g, look.number, w / 2, h * 0.52, h * 0.36, true);
+    if (nose && look.number !== null) roundel(g, look.number, w / 2, h * 0.52, h * 0.36, false);
   });
 }
 
