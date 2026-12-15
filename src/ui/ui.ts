@@ -727,7 +727,6 @@ export class UI {
     $('#steer-note').textContent = {
       floating: 'Put your thumb anywhere on the left half: the stick appears under it.',
       fixed: 'The stick stays in the bottom-left corner. Drag its knob.',
-      dpad: 'Two arrow buttons in the bottom-left: hold to turn.',
     }[mode];
   }
 

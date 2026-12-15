@@ -33,7 +33,7 @@ export interface Volumes {
 }
 
 export interface Settings {
-  /** quick mute: silences everything without touching the volumes */
+  /** quick mute: silences everything without touching the volumes (on until the player turns sound on) */
   muted: boolean;
   volumes: Volumes;
   steerMode: SteerMode;
@@ -53,7 +53,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  muted: false,
+  muted: true,
   volumes: { music: 0.6, engine: 0.6, effects: 0.9 },
   steerMode: 'fixed',
   ghost: true,
@@ -78,6 +78,8 @@ export function loadSettings(): Settings {
     if (legacy.steerMode === 'floating') legacy.steerMode = 'fixed';
     delete legacy.stickSize;
   }
+  // the arrow buttons were removed: anyone who picked them gets the fixed stick
+  if ((legacy.steerMode as string | undefined) === 'dpad') legacy.steerMode = 'fixed';
   return { ...DEFAULT_SETTINGS, ...legacy, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
 }
 

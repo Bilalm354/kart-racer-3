@@ -323,7 +323,7 @@ async function pwa() {
   await browser.close();
 }
 
-// Touch options: the fixed stick (the default), arrow buttons, the mute button.
+// Touch options: the fixed stick (the default), no arrow buttons, the mute button (sound starts off).
 async function phoneControls() {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext({ ...devices['iPhone 13 landscape'] });
@@ -344,12 +344,12 @@ async function phoneControls() {
   if (Math.round(ghost.w) !== 156) errors.push(`phone-controls: stick is ${ghost.w}px wide, expected the large 156px`);
   await page.screenshot({ path: `${out}phone-controls-ghost.png` });
 
-  // mute from the HUD
+  // sound starts off; the HUD button turns it on
   await page.tap('#hud [data-action="mute"]');
   const muted = await page.evaluate(() => JSON.parse(localStorage.getItem('kart-racer:settings')).muted);
-  if (muted !== true) errors.push('phone-controls: HUD mute button did not mute');
+  if (muted !== false) errors.push('phone-controls: HUD mute button did not turn sound on');
 
-  // pause menu has the sound sliders, settings switch steering to arrows
+  // pause menu has the sound sliders; settings offer no arrow buttons
   await page.tap('#pause-btn');
   await page.waitForTimeout(200);
   const sliders = await page.locator('#pause [data-volume]').count();
@@ -359,25 +359,11 @@ async function phoneControls() {
   if (!pauseFits) errors.push('phone-controls: pause menu does not fit a landscape phone without scrolling');
   if (!(await page.textContent('#pause-info'))?.includes('Lap')) errors.push('phone-controls: pause menu does not say which lap');
   await page.tap('#pause [data-action="settings"]');
-  await page.tap('[data-steer-mode="dpad"]');
+  const steerModes = await page.locator('[data-steer-mode]').count();
+  if (steerModes !== 2) errors.push(`phone-controls: ${steerModes} steering options, expected 2 (no arrows)`);
   await page.screenshot({ path: `${out}phone-controls-settings.png` });
   await page.tap('#settings [data-action="close"]');
   await page.tap('[data-action="resume"]');
-  await page.waitForTimeout(4000);
-  const dpadBox = await page.locator('[data-touch="right"]').boundingBox();
-  if (!dpadBox) errors.push('phone-controls: no right arrow button in arrows mode');
-  else {
-    const cdp = await ctx.newCDPSession(page);
-    const x = dpadBox.x + dpadBox.width / 2;
-    const y = dpadBox.y + dpadBox.height / 2;
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 2 }] });
-    await page.waitForTimeout(300);
-    const steer = await page.evaluate(() => window.__game.kart.steer);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    console.log('phone-controls: arrow steer', steer);
-    if (steer < 0.3) errors.push('phone-controls: holding the right arrow did not steer right');
-  }
-  await page.screenshot({ path: `${out}phone-controls-dpad.png` });
   await browser.close();
 }
 
