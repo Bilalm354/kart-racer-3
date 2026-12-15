@@ -3,6 +3,7 @@ import { hashString, ITEM_RULES } from './items.js';
 import { forwardSpeed, TUNING, type KartInput } from './kartPhysics.js';
 import { RACE_CHECKPOINTS, RaceSim } from './raceSim.js';
 import { REPLAY_VERSION } from './replay.js';
+import { DIFFICULTIES, rivalSpecs } from './rivals.js';
 import { placePads } from '../track/pads.js';
 import { TrackPath } from '../track/trackPath.js';
 import type { TrackDef } from '../track/tracks.js';
@@ -68,4 +69,31 @@ export function probe(def: TrackDef): string {
   const k = you.kart;
   const r = (n: number) => n.toFixed(4);
   return [you.race.lapTimes.join(','), you.race.lap, r(k.x), r(k.z), r(k.yaw), r(k.vx), r(k.vz), items, boosts].join('|');
+}
+
+/**
+ * A second fingerprint for races against the bots: the rivals' settings and
+ * how they actually drive (a probe race per difficulty). Bot-race laps on the
+ * leaderboard also need this to match, so retuning the AI retires them while
+ * Time Trial and online laps, which never meet an AI, keep showing.
+ */
+export function aiRulesetId(def: TrackDef): string {
+  const specs = DIFFICULTIES.map((d) => rivalSpecs(d, [1, 2, 3]));
+  const probes = DIFFICULTIES.map((d) => aiProbe(def, d));
+  return (hashString(`${rulesetId(def)}|${JSON.stringify(specs)}|${probes.join('/')}`) >>> 0).toString(16).padStart(8, '0');
+}
+
+/** The bots race for 25 s while a scripted player crawls along; where they end up. */
+export function aiProbe(def: TrackDef, difficulty: (typeof DIFFICULTIES)[number]): string {
+  const path = new TrackPath(def);
+  const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'probe', color: 0, ai: null }, ...rivalSpecs(difficulty, [1, 2, 3])], {
+    laps: def.laps,
+    checkpoints: RACE_CHECKPOINTS,
+    countdown: 1,
+    rubberBand: difficulty === 'easy',
+  });
+  const dt = 1 / 60;
+  for (let i = 0; i < 60 * 26; i++) sim.step(dt, { throttle: i % 120 < 60 ? 1 : 0, brake: 0, steer: 0, drift: false });
+  const r = (n: number) => n.toFixed(4);
+  return sim.racers.map((x) => [r(x.kart.x), r(x.kart.z), r(x.kart.yaw), x.items].join(',')).join(';');
 }

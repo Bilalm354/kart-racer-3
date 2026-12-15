@@ -283,9 +283,10 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #setup .setting-note { margin: 8px 0 0; }
 .setup-row { display: flex; justify-content: center; align-items: flex-start; gap: 28px; flex-wrap: wrap; }
 .setup-row .kart-picker { justify-content: center; padding: 6px 0; }
-.setup-race-only.hidden, .setup-tt-only.hidden, .setup-tracks-wrap.hidden, .setup-kind.hidden { display: none; }
-.setup-tt-only .pb { text-shadow: none; margin: 0 0 4px; }
-.setup-tt-only .lb { max-width: 380px; margin: 0 auto; }
+.setup-race-only.hidden, .setup-board.hidden, .lb-note.hidden, .setup-tracks-wrap.hidden, .setup-kind.hidden { display: none; }
+.setup-board .pb { text-shadow: none; margin: 0 0 4px; }
+.setup-board .lb-tabs { max-width: 260px; margin: 0 auto 6px; }
+.setup-board .lb { max-width: 380px; margin: 0 auto; }
 .setup-buttons { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
 .settings-help { justify-content: center; margin-top: 12px; }
 .menu-row { display: flex; gap: 10px; }
@@ -410,6 +411,9 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .lb li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb li.me { background: var(--sun); }
 .lb.compact { font-size: 0.9rem; }
+.lb li .tag { align-self: center; font-size: 0.68em; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; background: rgba(31, 42, 68, 0.1); color: var(--ink); }
+.lb li .tag.bots { background: #ffe1c2; }
+.lb li .tag.online { background: #d6e8ff; }
 .lb .empty { justify-content: center; opacity: 0.7; }
 .lb .empty::before { content: none; }
 
@@ -823,6 +827,7 @@ body.is-touch .hud-items .item-tip { display: none; }
   body.is-touch .hud-bottom { top: calc(170px + var(--safe-top)); bottom: auto; }
 }
 
+.lb-note { margin: 4px auto 0; max-width: 360px; font-size: 0.82rem; color: var(--ink-2); }
 
 /* online: reactions, finish alert, head-to-head */
 .emote-bar { display: flex; justify-content: center; gap: 6px; margin: 10px 0 0; flex-wrap: wrap; }

@@ -1,4 +1,5 @@
-import { RaceSim, RACE_CHECKPOINTS } from '../src/sim/raceSim';
+import { RaceSim, RACE_CHECKPOINTS, type RacerSpec } from '../src/sim/raceSim';
+import { rivalSpecs, type Difficulty } from '../src/sim/rivals';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder, type Replay } from '../src/sim/replay';
 import { placePads } from '../src/track/pads';
 import { TrackPath } from '../src/track/trackPath';
@@ -10,12 +11,21 @@ import { TRACK_RULES } from '../src/shared/trackRules';
  * Drive a time trial the way game.ts records one, with a bot that grabs boost
  * boxes and fires them, so items go through the replay too.
  */
-export function recordTimeTrial(def: TrackDef, laps = def.laps, itemSkill = 1): { replay: Replay; lapTimes: number[] } {
+export function recordTimeTrial(
+  def: TrackDef,
+  laps = def.laps,
+  itemSkill = 1,
+  /** race the bots at this difficulty, as game.ts's 'race' mode does */
+  rivals?: Difficulty,
+): { replay: Replay; lapTimes: number[] } {
   const path = new TrackPath(def);
-  const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'me', color: 0, ai: null }], {
+  const specs: RacerSpec[] = [{ name: 'me', color: 0, ai: null }];
+  if (rivals) specs.push(...rivalSpecs(rivals, [1, 2, 3]));
+  const sim = new RaceSim(path, computeWalls(path), placePads(path), specs, {
     laps,
     checkpoints: RACE_CHECKPOINTS,
     countdown: RACE_COUNTDOWN_S,
+    rubberBand: rivals === 'easy',
   });
   const you = sim.racers[0]!;
   const rec = new ReplayRecorder(def.id, TRACK_RULES[def.id]!.ruleset);

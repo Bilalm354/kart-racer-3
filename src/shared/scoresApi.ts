@@ -4,12 +4,15 @@
  * Uses only web-standard Request/Response/crypto (Node 20+ and browsers).
  */
 import { TRACK_RULES } from './trackRules.js';
-import { ALL_TRACKS, boardRuleset, MAX_REPLAY_BYTES, validateSeries, validateSubmission, type ScoreSubmission, type SeriesRun } from './scoreRules.js';
+import { ALL_TRACKS, boardRuleset, MAX_REPLAY_BYTES, validateSeries, validateSubmission, type ScoreMode, type ScoreSubmission, type SeriesRun } from './scoreRules.js';
+import type { RunReplayOptions } from '../sim/replay.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
 
 export interface ScoreRow {
-  /** the stored run's id, for its ghost (GET ?ghost=id) */
+  /** the stored run's id, for its ghost (GET ?ghost=id); Time Trial board only */
   id?: number;
+  /** where the lap was set (the Best laps board shows it as a tag) */
+  mode: ScoreMode;
   name: string;
   totalMs: number;
   bestLapMs: number;
@@ -17,13 +20,19 @@ export interface ScoreRow {
 }
 
 export interface Db {
-  /** best time per name on a track under one ruleset, fastest first */
+  /** Time Trial board: best time per name on a track (or All tracks) under one ruleset, fastest first */
   top(trackId: string, ruleset: string, limit: number): Promise<ScoreRow[]>;
+  /**
+   * Best laps board: best lap per name from every mode, fastest first. Bot-race
+   * rows count only if they were set against the current bots (`ai`).
+   */
+  laps(trackId: string, ruleset: string, ai: string, limit: number): Promise<ScoreRow[]>;
   /** how many scores this IP hash posted since the given time */
   countSince(ipHash: string, since: Date): Promise<number>;
-  insert(row: ScoreSubmission & { bestLapMs: number; ipHash: string }): Promise<void>;
+  /** `ai`: the bots' fingerprint, for a bot race (null otherwise) */
+  insert(row: ScoreSubmission & { bestLapMs: number; ipHash: string; ai: string | null }): Promise<void>;
   /** one stored run, with its replay, to rebuild its ghost */
-  run(id: number): Promise<{ trackId: string; ruleset: string; lapTimes: number[]; replay: unknown } | null>;
+  run(id: number): Promise<{ trackId: string; ruleset: string; mode: ScoreMode; lapTimes: number[]; replay: unknown } | null>;
 }
 
 export const RATE_LIMITS = [
@@ -55,6 +64,15 @@ export async function hashIp(ip: string, salt: string): Promise<string> {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** How to re-run a submission's replay: its laps, plus the bots or the grid seat its mode raced with. */
+export function verifyOptionsFor(v: Pick<ScoreSubmission, 'mode' | 'difficulty' | 'slot' | 'gridSize' | 'lapTimes'>): RunReplayOptions {
+  return {
+    laps: v.lapTimes.length,
+    ...(v.mode === 'bots' ? { rivals: v.difficulty } : {}),
+    ...(v.mode === 'online' ? { grid: { size: v.gridSize ?? 2, slot: v.slot ?? 0 } } : {}),
+  };
+}
+
 /**
  * `verify` re-simulates the replay (see verifyReplay.ts); tests may swap in a
  * fake to keep unrelated cases fast.
@@ -80,6 +98,12 @@ export async function handleScores(
       const ruleset = boardRuleset(track);
       if (!ruleset) return json(400, { error: 'Unknown track' });
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
+      if (url.searchParams.get('board') === 'laps') {
+        // best laps from every mode (one track; All tracks has no laps board)
+        if (!Object.hasOwn(TRACK_RULES, track)) return json(400, { error: 'Unknown track' });
+        const entries = await db.laps(track, ruleset, TRACK_RULES[track]!.ai, limit);
+        return json(200, { entries }, { 'cache-control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=60' });
+      }
       const entries = await db.top(track, ruleset, limit);
       return json(200, { entries }, { 'cache-control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=60' });
     }
@@ -114,10 +138,12 @@ export async function handleScores(
           if (!verdict.ok) return json(422, { error: verdict.error });
         }
       } else {
-        const verdict = verify(check.value.trackId, check.value.lapTimes, check.value.replay);
+        const v = check.value;
+        const verdict = verify(v.trackId, v.lapTimes, v.replay, verifyOptionsFor(v));
         if (!verdict.ok) return json(422, { error: verdict.error });
       }
-      await db.insert({ ...check.value, ipHash });
+      const v = check.value;
+      await db.insert({ ...v, ipHash, ai: v.mode === 'bots' ? (TRACK_RULES[v.trackId]?.ai ?? null) : null });
       return json(201, { ok: true });
     }
     return json(405, { error: 'Method not allowed' }, { allow: 'GET, POST' });
@@ -136,7 +162,8 @@ async function ghostOf(db: Db, raw: string | null, verify: VerifyReplay): Promis
   const id = Number(raw);
   if (!Number.isSafeInteger(id) || id < 1) return json(400, { error: 'Bad ghost id' });
   const run = await db.run(id);
-  if (!run || run.replay === null || run.replay === undefined || TRACK_RULES[run.trackId]?.ruleset !== run.ruleset) {
+  // only Time Trial runs: they re-run alone (a bot race needs its bots)
+  if (!run || run.mode !== 'tt' || run.replay === null || run.replay === undefined || TRACK_RULES[run.trackId]?.ruleset !== run.ruleset) {
     return json(404, { error: 'No ghost for that time' });
   }
   const verdict = verify(run.trackId, run.lapTimes, run.replay, { ghost: true });

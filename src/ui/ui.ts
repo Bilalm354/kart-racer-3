@@ -1,5 +1,5 @@
 import { formatTime } from '../services/storage';
-import type { ScoreEntry } from '../services/leaderboard';
+import type { BoardKind, ScoreEntry } from '../services/leaderboard';
 import { KART_COLORS } from '../render/kartModel';
 import { TrackPath } from '../track/trackPath';
 import type { TrackDef } from '../track/tracks';
@@ -27,6 +27,9 @@ const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'effects', label: 'Effects' },
 ];
 const KART_COLOR_NAMES = ['Red', 'Blue', 'Green', 'Purple'];
+/** Leaderboard row tags: where the lap was set. */
+const MODE_TAGS = { tt: 'TT', bots: 'Bots', online: 'Online' } as const;
+const MODE_NAMES = { tt: 'Time Trial', bots: 'Race against the bots', online: 'Online race' } as const;
 
 /**
  * ARIA radio group keyboard support: arrow keys (and Home/End) move the
@@ -395,27 +398,46 @@ export class UI {
     syncRovingTabindex(root);
   }
 
-  /** `ghosts`: a Ghost button on each time with a stored run, pressed on the one being raced. */
-  renderLeaderboard(listSel: string, entries: ScoreEntry[], highlight?: { name: string; totalMs: number },
-    ghosts?: { picked: number | null; onPick: (e: ScoreEntry) => void }) {
+  /**
+   * A board: 'tt' lists 3-lap totals, 'laps' best laps tagged with their mode.
+   * `highlight`: your row (name and its time on this board).
+   * `ghosts` (Time Trial): a Ghost button on each time with a stored run, pressed on the one being raced.
+   */
+  renderLeaderboard(
+    listSel: string,
+    entries: ScoreEntry[],
+    highlight?: { name: string; ms: number },
+    ghosts?: { picked: number | null; onPick: (e: ScoreEntry) => void },
+    board: BoardKind = 'tt',
+  ) {
     const list = $(listSel);
     list.innerHTML = '';
     if (!entries.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'No times yet. Be the first!';
+      li.textContent = board === 'laps' ? 'No laps yet. Be the first!' : 'No times yet. Be the first!';
       list.appendChild(li);
       return;
     }
     for (const e of entries) {
       const li = document.createElement('li');
-      if (highlight && e.name === highlight.name && e.totalMs === highlight.totalMs) li.className = 'me';
+      const ms = board === 'laps' ? e.bestLapMs : e.totalMs;
+      if (highlight && e.name.toLowerCase() === highlight.name.toLowerCase() && ms === highlight.ms) li.className = 'me';
       const n = document.createElement('span');
       n.className = 'n';
       n.textContent = e.name;
+      li.appendChild(n);
+      if (board === 'laps') {
+        const tag = document.createElement('span');
+        const mode = e.mode ?? 'tt';
+        tag.className = `tag ${mode}`;
+        tag.textContent = MODE_TAGS[mode];
+        tag.title = MODE_NAMES[mode];
+        li.appendChild(tag);
+      }
       const t = document.createElement('span');
-      t.textContent = formatTime(e.totalMs);
-      li.append(n, t);
+      t.textContent = formatTime(ms);
+      li.appendChild(t);
       if (ghosts && e.id !== undefined) {
         const g = document.createElement('button');
         g.className = 'ghost-pick';
@@ -427,6 +449,23 @@ export class UI {
       }
       list.appendChild(li);
     }
+  }
+
+  /** Results: the name box for the leaderboard (`button` = its label), status and board cleared. */
+  offerBoard(name: string, button: string) {
+    $<HTMLInputElement>('#name-input').value = name;
+    $('#submit-form button').textContent = button;
+    $('#submit-form').classList.remove('hidden');
+    $('#board-status').textContent = '';
+    $('#submit-status').textContent = '';
+    $('#results-lb').innerHTML = '';
+  }
+
+  /** Results with nothing for the leaderboard (challenges, the creator's lap). */
+  private hideBoard() {
+    $('#submit-form').classList.add('hidden');
+    $('#board-status').textContent = '';
+    $('#results-lb').innerHTML = '';
   }
 
   /**
@@ -473,9 +512,6 @@ export class UI {
     this.showSeries(null);
     $('#results-badge').classList.add('hidden');
     this.fillLaps(lapTimes);
-    $('#submit-form').classList.add('hidden');
-    $('#submit-status').textContent = 'Leaderboard times come from Time Trial.';
-    $('#results-lb').innerHTML = '';
     this.resultButtons('Race again', false);
     document.body.classList.toggle('winner', place === 1);
     this.show('results');
@@ -555,7 +591,7 @@ export class UI {
     });
   }
 
-  showResults(totalMs: number, lapTimes: number[], newPb: boolean, name: string) {
+  showResults(totalMs: number, lapTimes: number[], newPb: boolean) {
     $('#results-title').textContent = 'Finished!';
     this.challengeFriend(false);
     this.showSeries(null);
@@ -566,10 +602,6 @@ export class UI {
     $('#results-badge').textContent = 'New personal best!';
     $('#results-badge').classList.toggle('hidden', !newPb);
     this.fillLaps(lapTimes);
-    $<HTMLInputElement>('#name-input').value = name;
-    $('#submit-form').classList.remove('hidden');
-    $('#submit-status').textContent = '';
-    $('#results-lb').innerHTML = '';
     this.resultButtons('Race again', false);
     this.show('results');
   }
@@ -619,9 +651,8 @@ export class UI {
     $('#results-total').textContent = formatTime(lapMs);
     $('#results-badge').classList.add('hidden');
     this.fillAttempts('#results-laps', mine, lapMs);
-    $('#submit-form').classList.add('hidden');
+    this.hideBoard();
     $('#submit-status').textContent = status;
-    $('#results-lb').innerHTML = '';
     this.resultButtons(null, false);
     this.show('results');
   }
@@ -782,9 +813,9 @@ export class UI {
     }
   }
 
-  setSubmitStatus(text: string, hideForm = false) {
-    $('#submit-status').textContent = text;
-    if (hideForm) $('#submit-form').classList.add('hidden');
+  /** What happened to this run's lap on the leaderboard. */
+  setBoardStatus(text: string) {
+    $('#board-status').textContent = text;
   }
 }
 

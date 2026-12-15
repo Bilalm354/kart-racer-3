@@ -2,7 +2,7 @@
 
 **▶ Play: [kart-racer-3.vercel.app](https://kart-racer-3.vercel.app)** (phone or desktop, nothing to install)
 
-A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat three AI rivals, or chase your own ghost in Time Trial for the global leaderboard.
+A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat three AI rivals, or chase your own ghost in Time Trial. Every race's best lap goes on the global leaderboard by itself, tagged Time Trial, Bots or Online.
 
 <p align="center">
   <img src="docs/gameplay.webp" alt="A kart drifting through a hairpin with sparks, then boosting down the straight past a rival" width="720">
@@ -85,7 +85,7 @@ For that to work, a race recorded on an iPhone has to replay the same in Node, t
 - an iPhone in portrait and in landscape;
 - a Pixel 7 in portrait.
 
-It checks real touch steering with no autopilot, a keyboard rocket start, drift, pause, kart counts and the tracks. It also checks accessibility and the installable app (below). With `FULL=1` it also races three laps to the podium and submits a Time Trial with its replay, which the server-side verifier has to accept. It fails on any console error. This caught bugs no unit test could, such as a phone kart that wouldn't accelerate.
+It checks real touch steering with no autopilot, a keyboard rocket start, drift, pause, kart counts and the tracks. It also checks accessibility and the installable app (below). With `FULL=1` it also races three laps to the podium and submits both that race and a Time Trial with their replays, which the server-side verifier has to accept. It fails on any console error. This caught bugs no unit test could, such as a phone kart that wouldn't accelerate.
 
 **A small, careful backend.**
 - `api/scores.ts` is the only code that talks to the database.
@@ -166,7 +166,7 @@ Without a database, times are saved on the player's device. To share one leaderb
 
 The same database holds **challenges** (`challenges` and `challenge_attempts`, `db/migrations/0003_challenges.sql`) and the creator's laps and pings (`db/migrations/0004_creator.sql`), also created on first use.
 
-Only Time Trial times are submitted. The track limits the server checks are generated from the track data (`npx tsx scripts/gen-track-rules.ts`, kept in sync by a test).
+Every finished race posts its best lap (Time Trial, against the bots, or online) when it beats the player's last one; the board ranks best laps and tags each row with its mode. A bot race is verified by re-running the bots too, and bot laps retire when the AI is retuned (a separate AI fingerprint). The track limits the server checks are generated from the track data (`npx tsx scripts/gen-track-rules.ts`, kept in sync by a test).
 
 ## Challenges
 

@@ -1,6 +1,7 @@
 import { GhostRecorder, type GhostLap } from './ghost.js';
 import type { KartInput } from './kartPhysics.js';
-import { RACE_CHECKPOINTS, RaceSim } from './raceSim.js';
+import { RACE_CHECKPOINTS, RaceSim, type RacerSpec } from './raceSim.js';
+import { rivalSpecs, type Difficulty } from './rivals.js';
 import { placePads } from '../track/pads.js';
 import { TrackPath } from '../track/trackPath.js';
 import type { TrackDef } from '../track/tracks.js';
@@ -114,10 +115,13 @@ export interface RunReplayOptions {
   ghost?: boolean;
   /** a live race: where on a grid of `size` karts this one started */
   grid?: { size: number; slot: number };
+  /** a race against the bots at this difficulty: they are re-simulated too (contact, boxes, Easy's rubber band) */
+  rivals?: Difficulty;
 }
 
 /**
- * Re-simulate a time trial from its replay. Stops when the kart finishes, the
+ * Re-simulate a run from its replay (a time trial, a live race, or a race
+ * against the bots). Stops when the kart finishes, the
  * inputs run out or after `maxSteps` steps, whichever is first.
  */
 export function runReplay(
@@ -128,9 +132,13 @@ export function runReplay(
   opts: RunReplayOptions = {},
 ): { finished: boolean; lapTimes: number[]; totalMs: number; steps: number; ghost?: GhostLap } {
   const path = new TrackPath(def);
-  const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'replay', color: 0, ai: null, gridSlot: opts.grid?.slot }], {
+  const specs: RacerSpec[] = [{ name: 'replay', color: 0, ai: null, gridSlot: opts.grid?.slot }];
+  // the same rivals game.ts puts on the grid; colours and names don't touch the sim
+  if (opts.rivals) specs.push(...rivalSpecs(opts.rivals, [1, 2, 3]));
+  const sim = new RaceSim(path, computeWalls(path), placePads(path), specs, {
     laps: opts.laps ?? def.laps,
     gridSize: opts.grid?.size,
+    rubberBand: opts.rivals === 'easy',
     checkpoints: RACE_CHECKPOINTS,
     countdown,
   });

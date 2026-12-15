@@ -61,9 +61,15 @@ describe('score rules', () => {
 });
 
 class FakeDb implements Db {
-  rows: (ScoreRow & { trackId: string; ruleset: string; ipHash: string; at: number; lapTimes: number[]; replay?: unknown })[] = [];
+  rows: (ScoreRow & { trackId: string; ruleset: string; ai: string | null; ipHash: string; at: number; lapTimes: number[]; replay?: unknown })[] = [];
   async top(trackId: string, ruleset: string, limit: number) {
-    return this.rows.filter((r) => r.trackId === trackId && r.ruleset === ruleset).sort((a, b) => a.totalMs - b.totalMs).slice(0, limit);
+    return this.rows.filter((r) => r.trackId === trackId && r.ruleset === ruleset && r.mode === 'tt').sort((a, b) => a.totalMs - b.totalMs).slice(0, limit);
+  }
+  async laps(trackId: string, ruleset: string, ai: string, limit: number) {
+    return this.rows
+      .filter((r) => r.trackId === trackId && r.ruleset === ruleset && (r.mode !== 'bots' || r.ai === ai))
+      .sort((a, b) => a.bestLapMs - b.bestLapMs)
+      .slice(0, limit);
   }
   async countSince(ipHash: string, since: Date) {
     return this.rows.filter((r) => r.ipHash === ipHash && r.at > since.getTime()).length;
@@ -72,7 +78,8 @@ class FakeDb implements Db {
     this.rows.push({ ...r, id: this.rows.length + 1, createdAt: new Date().toISOString(), at: Date.now() });
   }
   async run(id: number) {
-    return (this.rows.find((r) => r.id === id) as { trackId: string; ruleset: string; lapTimes: number[]; replay: unknown } | undefined) ?? null;
+    const r = this.rows.find((x) => x.id === id);
+    return r ? { trackId: r.trackId, ruleset: r.ruleset, mode: r.mode, lapTimes: r.lapTimes, replay: r.replay } : null;
   }
 }
 
@@ -110,6 +117,10 @@ describe('/api/scores re-simulates every replay', () => {
     // a time from older rules has no ghost any more
     db.rows[0]!.ruleset = 'old00000';
     expect((await handleScores(new Request('https://x/api/scores?ghost=1'), db)).status).toBe(404);
+    // only Time Trial runs have ghosts: a bot or online race doesn't re-run alone
+    db.rows[0]!.ruleset = TRACK_RULES[def.id]!.ruleset;
+    db.rows[0]!.mode = 'bots';
+    expect((await handleScores(new Request('https://x/api/scores?ghost=1'), db)).status).toBe(404);
   });
 
   it('rejects an edited time, and a score with no replay, with a reason', async () => {
@@ -119,6 +130,17 @@ describe('/api/scores re-simulates every replay', () => {
     expect(((await edited.json()) as { error: string }).error).toMatch(/reproduce/);
     expect((await handleScores(post(good), db)).status).toBe(422);
     expect(db.rows).toHaveLength(0);
+  });
+
+  it('stores a genuine race against the bots, re-running the bots too', async () => {
+    const bots = recordTimeTrial(def, def.laps, 1, 'medium');
+    const body = { trackId: def.id, ruleset: TRACK_RULES[def.id]!.ruleset, name: 'Bea', lapTimes: bots.lapTimes, totalMs: bots.lapTimes.reduce((a, b) => a + b, 0), replay: bots.replay };
+    const db = new FakeDb();
+    // the same inputs without the bots (or against other bots) don't reproduce the race
+    expect((await handleScores(post(body), db)).status).toBe(422);
+    expect((await handleScores(post({ ...body, mode: 'bots', difficulty: 'easy' }), db)).status).toBe(422);
+    expect((await handleScores(post({ ...body, mode: 'bots', difficulty: 'medium' }), db)).status).toBe(201);
+    expect(db.rows[0]).toMatchObject({ mode: 'bots', ai: TRACK_RULES[def.id]!.ai });
   });
 });
 
@@ -138,10 +160,40 @@ describe('/api/scores handler', () => {
     const res = await handle(post({ ...withReplay, ruleset: 'old00000' }), db);
     expect(res.status).toBe(422);
     expect(((await res.json()) as { error: string }).error).toMatch(/updated/);
-    db.rows.push({ trackId: 'meadow-loop', ruleset: 'old00000', name: 'Old', totalMs: 90_000, bestLapMs: 30_000, lapTimes: [30_000, 30_000, 30_000], createdAt: '', ipHash: 'x', at: 0 });
+    db.rows.push({ mode: 'tt', ai: null, trackId: 'meadow-loop', ruleset: 'old00000', name: 'Old', totalMs: 90_000, bestLapMs: 30_000, lapTimes: [30_000, 30_000, 30_000], createdAt: '', ipHash: 'x', at: 0 });
     expect((await handle(post(withReplay), db)).status).toBe(201);
     const list = await handle(new Request('https://x/api/scores?track=meadow-loop'), db);
     expect(((await list.json()) as { entries: ScoreRow[] }).entries.map((e) => e.name)).toEqual(['Ada']);
+  });
+
+  it('Best laps board: ranks by best lap, tags each row, drops bot laps set against older bots; the Time Trial board keeps only time trials', async () => {
+    const db = new FakeDb();
+    const row = (name: string, mode: 'tt' | 'bots' | 'online', bestLapMs: number, ai: string | null = null) =>
+      db.rows.push({ mode, ai, trackId: 'meadow-loop', ruleset: RULESET, name, totalMs: 100_000, bestLapMs, lapTimes: [], createdAt: '', ipHash: 'x', at: 0 });
+    row('Slow', 'tt', 33_000);
+    row('Bot', 'bots', 31_000, TRACK_RULES['meadow-loop']!.ai);
+    row('Net', 'online', 32_000);
+    row('Stale', 'bots', 30_000, 'old00000');
+    const list = await handle(new Request('https://x/api/scores?track=meadow-loop&board=laps'), db);
+    const { entries } = (await list.json()) as { entries: ScoreRow[] };
+    expect(entries.map((e) => [e.name, e.mode])).toEqual([['Bot', 'bots'], ['Net', 'online'], ['Slow', 'tt']]);
+    const tt = await handle(new Request('https://x/api/scores?track=meadow-loop'), db);
+    expect(((await tt.json()) as { entries: ScoreRow[] }).entries.map((e) => e.name)).toEqual(['Slow']);
+    // All tracks has no laps board
+    expect((await handle(new Request('https://x/api/scores?track=all-tracks&board=laps'), db)).status).toBe(400);
+  });
+
+  it('checks a bot race has a difficulty and an online race a seat and 3 laps', async () => {
+    const db = new FakeDb();
+    expect((await handle(post({ ...withReplay, mode: 'bots' }), db)).status).toBe(422);
+    expect((await handle(post({ ...withReplay, mode: 'bots', difficulty: 'insane' }), db)).status).toBe(422);
+    expect((await handle(post({ ...withReplay, mode: 'online', slot: 2 }), db)).status).toBe(422);
+    expect((await handle(post({ ...withReplay, mode: 'karaoke' }), db)).status).toBe(422);
+    expect((await handle(post({ ...withReplay, mode: 'online', slot: 3, gridSize: 3 }), db)).status).toBe(422);
+    expect((await handle(post({ ...withReplay, mode: 'online', slot: 1, gridSize: 5 }), db)).status).toBe(422);
+    expect((await handle(post({ ...withReplay, mode: 'online', slot: 1 }), db)).status).toBe(201);
+    expect(db.rows[0]).toMatchObject({ mode: 'online', slot: 1, gridSize: 2, ai: null });
+    expect((await handle(post({ ...withReplay, mode: 'online', slot: 3, gridSize: 4 }), db)).status).toBe(201);
   });
 
   it('rejects implausible times with a reason', async () => {

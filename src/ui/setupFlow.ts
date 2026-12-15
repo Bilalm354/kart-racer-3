@@ -1,5 +1,6 @@
 import type { TrackDef } from '../track/tracks';
-import { UI, syncRovingTabindex } from './ui';
+import type { BoardKind } from '../services/leaderboard';
+import { UI, syncRovingTabindex, wireRadioGroup } from './ui';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -13,7 +14,7 @@ export interface SetupHost {
   selectTrack(id: string): void;
   kind(mode: SetupMode): SetupKind;
   setKind(mode: SetupMode, kind: SetupKind): void;
-  /** Time Trial: fill the board for the selected track */
+  /** fill the setup screen's board for the selected track */
   showBoard(): void;
   start(mode: SetupMode, kind: SetupKind): void;
   click(): void;
@@ -53,23 +54,44 @@ export class SetupFlow {
     ui.buildTrackPicker(host.tracks, host.currentTrackId(), (id) => {
       host.click();
       host.selectTrack(id);
-      if (this.mode === 'timetrial') host.showBoard();
+      host.showBoard();
     }, picker);
     document.querySelectorAll<HTMLElement>('#setup [data-kind]').forEach((b) =>
       b.addEventListener('click', () => {
         host.click();
         host.setKind(this.mode, b.dataset.kind === 'gp' ? 'all' : 'single');
         this.sync();
-        if (this.mode === 'timetrial') host.showBoard();
+        host.showBoard();
       }),
     );
+    const tabs = $('#setup .lb-tabs');
+    tabs.querySelectorAll<HTMLElement>('[data-board]').forEach((b) =>
+      b.addEventListener('click', () => {
+        host.click();
+        this.board = b.dataset.board === 'laps' ? 'laps' : 'tt';
+        this.syncTabs();
+        host.showBoard();
+      }),
+    );
+    wireRadioGroup(tabs);
+  }
+
+  /** Which board shows: Time Trial opens on its own, Quick Race on Best laps. */
+  board: BoardKind = 'tt';
+
+  private syncTabs() {
+    const tabs = $('#setup .lb-tabs');
+    tabs.querySelectorAll<HTMLElement>('[data-board]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.board === this.board)));
+    syncRovingTabindex(tabs);
+    $('#lb-laps-note').classList.toggle('hidden', this.board !== 'laps');
   }
 
   open(mode: SetupMode) {
     this.mode = mode;
+    this.board = mode === 'timetrial' ? 'tt' : 'laps';
     this.sync();
     this.ui.overlay('setup', true);
-    if (mode === 'timetrial') this.host.showBoard();
+    this.host.showBoard();
   }
 
   close() {
@@ -121,6 +143,10 @@ export class SetupFlow {
     $('#setup .setup-tracks-wrap').classList.toggle('hidden', kind === 'all');
     $('#setup [data-action="random-track"]').classList.toggle('hidden', kind === 'all');
     $('#setup .setup-race-only').classList.toggle('hidden', !race);
-    $('#setup .setup-tt-only').classList.toggle('hidden', race);
+    // a Grand Prix has no one track to show; All tracks shows its own board, totals only
+    $('#setup .setup-board').classList.toggle('hidden', race && kind === 'all');
+    $('#setup .lb-tabs').classList.toggle('hidden', !race && kind === 'all');
+    if (!race && kind === 'all') this.board = 'tt';
+    this.syncTabs();
   }
 }

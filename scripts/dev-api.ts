@@ -17,25 +17,35 @@ import { TRACK_RULES } from '../src/shared/trackRules';
 import { TRACKS } from '../src/track/tracks';
 import { recordTimeTrial } from '../tests/timeTrial';
 
-type ScoreRun = ScoreRow & { trackId: string; ruleset: string; lapTimes: number[]; replay: unknown; ipHash: string; at: number };
+type ScoreRun = ScoreRow & { trackId: string; ruleset: string; ai: string | null; lapTimes: number[]; replay: unknown; ipHash: string; at: number };
 
 class MemoryScoreDb implements Db {
   rows: ScoreRun[] = [];
   async top(trackId: string, ruleset: string, limit: number) {
     const best = new Map<string, ScoreRun>();
     for (const r of this.rows) {
-      if (r.trackId !== trackId || r.ruleset !== ruleset) continue;
+      if (r.trackId !== trackId || r.ruleset !== ruleset || r.mode !== 'tt') continue;
       const k = r.name.toLowerCase();
       if (!best.has(k) || r.totalMs < best.get(k)!.totalMs) best.set(k, r);
     }
     return [...best.values()].sort((a, b) => a.totalMs - b.totalMs).slice(0, limit)
-      .map(({ id, name, totalMs, bestLapMs, createdAt }) => ({ id, name, totalMs, bestLapMs, createdAt }));
+      .map(({ id, mode, name, totalMs, bestLapMs, createdAt }) => ({ id, mode, name, totalMs, bestLapMs, createdAt }));
+  }
+  async laps(trackId: string, ruleset: string, ai: string, limit: number) {
+    const best = new Map<string, ScoreRun>();
+    for (const r of this.rows) {
+      if (r.trackId !== trackId || r.ruleset !== ruleset || (r.mode === 'bots' && r.ai !== ai)) continue;
+      const k = r.name.toLowerCase();
+      if (!best.has(k) || r.bestLapMs < best.get(k)!.bestLapMs) best.set(k, r);
+    }
+    return [...best.values()].sort((a, b) => a.bestLapMs - b.bestLapMs).slice(0, limit)
+      .map(({ mode, name, totalMs, bestLapMs, createdAt }) => ({ mode, name, totalMs, bestLapMs, createdAt }));
   }
   async countSince(ipHash: string, since: Date) {
     return this.rows.filter((r) => r.ipHash === ipHash && r.at > since.getTime()).length;
   }
   async insert(r: Parameters<Db['insert']>[0]) {
-    this.rows.push({ ...r, id: this.rows.length + 1, createdAt: new Date().toISOString(), at: Date.now() });
+    this.rows.push({ ...r, replay: r.replay, id: this.rows.length + 1, createdAt: new Date().toISOString(), at: Date.now() });
   }
   async run(id: number) {
     return this.rows.find((r) => r.id === id) ?? null;
@@ -52,7 +62,7 @@ const scoreDb = new MemoryScoreDb();
   // item skill 0: a beatable time, so the board has a rung above a good run
   const run = recordTimeTrial(def, def.laps, 0);
   const totalMs = run.lapTimes.reduce((a, b) => a + b, 0);
-  await scoreDb.insert({ trackId: def.id, ruleset: TRACK_RULES[def.id]!.ruleset, name: 'Rival bot', totalMs, bestLapMs: Math.min(...run.lapTimes), lapTimes: run.lapTimes, replay: run.replay, ipHash: 'seed' });
+  await scoreDb.insert({ mode: 'tt', ai: null, trackId: def.id, ruleset: TRACK_RULES[def.id]!.ruleset, name: 'Rival bot', totalMs, bestLapMs: Math.min(...run.lapTimes), lapTimes: run.lapTimes, replay: run.replay, ipHash: 'seed' });
 }
 
 createServer(async (req, res) => {

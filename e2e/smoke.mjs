@@ -51,7 +51,7 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-  if (mode === 'timetrial') await serveScores(page, name);
+  if (fullRace) await serveScores(page, name);
   await page.goto(`${base}?test&bot`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
   await page.waitForTimeout(2500);
@@ -89,20 +89,21 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
       const rows = await page.locator('#results-standings li').count();
       if (rows !== 4) errors.push(`${name}: results show ${rows} racers, expected 4`);
       if (!(await page.isVisible('#results-podium'))) errors.push(`${name}: no podium`);
-    } else {
-      await page.fill('#name-input', 'Bot');
-      await page.click('#submit-form button');
-      await page.waitForTimeout(500);
-      await page.screenshot({ path: `${out}${name}-results-submitted.png` });
-      const status = await page.textContent('#submit-status');
-      if (!/Saved to the global/.test(status ?? '')) errors.push(`${name}: submit said "${status}"`);
     }
+    // a race's best lap goes on the board too, checked by the same verifier as the server
+    // (?bot waits for the button; real players' laps post by themselves)
+    await page.fill('#name-input', 'Bot');
+    await page.click('#submit-form button');
+    await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 20000 });
+    await page.screenshot({ path: `${out}${name}-results-submitted.png` });
+    const status = await page.textContent('#board-status');
+    if (!/Saved to the global/.test(status ?? '')) errors.push(`${name}: submit said "${status}"`);
     const res = await page.evaluate(() => {
       const r = window.__game.lastResult;
       return r && { totalMs: r.totalMs, lapTimes: r.lapTimes, replayBytes: r.replay ? JSON.stringify(r.replay).length : 0 };
     });
     console.log(name, 'result', res);
-    if (mode === 'timetrial' && !(res?.replayBytes > 100)) errors.push(`${name}: no input replay recorded`);
+    if (!(res?.replayBytes > 100)) errors.push(`${name}: no input replay recorded`);
     await axeScan(page, `${name} results`);
   }
   await browser.close();
@@ -114,6 +115,8 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
  * recorded in the browser must reproduce exactly to be "saved".
  */
 async function serveScores(page, name) {
+  // no creator server in these runs (it starts with the challenge part): "no creator lap here", not a 502
+  await page.route('**/api/creator**', (route) => route.fulfill({ json: { ruleset: 'none', lapMs: null } }));
   await page.route('**/api/scores**', async (route) => {
     const req = route.request();
     if (req.method() !== 'POST') return route.fulfill({ json: { entries: [] } });
@@ -256,6 +259,17 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#lb-list li');
   await axeScan(page, 'setup: time trial');
+  const tab = () => page.evaluate(() => document.querySelector('.lb-tabs [aria-checked="true"]')?.dataset.board);
+  if ((await tab()) !== 'tt') fail(`Time Trial's setup opened on the ${await tab()} board`);
+  // the Best laps board: every mode's best lap, tagged
+  await page.click('.lb-tabs [data-board="laps"]');
+  await page.waitForFunction(() => !document.querySelector('#lb-laps-note').classList.contains('hidden') && !/Loading/.test(document.querySelector('#lb-list').textContent));
+  await axeScan(page, 'setup: best laps');
+  await page.keyboard.press('Escape');
+  await page.focus('#title [data-action="quick"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#setup:not(.hidden)');
+  if ((await tab()) !== 'laps') fail(`Quick Race's setup opened on the ${await tab()} board, expected Best laps`);
   await page.keyboard.press('Escape');
 
   // Settings (the gear): radio groups, sliders, options; How to play opens on top of it
@@ -715,6 +729,10 @@ async function liveRace() {
       })));
       for (const [p, who] of [[ada, 'ada'], [bo, 'bo'], [di, 'di']]) {
         await p.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
+        // each sees the other cross the line, whoever finished first (the AI must not "take over" a rival who is still there)
+        const seen = await p.waitForFunction(() => window.__game.racers[1].finishTime !== null, null, { timeout: 8000 }).then(() => true, () => false);
+        const ai = await p.evaluate(() => window.__game.liveRace?.ai);
+        if (!seen || ai) fail(`${who}: never saw the rival finish (ai: ${ai})`);
         await p.waitForFunction(() => /checked|didn't/.test(document.querySelector('#submit-status').textContent), null, { timeout: 60000 }).catch(() => {});
         const note = await p.textContent('#submit-status');
         console.log(`live ${who}:`, note, await p.$$eval('#results-standings li', (l) => l.map((x) => x.textContent)));

@@ -144,7 +144,7 @@
           <p>Hairpins are too tight to take flat out: lift, brake, or drift round them. Hit the orange pads for a free boost.</p>
           <h3>Boost boxes</h3>
           <p>Drive through the spinning boxes to store boosts (up to three, grab as many as you can reach). Fire one whenever you like with <b class="touch-only-inline">BOOST</b><b class="desktop-only-inline"><kbd>Shift</kbd></b>. Tap again quickly for a faster <b>X2</b>, then <b>X3</b>.</p>
-          <p><b>Quick Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best lap. Leaderboard times come from Time Trials.</p>
+          <p><b>Quick Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best lap. Every race posts your best lap to the leaderboard by itself.</p>
           <p><b>Challenge</b> your friends after a Time Trial (or from Play a friend online): send them a link or a 4-letter code. Everyone gets three tries at one lap from a standing start, racing the leader's ghost. Best lap wins after 7 days.</p>
           <button class="btn primary" data-action="close">Got it</button>
         </div>
@@ -230,8 +230,13 @@
               <div class="kart-picker" role="radiogroup" aria-labelledby="setup-kart-label"></div>
             </div>
           </div>
-          <section class="setup-tt-only" aria-labelledby="setup-lb-title">
+          <section class="setup-board" aria-labelledby="setup-lb-title">
             <h3 id="setup-lb-title">Leaderboard <small id="lb-source"></small></h3>
+            <div class="segmented lb-tabs" role="radiogroup" aria-label="Board">
+              <button role="radio" data-board="tt">Time Trial</button>
+              <button role="radio" data-board="laps">Best laps</button>
+            </div>
+            <p class="lb-note hidden" id="lb-laps-note">Best lap from every race. TT = Time Trial, Bots = Quick Race, Online = a friend online.</p>
             <p class="pb hidden">Your best: <strong id="title-pb">--:--.---</strong></p>
             <ol id="lb-list" class="lb compact"></ol>
             <div id="lb-saved-wrap" class="hidden">
@@ -264,13 +269,14 @@
             <h3 id="results-series-title">All tracks</h3>
             <ol id="results-series-list" class="standings"></ol>
             <p class="series-total">Total <strong id="results-series-total">--:--.---</strong></p>
-            <button class="btn primary hidden" data-action="series-submit" id="series-submit">Submit total</button>
+            <button class="btn primary hidden" data-action="series-submit" id="series-submit">Post total</button>
             <p id="series-status" class="status"></p>
           </section>
           <form id="submit-form" class="submit">
             <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" />
             <button class="btn primary" type="submit">Submit time</button>
           </form>
+          <p id="board-status" class="status" aria-live="polite"></p>
           <p id="submit-status" class="status"></p>
           <ol id="results-lb" class="lb compact"></ol>
           <div class="emote-bar hidden" id="results-emotes" role="group" aria-label="Reactions"></div>
