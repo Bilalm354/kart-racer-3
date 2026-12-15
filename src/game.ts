@@ -72,17 +72,26 @@ const POSE_EVERY = Math.round(1 / STEP / POSE_HZ);
 /** no input: a live race keeps going while the pause menu is open */
 const IDLE_INPUT = { throttle: 0, brake: 0, steer: 0, drift: false, item: false };
 
+/** Another phone's kart in a live race. */
+interface LiveRival {
+  seat: number;
+  racer: Racer;
+  name: string;
+  buffer: PoseBuffer;
+  /** Date.now() of the last pose from them */
+  lastPoseAt: number;
+  /** the AI took over their kart */
+  ai: boolean;
+  tag: HTMLElement;
+}
+
 /** A live race in progress (GameMode 'live'). */
 interface LiveRace {
-  /** Date.now() at which the countdown starts, so both phones say GO together */
+  /** Date.now() at which the countdown starts, so every phone says GO together */
   countdownAt: number;
   started: boolean;
-  rival: Racer;
-  rivalName: string;
-  buffer: PoseBuffer;
-  /** Date.now() of the last pose from the rival */
-  lastPoseAt: number;
-  /** the AI took over the rival */
+  rivals: LiveRival[];
+  /** the AI took over someone (e2e checks it) */
   ai: boolean;
   outbox: LivePose[];
   /** steps simulated since the countdown started */
@@ -158,8 +167,8 @@ export class Game {
 
   private accumulator = 0;
   private livePauseMenu = false;
-  private readonly rivalTag = $('#rival-tag');
-  private rivalTagOn = false;
+  /** name tags over live rivals' karts, one per seat that may race against you */
+  private readonly rivalTags = [...document.querySelectorAll<HTMLElement>('.rival-tag')];
   private lastFrame = 0;
   private time = 0;
   private wrongWay = 0;
@@ -444,11 +453,11 @@ export class Game {
       tryChallenge: (code) => this.challenge.find(code),
       startLive: (start) => this.startRace('live', start),
       roomChanged: () => this.liveRoomChanged(),
-      rivalPoses: (p) => {
-        const lr = this.liveRace;
-        if (!lr) return;
-        lr.buffer.push(p);
-        lr.lastPoseAt = Date.now();
+      rivalPoses: (p, seat) => {
+        const r = this.liveRace?.rivals.find((x) => x.seat === seat);
+        if (!r) return;
+        r.buffer.push(p);
+        r.lastPoseAt = Date.now();
       },
       toast: (t) => ui.toast(t, 3500),
     });
@@ -458,8 +467,6 @@ export class Game {
       else this.live.open();
     });
     on('[data-action="live-create"]', () => this.live.create());
-    on('[data-action="live-create-gp"]', () => this.live.create(true));
-    on('[data-action="live-gp"]', () => this.live.toggleGp());
     on('[data-action="live-invite-creator"]', () => void this.live.inviteCreator());
     on('[data-action="live-lobby"]', () => this.live.rematch(false));
     on('[data-action="live-ready"]', () => this.live.toggleReady());
@@ -746,28 +753,38 @@ export class Game {
     const difficulty = this.settings.difficulty;
     let specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
     if (liveStart) {
-      // racer 0 is always this phone; the grid slots match the room's seats on both phones
+      // racer 0 is always this phone; the grid slots match the room's seats on every phone
       you.gridSlot = liveStart.slot;
-      // the rival drives the colour they picked, even if it's ours: their name tag tells the karts apart
-      const rivalColor = liveStart.rivalColor !== null && KART_COLORS[liveStart.rivalColor] ? liveStart.rivalColor : colors[1]!;
-      specs = [you, { name: liveStart.rivalName, color: rivalColor, ai: null, remote: true, gridSlot: 1 - liveStart.slot }];
+      // rivals drive the colour they picked, even if it's ours: their name tags tell the karts apart
+      specs = [you, ...liveStart.rivals.map((r, i): RacerSpec => ({
+        name: r.name,
+        color: r.color !== null && KART_COLORS[r.color] ? r.color : colors[1 + i]!,
+        ai: null,
+        remote: true,
+        gridSlot: r.gridSlot,
+      }))];
     }
     const laps = liveStart ? LIVE_LAPS : ONE_LAP.includes(mode) ? CHALLENGE_LAPS : this.world.def.laps;
     this.newSim(specs, {
       laps,
       countdown: RACE_COUNTDOWN_S,
       rubberBand: mode === 'race' && difficulty === 'easy',
-      gridSize: liveStart ? 2 : undefined,
+      gridSize: liveStart?.gridSize,
     });
     this.livePauseMenu = false;
     this.liveRace = liveStart
       ? {
           countdownAt: liveStart.countdownAt,
           started: false,
-          rival: this.sim.racers[1]!,
-          rivalName: liveStart.rivalName,
-          buffer: new PoseBuffer(),
-          lastPoseAt: liveStart.countdownAt + RACE_COUNTDOWN_S * 1000,
+          rivals: liveStart.rivals.map((r, i) => ({
+            seat: r.seat,
+            racer: this.sim.racers[1 + i]!,
+            name: r.name,
+            buffer: new PoseBuffer(),
+            lastPoseAt: liveStart.countdownAt + RACE_COUNTDOWN_S * 1000,
+            ai: false,
+            tag: this.rivalTags[i]!,
+          })),
           ai: false,
           outbox: [],
           ticks: 0,
@@ -1317,21 +1334,24 @@ export class Game {
 
   // ---------------------------------------------------------------- live
 
-  /** Before each step: put the rival where their phone says, a little in the past; or let the AI drive. */
+  /** Before each step: put each rival where their phone says, a little in the past; or let the AI drive. */
   private feedRival(lr: LiveRace) {
-    const r = lr.rival;
-    if (!r.spec.remote) return;
-    const slot = this.live.rivalSlot;
-    const gone = !slot || slot.left || Date.now() - lr.lastPoseAt > RECONNECT_GRACE_MS;
-    if (r.race.phase === 'racing' && gone && r.finishTime === null) {
-      this.sim.takeOver(r, STAND_IN);
-      lr.ai = true;
-      this.ui.toast(`${lr.rivalName} lost connection. The AI drives for them.`, 3000);
-      return;
+    for (const rv of lr.rivals) {
+      const r = rv.racer;
+      if (!r.spec.remote) continue;
+      const slot = this.live.slotOf(rv.seat);
+      const gone = !slot || slot.left || Date.now() - rv.lastPoseAt > RECONNECT_GRACE_MS;
+      if (r.race.phase === 'racing' && gone && r.finishTime === null) {
+        this.sim.takeOver(r, STAND_IN);
+        rv.ai = true;
+        lr.ai = true;
+        this.ui.toast(`${rv.name} lost connection. The AI drives for them.`, 3000);
+        continue;
+      }
+      const p = rv.buffer.sample(this.sim.sinceGo - RIVAL_DELAY_S);
+      const k = r.kart;
+      this.sim.setRemotePose(r, p ?? { x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: 0, drift: 0 });
     }
-    const p = lr.buffer.sample(this.sim.sinceGo - RIVAL_DELAY_S);
-    const k = r.kart;
-    this.sim.setRemotePose(r, p ?? { x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: 0, drift: 0 });
   }
 
   /** After each step: sample our kart 20 times a second, send three at a time. */
@@ -1351,20 +1371,23 @@ export class Game {
     }
   }
 
-  /** 1 or 2, from our finish and the rival's time. */
+  /** Our place by finish: 1 + the rivals with a better time. */
   private livePlace(): number {
     const lr = this.liveRace;
     const mine = this.player.finishTime;
     if (!lr || mine === null) return this.player.place;
-    const theirs = this.rivalTimeMs(lr);
-    return theirs !== null && theirs < mine * 1000 ? 2 : 1;
+    return 1 + lr.rivals.filter((r) => {
+      const t = this.rivalTimeMs(r);
+      return t !== null && t < mine * 1000;
+    }).length;
   }
 
-  /** The rival's race time in ms once they've finished: the AI's, or the one their phone reported (checked when their replay arrives). */
-  private rivalTimeMs(lr: LiveRace): number | null {
-    if (lr.ai) return lr.rival.finishTime === null ? null : lr.rival.race.lapTimes.reduce((a, b) => a + b, 0);
-    if (this.live.rival.checked === 'bad' || this.live.rivalSlot?.left) return null;
-    return this.live.rival.ms;
+  /** A rival's race time in ms once they've finished: the AI's, or the one their phone reported (checked when their replay arrives). */
+  private rivalTimeMs(r: LiveRival): number | null {
+    if (r.ai) return r.racer.finishTime === null ? null : r.racer.race.lapTimes.reduce((a, b) => a + b, 0);
+    const res = this.live.result(r.seat);
+    if (res.checked === 'bad' || this.live.slotOf(r.seat)?.left) return null;
+    return res.ms;
   }
 
   private liveRoomChanged() {
@@ -1376,22 +1399,21 @@ export class Game {
     if (!lr) return;
     const p = this.player;
     const mine = p.finishTime === null ? null : p.race.lapTimes.reduce((a, b) => a + b, 0);
-    const theirs = this.rivalTimeMs(lr);
     const rows = [
       { name: this.settings.name || 'You', color: p.spec.color, timeMs: mine, you: true },
-      { name: lr.ai ? `${lr.rivalName} (AI)` : lr.rivalName, color: lr.rival.spec.color, timeMs: theirs, you: false },
+      ...lr.rivals.map((r) => ({ name: r.ai ? `${r.name} (AI)` : r.name, color: r.racer.spec.color, timeMs: this.rivalTimeMs(r), you: false })),
     ];
     // finished first; a rival with no time yet goes below
     rows.sort((a, b) => (a.timeMs ?? Infinity) - (b.timeMs ?? Infinity));
     this.ui.showRaceResults(rows, p.race.lapTimes);
-    $('#submit-status').textContent = this.live.resultNote(lr.rivalName, lr.ai);
+    $('#submit-status').textContent = this.live.resultNote(lr.rivals);
     const gp = this.live.gpStandings();
     const you = this.live.view?.you ?? 0;
     this.ui.showGrandPrix(gp && {
       title: gp.title,
       rows: gp.rows.map((r) => ({
-        name: r.slot === you ? this.settings.name || 'You' : lr.rivalName,
-        color: r.slot === you ? p.spec.color : lr.rival.spec.color,
+        name: r.slot === you ? this.settings.name || 'You' : lr.rivals.find((x) => x.seat === r.slot)?.name ?? this.live.slotOf(r.slot)?.name ?? 'Rival',
+        color: r.slot === you ? p.spec.color : lr.rivals.find((x) => x.seat === r.slot)?.racer.spec.color ?? 0,
         points: r.points,
         gained: r.gained,
         you: r.slot === you,
@@ -1497,34 +1519,32 @@ export class Game {
     this.ui.setGaps(gap(order[i - 1]), gap(order[i + 1]));
   }
 
-  /** A live rival's name floats over their kart, so it stands apart from yours even in the same colour. */
+  /** Live rivals' names float over their karts, so each stands apart from yours even in the same colour. */
   private updateRivalTag() {
-    const tag = this.rivalTag;
     const lr = this.liveRace;
     const show = !!lr && (this.screen === 'race' || this.screen === 'finished');
-    if (!show) {
-      if (this.rivalTagOn) {
-        tag.classList.add('hidden');
-        this.rivalTagOn = false;
-      }
-      return;
-    }
-    const v = this.views[lr.rival.index]!;
     const me = this.views[this.player.index]!;
-    const p = TAG_POS.set(v.x, v.y + 1.7, v.z).project(this.chase.camera);
-    const far = Math.hypot(v.x - me.x, v.z - me.z) > 160;
-    const visible = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 && !far;
-    if (!this.rivalTagOn || tag.dataset.name !== lr.rivalName) {
-      tag.dataset.name = lr.rivalName;
-      tag.textContent = lr.rivalName;
-      tag.style.setProperty('--kart', cssColor(lr.rival.spec.color));
-      this.rivalTagOn = true;
-    }
-    tag.classList.toggle('hidden', !visible);
-    if (visible) {
-      const x = ((p.x + 1) / 2) * window.innerWidth;
-      const y = ((1 - p.y) / 2) * window.innerHeight;
-      tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    for (const tag of this.rivalTags) {
+      const rv = show ? lr!.rivals.find((r) => r.tag === tag) : undefined;
+      if (!rv) {
+        if (!tag.classList.contains('hidden')) tag.classList.add('hidden');
+        continue;
+      }
+      const v = this.views[rv.racer.index]!;
+      const p = TAG_POS.set(v.x, v.y + 1.7, v.z).project(this.chase.camera);
+      const far = Math.hypot(v.x - me.x, v.z - me.z) > 160;
+      const visible = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 && !far;
+      if (tag.dataset.name !== rv.name) {
+        tag.dataset.name = rv.name;
+        tag.textContent = rv.name;
+        tag.style.setProperty('--kart', cssColor(rv.racer.spec.color));
+      }
+      tag.classList.toggle('hidden', !visible);
+      if (visible) {
+        const x = ((p.x + 1) / 2) * window.innerWidth;
+        const y = ((1 - p.y) / 2) * window.innerHeight;
+        tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+      }
     }
   }
 

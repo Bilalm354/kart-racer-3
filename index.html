@@ -60,7 +60,9 @@
         </div>
       </div>
 
-      <div id="rival-tag" class="hidden" aria-hidden="true"></div>
+      <div id="rival-tag" class="rival-tag hidden" aria-hidden="true"></div>
+      <div class="rival-tag hidden" aria-hidden="true"></div>
+      <div class="rival-tag hidden" aria-hidden="true"></div>
       <div id="ghost-tag" class="hidden" aria-hidden="true"></div>
       <div id="callout" aria-live="assertive"></div>
       <div id="start-hint" class="hidden"></div>
@@ -336,14 +338,10 @@
           <h2 id="live-title">Play a friend online</h2>
           <section class="live-view" data-view="home" aria-label="Start or join an online race with a friend">
             <label class="field"><span>Your name</span><input id="live-name" maxlength="16" placeholder="Your name" autocomplete="nickname" /></label>
-            <p class="setting-note">Online multiplayer: race a friend at the same time, each on your own device. 3 laps, side by side. Karts pass through each other.</p>
-            <h3 id="live-track-label">Pick a track</h3>
-            <div class="track-picker ch-tracks live-tracks" role="radiogroup" aria-labelledby="live-track-label"></div>
+            <p class="setting-note">Race up to 3 friends at the same time, each on your own device. 3 laps, side by side. Karts pass through each other. Pick the track together in the room.</p>
             <div class="menu row">
               <button class="btn primary" data-action="live-create">Create race</button>
-              <button class="btn" data-action="live-create-gp">Create Grand Prix</button>
             </div>
-            <p class="setting-note">Grand Prix: every track in turn, 10 points for a win, 7 for second.</p>
             <h3><label for="live-code">Join with a code</label></h3>
             <p class="setting-note">Any code works here: an online race or a challenge.</p>
             <form id="live-join" class="submit">
@@ -365,10 +363,14 @@
               <button class="btn hidden" data-action="live-invite-creator" id="live-invite-creator">Invite creator</button>
             </div>
             <ol id="live-gp" class="standings hidden" aria-label="Grand Prix points"></ol>
-            <h3 id="live-next-label">Next race</h3>
-            <div class="track-picker ch-tracks live-next-tracks" role="radiogroup" aria-labelledby="live-next-label"></div>
-            <div class="menu row">
-              <button class="btn small" data-action="live-gp" aria-pressed="false">Grand Prix: all tracks</button>
+            <div class="segmented live-kind" role="radiogroup" aria-label="Race type">
+              <button role="radio" data-live-kind="single">Single race</button>
+              <button role="radio" data-live-kind="gp">Grand Prix</button>
+            </div>
+            <p class="setting-note" id="live-kind-note"></p>
+            <div class="live-next-wrap">
+              <h3 id="live-next-label">Track</h3>
+              <div class="track-picker ch-tracks live-next-tracks" role="radiogroup" aria-labelledby="live-next-label"></div>
             </div>
           </section>
           <p id="live-status" class="status" role="status"></p>

@@ -35,7 +35,7 @@ Goal: a first-time visitor knows what to play the moment the game opens. Decisio
 - **Saved ghosts** *(assumed: local ghost library)*: a friend's best lap from a live race is kept on your device ("Sam, Alpine 1:02.3", newest 5 per track) and can be picked as a ghost in Time Trial.
 - **Emoji reactions** *(assumed: lobby + results only)*: 6 quick emotes, no mid-race button so thumbs stay on the controls; rivals' emotes float over their kart if it's still on screen.
 - **Head-to-head stats**: "You 5 - 3 Sam" in the lobby, kept per friend name on each device.
-- **Up to 4 players** per room: grid, protocol and room reducer to N seats. Largest item; done last.
+- **Up to 4 players** per room: grid, protocol and room reducer to N seats. Done (with the track picked only in the room: Single race / Grand Prix toggle there, home is just name + Create / Join).
 
 ## Phase 5: daily track *(assumed: track + twist)*
 
