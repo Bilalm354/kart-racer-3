@@ -2,14 +2,9 @@ import type { KartInput } from '../sim/kartPhysics';
 
 /** How the left thumb steers on a touch screen. */
 export type SteerMode = 'floating' | 'fixed' | 'dpad';
-export type StickSize = 'small' | 'medium' | 'large';
 
-/** Joystick diameter (px) and how far the knob travels for full lock. */
-export const STICK_SIZES: Record<StickSize, { size: number; range: number }> = {
-  small: { size: 96, range: 44 },
-  medium: { size: 124, range: 56 },
-  large: { size: 156, range: 70 },
-};
+/** Joystick diameter (px) and how far the knob travels for full lock. One size, large. */
+export const STICK = { size: 156, range: 70 };
 
 /**
  * Keyboard controls. Right hand on the arrows drives; the left hand rests
@@ -42,8 +37,8 @@ export class Input {
   private touchLook = false;
   private dpadLeft = false;
   private dpadRight = false;
-  private steerMode: SteerMode = 'floating';
-  private range = STICK_SIZES.medium.range;
+  private steerMode: SteerMode = 'fixed';
+  private range = STICK.range;
   private root: HTMLElement | null = null;
   /**
    * True when the player is using the touch controls (which prompts and
@@ -128,15 +123,10 @@ export class Input {
     this.root?.querySelector('.stick')?.dispatchEvent(new Event('reset'));
   }
 
-  /** Steering style and joystick size from the settings. */
-  configureTouch(mode: SteerMode, size: StickSize) {
+  /** Steering style from the settings. */
+  configureTouch(mode: SteerMode) {
     this.steerMode = mode;
-    const s = STICK_SIZES[size] ?? STICK_SIZES.medium;
-    this.range = s.range;
-    if (this.root) {
-      this.root.dataset.steer = mode;
-      this.root.style.setProperty('--stick', `${s.size}px`);
-    }
+    if (this.root) this.root.dataset.steer = mode;
     this.clear();
   }
 

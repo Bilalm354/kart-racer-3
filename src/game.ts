@@ -34,7 +34,7 @@ import { $, UI, wireRadioGroup } from './ui/ui';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
 import { TRACK_RULES } from './shared/trackRules';
 import { ITEM_RULES } from './sim/items';
-import { STICK_SIZES, type SteerMode, type StickSize } from './core/input';
+import type { SteerMode } from './core/input';
 import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
 import { ChallengeFlow } from './ui/challengeFlow';
 import { SetupFlow } from './ui/setupFlow';
@@ -561,20 +561,14 @@ export class Game {
     });
     this.sound.playMusic(true);
 
-    // Touch steering style and stick size
+    // Touch steering style
     const applySteer = () => {
-      if (!(this.settings.stickSize in STICK_SIZES)) this.settings.stickSize = 'medium';
-      this.input.configureTouch(this.settings.steerMode, this.settings.stickSize);
-      ui.setSteerSettings(this.settings.steerMode, this.settings.stickSize);
+      this.input.configureTouch(this.settings.steerMode);
+      ui.setSteerSettings(this.settings.steerMode);
     };
     applySteer();
     on('[data-steer-mode]', (el) => {
       this.settings.steerMode = el.dataset.steerMode as SteerMode;
-      saveSettings(this.settings);
-      applySteer();
-    });
-    on('[data-stick-size]', (el) => {
-      this.settings.stickSize = el.dataset.stickSize as StickSize;
       saveSettings(this.settings);
       applySteer();
     });
