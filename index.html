@@ -214,9 +214,17 @@
           <h2 id="setup-title">Quick Race</h2>
           <p class="setting-note" id="setup-note"></p>
           <div class="setup-step" data-step="kart">
-            <h3 id="setup-kart-label">Kart</h3>
             <canvas id="setup-kart" aria-hidden="true"></canvas>
-            <div class="kart-picker" role="radiogroup" aria-labelledby="setup-kart-label"></div>
+            <div class="kart-picker" role="radiogroup" aria-label="Kart colour"></div>
+            <div class="kart-extras">
+              <div class="segmented livery-picker" role="radiogroup" aria-label="Livery">
+                <button role="radio" data-livery="none">Plain</button>
+                <button role="radio" data-livery="stripes">Stripes</button>
+                <button role="radio" data-livery="chequers">Chequers</button>
+                <button role="radio" data-livery="flames">Flames</button>
+              </div>
+              <label class="kart-number">Number <input id="kart-number" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="None" autocomplete="off"></label>
+            </div>
             <div class="menu row setup-buttons">
               <button class="btn" data-action="close">Back</button>
               <button class="btn primary" data-action="next">Next</button>

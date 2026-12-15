@@ -274,12 +274,20 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #setup .panel { width: min(480px, 100%); min-height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
 .setup-step { flex: 1; display: flex; flex-direction: column; }
 .setup-step > .setup-buttons, .setup-step > .setup-more { margin-top: auto; padding-top: 16px; }
-#setup-kart { display: block; flex: 1; width: 100%; min-height: 150px; max-height: 260px; margin: 0 auto; }
+/* the kart fills whatever height the step has spare, so tall phones get a big kart, not a gap */
+#setup-kart { display: block; flex: 1 1 0; width: 100%; min-height: 150px; margin: 4px auto 0; }
 #setup .segmented { max-width: 340px; margin: 0 auto; background: var(--ink-2); }
 #live .segmented { max-width: 340px; margin: 12px auto 0; background: var(--ink-2); }
 #setup h3 { margin: 12px 0 6px; }
 #setup .setting-note { margin: 8px 0 0; }
-#setup .kart-picker { justify-content: center; padding: 6px 0; }
+#setup .kart-picker { display: grid; grid-template-columns: repeat(5, 40px); justify-content: center; gap: 12px 14px; padding: 8px 0; }
+#setup .kart-picker .swatch { width: 40px; height: 40px; }
+.kart-extras { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 10px; }
+#setup .livery-picker { width: 100%; max-width: 380px; }
+#setup .livery-picker button { padding-left: 0.3em; padding-right: 0.3em; font-size: 0.9rem; }
+.kart-number { display: flex; align-items: center; gap: 10px; font-weight: 900; }
+.kart-number input { width: 4.2em; padding: 8px 10px; border: 2px solid #c9cfdb; border-radius: 12px; font: inherit; font-weight: 900; font-size: 1.1rem; text-align: center; color: var(--ink); background: #fff; }
+.kart-number input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 #setup h3 + .segmented { margin-bottom: 8px; }
 .setup-step.hidden, .setup-race-only.hidden, .lb-note.hidden, #setup-note.hidden, .lb-tabs.hidden { display: none; }
 /* one step at a time: the 2x2 track grid, big tiles */

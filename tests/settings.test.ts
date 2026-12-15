@@ -69,3 +69,27 @@ describe('saved ghosts and head-to-head', () => {
     expect(loadHeadToHead('Cy')).toEqual({ w: 0, l: 0 });
   });
 });
+
+describe('kart looks', () => {
+  it('starts plain with no number', () => {
+    const s = loadSettings();
+    expect(s.kartLivery).toBe('none');
+    expect(s.kartNumber).toBeNull();
+  });
+
+  it('keeps a valid livery and number', () => {
+    withSaved({ kartLivery: 'flames', kartNumber: 44 });
+    const s = loadSettings();
+    expect(s.kartLivery).toBe('flames');
+    expect(s.kartNumber).toBe(44);
+  });
+
+  it('drops an unknown livery and an out-of-range number', () => {
+    withSaved({ kartLivery: 'glitter', kartNumber: 120 });
+    const s = loadSettings();
+    expect(s.kartLivery).toBe('none');
+    expect(s.kartNumber).toBeNull();
+    withSaved({ kartNumber: 0 });
+    expect(loadSettings().kartNumber).toBeNull();
+  });
+});

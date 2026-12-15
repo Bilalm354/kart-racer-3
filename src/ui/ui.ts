@@ -26,7 +26,7 @@ const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'engine', label: 'Engine' },
   { key: 'effects', label: 'Effects' },
 ];
-const KART_COLOR_NAMES = ['Red', 'Blue', 'Green', 'Purple'];
+const KART_COLOR_NAMES = ['Red', 'Blue', 'Green', 'Purple', 'Orange', 'Pink', 'Navy', 'Lime', 'Teal', 'White'];
 /** Leaderboard row tags: where the lap was set. */
 const MODE_TAGS = { tt: 'TT', bots: 'Bots', online: 'Online' } as const;
 const MODE_NAMES = { tt: 'Time Trial', bots: 'Race against the bots', online: 'Online race' } as const;
@@ -367,7 +367,8 @@ export class UI {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-label', `${KART_COLOR_NAMES[i] ?? `Colour ${i + 1}`} kart`);
       b.setAttribute('aria-checked', String(i === selected));
-      b.style.background = hex(c.body);
+      // half body, half trim
+      b.style.background = `linear-gradient(90deg, ${hex(c.body)} 50%, ${hex(c.accent)} 50%)`;
       b.addEventListener('click', () => {
         root.querySelectorAll('.swatch').forEach((s, k) => s.setAttribute('aria-checked', String(k === i)));
         onPick(i);

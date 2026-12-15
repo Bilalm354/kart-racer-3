@@ -294,6 +294,13 @@ async function keyboardAndA11y() {
   if ((await focused()) !== 'next') fail(`focus in the setup screen is on ${await focused()}, expected Next`);
   if (!(await page.evaluate(() => document.querySelector('#title').inert))) fail('title is not inert behind the setup screen');
   await axeScan(page, 'setup: quick race');
+  // looks only: livery and race number are saved for the player's kart
+  await page.click('#setup [data-livery="flames"]');
+  await page.fill('#kart-number', '44');
+  const look = await page.evaluate(() => [window.__game.settings.kartLivery, window.__game.settings.kartNumber]);
+  if (look[0] !== 'flames' || look[1] !== 44) fail(`kart look not saved: ${look}`);
+  await page.click('#setup [data-livery="none"]');
+  await page.fill('#kart-number', '');
 
   // Next: the track grid, focus on the current track; no leaderboard on Quick Race
   await page.focus('#setup [data-action="next"]');

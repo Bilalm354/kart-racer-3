@@ -6,7 +6,7 @@ import { Input, isTouchDevice } from './core/input';
 import { ChaseCamera } from './render/chaseCamera';
 import { ItemBoxView } from './render/itemBoxes';
 import { COMBO_PINK, COMBO_PURPLE, DRIFT_COLORS, ParticleSystem, SkidMarks } from './render/effects';
-import { KART_COLORS, KartModel } from './render/kartModel';
+import { KART_COLORS, KartModel, type KartLook, type Livery } from './render/kartModel';
 import { buildScenery, type Scenery } from './render/scenery';
 import { GhostRecorder, type GhostLap } from './sim/ghost';
 import {
@@ -325,6 +325,10 @@ export class Game {
     this.smoke.setViewportHeight(px);
   }
 
+  private kartLook(): KartLook {
+    return { livery: this.settings.kartLivery, number: this.settings.kartNumber };
+  }
+
   /** Colours for the player and their rivals: the player's pick, then the rest. */
   private colorOrder(): number[] {
     const mine = this.settings.kartColor;
@@ -339,7 +343,9 @@ export class Game {
       m.dispose();
     }
     this.models = specs.map((s) => {
-      const m = new KartModel(KART_COLORS[s.color] ?? KART_COLORS[0]!);
+      // the player's own kart wears their livery and number; rivals stay plain
+      const mine = s.ai === null && !s.remote;
+      const m = new KartModel(KART_COLORS[s.color] ?? KART_COLORS[0]!, false, mine ? this.kartLook() : null);
       this.scene.add(m.root);
       return m;
     });
@@ -410,6 +416,7 @@ export class Game {
         } else this.startRace(mode);
       },
       kartColor: () => this.settings.kartColor,
+      kartLook: () => this.kartLook(),
       click: () => {
         this.sound.unlock();
         this.sound.click();
@@ -653,8 +660,31 @@ export class Game {
       this.sound.click();
       this.settings.kartColor = i;
       saveSettings(this.settings);
-      this.setup.previewColor(i);
+      this.setup.previewKart();
       if (this.screen === 'title') this.setupAttract();
+    });
+    const liveries = $('.livery-picker');
+    const syncLivery = () =>
+      liveries.querySelectorAll<HTMLElement>('[data-livery]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.livery === this.settings.kartLivery)));
+    syncLivery();
+    liveries.querySelectorAll<HTMLElement>('[data-livery]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.sound.unlock();
+        this.sound.click();
+        this.settings.kartLivery = b.dataset.livery as Livery;
+        saveSettings(this.settings);
+        syncLivery();
+        this.setup.previewKart();
+      }),
+    );
+    const numberBox = $<HTMLInputElement>('#kart-number');
+    numberBox.value = this.settings.kartNumber === null ? '' : String(this.settings.kartNumber);
+    numberBox.addEventListener('input', () => {
+      numberBox.value = numberBox.value.replace(/\D/g, '').slice(0, 2);
+      const n = parseInt(numberBox.value, 10);
+      this.settings.kartNumber = n >= 1 && n <= 99 ? n : null;
+      saveSettings(this.settings);
+      this.setup.previewKart();
     });
 
     $('#submit-form').addEventListener('submit', (e) => {
