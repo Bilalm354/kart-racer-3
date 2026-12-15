@@ -106,6 +106,8 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
  * recorded in the browser must reproduce exactly to be "saved".
  */
 async function serveScores(page, name) {
+  // no creator server in these runs (it starts with the challenge part): "no creator lap here", not a 502
+  await page.route('**/api/creator**', (route) => route.fulfill({ json: { ruleset: 'none', lapMs: null } }));
   await page.route('**/api/scores**', async (route) => {
     const req = route.request();
     if (req.method() !== 'POST') return route.fulfill({ json: { entries: [] } });
