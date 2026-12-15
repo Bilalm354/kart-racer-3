@@ -26,7 +26,7 @@ import type { Difficulty } from '../sim/rivals';
 import type { GhostLap } from '../sim/ghost';
 import type { Livery } from '../render/kartModel';
 
-const LIVERY_IDS: readonly Livery[] = ['none', 'stripes', 'chequers', 'flames'];
+const LIVERY_IDS: readonly Livery[] = ['none', 'stripes', 'flames'];
 
 /** Volume of each sound group, 0..1. */
 export interface Volumes {
