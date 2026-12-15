@@ -18,6 +18,10 @@ afterEach(() => {
 });
 
 describe('touch steering settings', () => {
+  it('starts with sound off', () => {
+    expect(loadSettings().muted).toBe(true);
+  });
+
   it('defaults to the fixed stick', () => {
     expect(loadSettings().steerMode).toBe('fixed');
   });
@@ -29,9 +33,11 @@ describe('touch steering settings', () => {
     expect('stickSize' in s).toBe(false);
   });
 
-  it('keeps arrows, and a floating stick picked after the change', () => {
+  it('moves the removed arrows to the fixed stick, keeps a floating stick picked after the change', () => {
     withSaved({ steerMode: 'dpad', stickSize: 'small' });
-    expect(loadSettings().steerMode).toBe('dpad');
+    expect(loadSettings().steerMode).toBe('fixed');
+    withSaved({ steerMode: 'dpad' });
+    expect(loadSettings().steerMode).toBe('fixed');
     withSaved({ steerMode: 'floating' });
     expect(loadSettings().steerMode).toBe('floating');
   });

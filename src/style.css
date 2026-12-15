@@ -565,7 +565,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   text-shadow: 0 2px 0 var(--ink);
   transition: opacity 0.3s;
 }
-#touch.used .steer-hint, #touch[data-steer='dpad'] .steer-hint { opacity: 0; }
+#touch.used .steer-hint { opacity: 0; }
 /* The stick rests low on the left; a floating stick follows the thumb while held. */
 .stick {
   position: absolute;
@@ -590,20 +590,6 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   25% { transform: translate(-95%, -50%); }
   75% { transform: translate(-5%, -50%); }
 }
-.dpad {
-  display: none;
-  position: absolute;
-  left: calc(18px + var(--safe-left));
-  top: var(--stick-y);
-  transform: translateY(-50%);
-  gap: 14px;
-  pointer-events: auto;
-}
-#touch[data-steer='dpad'] .dpad { display: flex; }
-#touch[data-steer='dpad'] .steer-zone { display: none; }
-.touch-btn.dpad-btn { width: calc(var(--stick) * 0.72); height: calc(var(--stick) * 0.72); border-radius: 22px; background: rgba(255, 255, 255, 0.88); box-shadow: 0 5px 0 #c9cfdb; display: flex; align-items: center; justify-content: center; }
-.dpad-btn svg { width: 50%; height: 50%; fill: none; stroke: var(--ink); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
-.touch-btn.dpad-btn.pressed { box-shadow: 0 1px 0 #c9cfdb; }
 .touch-buttons {
   position: absolute;
   right: calc(20px + var(--safe-right));

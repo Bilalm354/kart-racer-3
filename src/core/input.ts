@@ -1,7 +1,7 @@
 import type { KartInput } from '../sim/kartPhysics';
 
 /** How the left thumb steers on a touch screen. */
-export type SteerMode = 'floating' | 'fixed' | 'dpad';
+export type SteerMode = 'floating' | 'fixed';
 
 /** Joystick diameter (px) and how far the knob travels for full lock. One size, large. */
 export const STICK = { size: 156, range: 70 };
@@ -35,8 +35,6 @@ export class Input {
   private touchBrake = false;
   private touchItem = false;
   private touchLook = false;
-  private dpadLeft = false;
-  private dpadRight = false;
   private steerMode: SteerMode = 'fixed';
   private range = STICK.range;
   private root: HTMLElement | null = null;
@@ -91,8 +89,7 @@ export class Input {
     const keyItem = held(k, KEYS.boost);
 
     if (this.touchActive) {
-      const dpad = (this.dpadRight ? 1 : 0) - (this.dpadLeft ? 1 : 0);
-      const touchSteer = this.steerMode === 'dpad' ? dpad : this.touchSteer;
+      const touchSteer = this.touchSteer;
       return {
         throttle: this.touchBrake || keyBrake ? 0 : 1,
         brake: this.touchBrake || keyBrake ? 1 : 0,
@@ -117,8 +114,6 @@ export class Input {
     this.touchBrake = false;
     this.touchItem = false;
     this.touchLook = false;
-    this.dpadLeft = false;
-    this.dpadRight = false;
     this.root?.querySelectorAll('.pressed').forEach((el) => el.classList.remove('pressed'));
     this.root?.querySelector('.stick')?.dispatchEvent(new Event('reset'));
   }
@@ -152,7 +147,7 @@ export class Input {
     };
     stick.addEventListener('reset', resetStick);
     steerZone.addEventListener('pointerdown', (e) => {
-      if (steerPointer !== null || this.steerMode === 'dpad') return;
+      if (steerPointer !== null) return;
       steerPointer = e.pointerId;
       steerZone.setPointerCapture(e.pointerId);
       root.classList.add('used');
@@ -199,8 +194,6 @@ export class Input {
     holdButton(button('brake'), (v) => (this.touchBrake = v));
     holdButton(button('item'), (v) => (this.touchItem = v));
     holdButton(button('look'), (v) => (this.touchLook = v));
-    holdButton(button('left'), (v) => (this.dpadLeft = v));
-    holdButton(button('right'), (v) => (this.dpadRight = v));
   }
 
   private steerTo(dxPx: number, knob: HTMLElement) {
