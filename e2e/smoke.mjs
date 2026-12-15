@@ -26,14 +26,25 @@ const out = new URL('./screenshots/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 const errors = [];
 
-/** Title card → setup screen (track, difficulty, kart) → GO. mode: 'race' (Quick Race) or 'timetrial'. */
+/**
+ * Title card → kart step (Next) → track step → race (Quick Race starts on a track tap;
+ * Time Trial shows the board, then GO). kind 'gp': Grand Prix / All tracks. No track: the current one.
+ */
 async function startMode(page, mode, { tap = false, track, kind } = {}) {
   const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
+  await openSetupTracks(page, mode, tap);
+  if (kind === 'gp') await act('#setup [data-action="all"]');
+  else await act(track ? `#setup [data-track="${track}"]` : '#setup .setup-tracks .track-card.current');
+  if (mode !== 'race') await act('#setup [data-action="go"]');
+}
+
+/** Title card → kart step → Next: the 2x2 track grid is showing. */
+async function openSetupTracks(page, mode, tap = false) {
+  const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
   await act(`#title [data-action="${mode === 'race' ? 'quick' : 'timetrial'}"]`);
-  await page.waitForSelector('#setup:not(.hidden)');
-  if (kind) await act(`#setup [data-kind="${kind}"]`);
-  if (track) await act(`#setup [data-track="${track}"]`);
-  await act('#setup [data-action="go"]');
+  await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
+  await act('#setup [data-action="next"]');
+  await page.waitForSelector('#setup [data-step="track"]:not(.hidden)');
 }
 
 /** Challenges (codes, my challenges, race the creator) open from the online dialog. */
@@ -276,31 +287,42 @@ async function keyboardAndA11y() {
     return a ? (a.dataset.action ?? a.dataset.difficulty ?? a.dataset.track ?? a.getAttribute('aria-label') ?? a.id ?? a.tagName) : null;
   });
 
-  // Quick Race opens the setup screen with focus on GO; the title behind goes inert
+  // Quick Race opens the setup screen (kart step) with focus on Next; the title behind goes inert
   await page.focus('#title [data-action="quick"]');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#setup:not(.hidden)');
-  if ((await focused()) !== 'go') fail(`focus in the setup screen is on ${await focused()}, expected GO`);
+  if ((await focused()) !== 'next') fail(`focus in the setup screen is on ${await focused()}, expected Next`);
   if (!(await page.evaluate(() => document.querySelector('#title').inert))) fail('title is not inert behind the setup screen');
   await axeScan(page, 'setup: quick race');
 
+  // Next: the track grid, focus on the current track; no leaderboard on Quick Race
+  await page.focus('#setup [data-action="next"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#setup [data-step="track"]:not(.hidden)');
+  if (!(await focused())?.length || !(await page.evaluate(() => document.activeElement?.classList.contains('track-card')))) fail(`focus on the track step is on ${await focused()}, expected a track`);
+  if (await page.isVisible('#lb-list')) fail('Quick Race shows a leaderboard');
   // radio group: one Tab stop, arrows change the choice
   await page.focus('[data-difficulty][aria-checked="true"]');
   const before = await focused();
   await page.keyboard.press('ArrowRight');
   const after = await page.evaluate(() => document.querySelector('[data-difficulty][aria-checked="true"]')?.dataset.difficulty);
-  if (after === before || (await focused()) !== after) fail(`ArrowRight in Difficulty went ${before} -> ${after}`);
+  if (after === before || (await focused()) !== after) fail(`ArrowRight in Difficulty (track step) went ${before} -> ${after}`);
   const tabStops = await page.$$eval('[data-difficulty]', (r) => r.filter((b) => b.tabIndex === 0).length);
   if (tabStops !== 1) fail(`Difficulty has ${tabStops} Tab stops, expected 1`);
   await page.keyboard.press('ArrowLeft');
+  await axeScan(page, 'setup: tracks');
+  // Escape steps back, then closes
+  await page.keyboard.press('Escape');
+  if (await page.isHidden('#setup [data-step="kart"]')) fail('Escape on the track step did not go back to the kart step');
   await page.keyboard.press('Escape');
   if (await page.isVisible('#setup')) fail('Escape did not close the setup screen');
   if ((await focused()) !== 'quick') fail(`focus went to ${await focused()} after closing setup, expected Quick Race`);
 
-  // Time Trial's setup shows the leaderboard
-  await page.focus('#title [data-action="timetrial"]');
-  await page.keyboard.press('Enter');
+  // Time Trial: kart, track, then the track's leaderboard
+  await openSetupTracks(page, 'timetrial');
+  await page.click('#setup .setup-tracks .track-card.current');
   await page.waitForSelector('#lb-list li');
+  if ((await focused()) !== 'go') fail(`focus on the board step is on ${await focused()}, expected GO`);
   await axeScan(page, 'setup: time trial');
   const tab = () => page.evaluate(() => document.querySelector('.lb-tabs [aria-checked="true"]')?.dataset.board);
   if ((await tab()) !== 'tt') fail(`Time Trial's setup opened on the ${await tab()} board`);
@@ -308,12 +330,8 @@ async function keyboardAndA11y() {
   await page.click('.lb-tabs [data-board="laps"]');
   await page.waitForFunction(() => !document.querySelector('#lb-laps-note').classList.contains('hidden') && !/Loading/.test(document.querySelector('#lb-list').textContent));
   await axeScan(page, 'setup: best laps');
-  await page.keyboard.press('Escape');
-  await page.focus('#title [data-action="quick"]');
-  await page.keyboard.press('Enter');
-  await page.waitForSelector('#setup:not(.hidden)');
-  if ((await tab()) !== 'laps') fail(`Quick Race's setup opened on the ${await tab()} board, expected Best laps`);
-  await page.keyboard.press('Escape');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+  if (await page.isVisible('#setup')) fail('three Escapes did not close the Time Trial setup');
 
   // Settings (the gear): radio groups, sliders, options; How to play opens on top of it
   await page.focus('#title [data-action="settings"]');
@@ -336,7 +354,10 @@ async function keyboardAndA11y() {
   await page.focus('#title [data-action="timetrial"]');
   await page.keyboard.press('Space');
   await page.waitForSelector('#setup:not(.hidden)');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter'); // Next
+  await page.keyboard.press('Enter'); // the current track
+  await page.waitForSelector('#setup [data-step="board"]:not(.hidden)');
+  await page.keyboard.press('Enter'); // GO
   await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 10000 }).catch(() => fail('Space on Time Trial did not start a race'));
   await page.waitForTimeout(800);
   const speed = await page.evaluate(() => Math.hypot(window.__game.kart.vx, window.__game.kart.vz));
@@ -562,7 +583,8 @@ async function challenge() {
 
   // Time Trial: the board offers the next time up (dev-api seeds "Rival bot"), and its ghost drives with a name tag
   const dee = await open('dee', { ...devices['iPhone 13'] }, '');
-  await dee.tap('#title [data-action="timetrial"]');
+  await openSetupTracks(dee, 'timetrial', true);
+  await dee.tap('#setup .setup-tracks .track-card.current');
   await dee.waitForSelector('#setup .ghost-pick[aria-pressed="true"]', { timeout: 10000 }).catch(() => fail('Time Trial board did not pick a ghost to race'));
   if (!/Rival bot/.test(await dee.textContent('#lb-ghost-note'))) fail(`ghost note: "${await dee.textContent('#lb-ghost-note')}"`);
   await axeScan(dee, 'setup: time trial with ghosts');
@@ -580,7 +602,8 @@ async function challenge() {
     localStorage.setItem(`kart-racer:ghosts:${g.world.def.id}:${g.world.ruleset}`, JSON.stringify([{ name: 'Friend', lap: g.rung.lap, at: Date.now() }]));
     g.toTitle();
   });
-  await dee.tap('#title [data-action="timetrial"]');
+  await openSetupTracks(dee, 'timetrial', true);
+  await dee.tap('#setup .setup-tracks .track-card.current');
   await dee.waitForSelector('#lb-saved .ghost-pick', { timeout: 10000 }).catch(() => fail('saved ghosts not listed in Time Trial'));
   await axeScan(dee, 'setup: time trial with saved ghosts');
   await dee.tap('#lb-saved .ghost-pick');
@@ -815,8 +838,7 @@ async function randomAndGrandPrix() {
   await page.waitForSelector('#title:not(.hidden)');
   const state = () => page.evaluate(() => ({ track: window.__game.world.def.id, screen: window.__game.screen }));
   const before = await state();
-  await page.tap('#title [data-action="quick"]');
-  await page.tap('#setup [data-kind="single"]');
+  await openSetupTracks(page, 'race', true);
   await page.tap('#setup [data-action="random-track"]');
   const after = await state();
   if (after.screen !== 'race' || after.track === before.track) errors.push(`gp: Random did not race a new track ${JSON.stringify({ before, after })}`);
@@ -853,9 +875,9 @@ async function allTracksTrial() {
   page.on('pageerror', (e) => fail(e.message));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
-  await page.click('#title [data-action="timetrial"]');
-  await page.click('#setup [data-kind="gp"]');
-  if (await page.isVisible('#setup .setup-tracks-wrap')) fail('the track picker shows for All tracks');
+  await openSetupTracks(page, 'timetrial');
+  await page.click('#setup [data-action="all"]');
+  if (await page.isVisible('#setup .setup-tracks')) fail('the track picker shows for All tracks');
   await page.waitForFunction(() => /All tracks/.test(document.querySelector('#lb-source').textContent), null, { timeout: 10000 }).catch(() => fail('no All tracks board in setup'));
   await axeScan(page, 'setup: all tracks');
   await page.click('#setup [data-action="go"]');

@@ -826,7 +826,7 @@ export class UI {
 }
 
 /** A small SVG outline of a track (top-down, start marked). */
-function miniMap(def: TrackDef): string {
+export function miniMap(def: TrackDef): string {
   const path = new TrackPath(def, 6);
   const xs = path.samples.map((p) => -p.x);
   const zs = path.samples.map((p) => -p.z);

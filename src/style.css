@@ -262,33 +262,42 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .title-corner .icon-btn { height: 48px; width: 48px; }
 .icon-btn.gear svg { stroke-width: 2; }
 .title-head { display: flex; flex-direction: column; align-items: center; }
-#setup .track-card { width: 96px; padding: 6px 4px 4px; font-size: 0.8rem; }
-#setup .track-card svg { width: 48px; height: 48px; }
-#setup .track-picker { grid-template-columns: repeat(4, auto); gap: 8px; }
 /* GO stays in reach while the panel scrolls on small screens */
 .setup-buttons { position: sticky; bottom: 0; padding: 10px 0 6px; background: var(--paper); }
 @media (max-width: 440px) {
-  #setup .track-card { width: 74px; font-size: 0.7rem; }
-  #setup .track-card svg { width: 40px; height: 40px; }
-  #setup .track-picker { gap: 6px; }
   .setup-buttons .btn { padding-left: 0.9em; padding-right: 0.9em; }
-  .setup-buttons .btn.primary { order: -1; flex-basis: 100%; }
 }
 #settings .chip:not([aria-pressed='true']) { background: var(--ink-2); border-color: var(--ink-2); color: #fff; }
 .settings-help .btn { flex: 0 0 auto; }
 /* setup screen between the title and a race */
-#setup .panel { max-width: min(600px, 100%); }
+/* every step the same size: the track grid's */
+#setup .panel { width: min(480px, 100%); min-height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
+.setup-step { flex: 1; display: flex; flex-direction: column; }
+.setup-step > .setup-buttons, .setup-step > .setup-more { margin-top: auto; padding-top: 16px; }
+#setup-kart { display: block; flex: 1; width: 100%; min-height: 150px; max-height: 260px; margin: 0 auto; }
 #setup .segmented { max-width: 340px; margin: 0 auto; background: var(--ink-2); }
 #live .segmented { max-width: 340px; margin: 12px auto 0; background: var(--ink-2); }
 #setup h3 { margin: 12px 0 6px; }
 #setup .setting-note { margin: 8px 0 0; }
-.setup-row { display: flex; justify-content: center; align-items: flex-start; gap: 28px; flex-wrap: wrap; }
-.setup-row .kart-picker { justify-content: center; padding: 6px 0; }
-.setup-race-only.hidden, .setup-board.hidden, .lb-note.hidden, .setup-tracks-wrap.hidden, .setup-kind.hidden { display: none; }
+#setup .kart-picker { justify-content: center; padding: 6px 0; }
+#setup h3 + .segmented { margin-bottom: 8px; }
+.setup-step.hidden, .setup-race-only.hidden, .lb-note.hidden, #setup-note.hidden, .lb-tabs.hidden { display: none; }
+/* one step at a time: the 2x2 track grid, big tiles */
+.setup-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 420px; margin: 14px auto 0; }
+#setup .setup-tracks .track-card { width: auto; padding: 12px 8px 10px; gap: 6px; font-size: 1.05rem; transform: none; }
+#setup .setup-tracks .track-card svg { width: min(120px, 28vw); height: min(120px, 28vw); }
+#setup .setup-tracks .track-card.current { border-color: var(--sun); }
+#setup .setup-tracks .track-card:active { transform: scale(0.97); }
+.setup-more { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; max-width: 420px; margin: 14px auto 0; }
+.setup-more .btn { width: 100%; margin: 0; }
+.setup-all { display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--ink-2); color: #fff; }
+.setup-all, .setup-all:active { box-shadow: 0 5px 0 #141b2e, 0 10px 20px rgba(0, 0, 0, 0.15); }
+.setup-all small { font-size: 0.75rem; font-weight: 600; opacity: 0.85; }
 .setup-board .pb { text-shadow: none; margin: 0 0 4px; }
 .setup-board .lb-tabs { max-width: 260px; margin: 0 auto 6px; }
 .setup-board .lb { max-width: 380px; margin: 0 auto; }
 .setup-buttons { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
+.setup-buttons .btn.primary { flex: 1 1 auto; max-width: 280px; }
 .settings-help { justify-content: center; margin-top: 12px; }
 .menu-row { display: flex; gap: 10px; }
 .menu-row .btn { flex: 1; }

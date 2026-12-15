@@ -409,6 +409,7 @@ export class Game {
           else this.startSeries();
         } else this.startRace(mode);
       },
+      kartColor: () => this.settings.kartColor,
       click: () => {
         this.sound.unlock();
         this.sound.click();
@@ -419,6 +420,9 @@ export class Game {
     on('#setup [data-action="go"]', () => this.setup.go());
     on('#setup [data-action="random-track"]', () => this.setup.random());
     on('#setup [data-action="close"]', () => this.setup.close());
+    on('#setup [data-action="next"]', () => this.setup.next());
+    on('#setup [data-action="back"]', () => this.setup.back());
+    on('#setup [data-action="all"]', () => this.setup.pickAll());
     on('[data-action="code"]', () => {
       this.live.open();
       $('#live-code').focus();
@@ -550,7 +554,8 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       const top = ui.topDialog();
-      if (top === 'how' || top === 'setup' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
+      if (top === 'setup') this.setup.back();
+      else if (top === 'how' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
       else if (top === 'live') this.live.leave();
     });
     document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
@@ -648,6 +653,7 @@ export class Game {
       this.sound.click();
       this.settings.kartColor = i;
       saveSettings(this.settings);
+      this.setup.previewColor(i);
       if (this.screen === 'title') this.setupAttract();
     });
 
@@ -879,38 +885,35 @@ export class Game {
       await this.showSeriesBoard();
       return;
     }
-    if (this.setup.mode === 'race' && this.setup.kind === 'all') return;
+    // only Time Trial shows a board before the race
+    if (this.setup.mode === 'race') return;
     const id = this.world.def.id;
-    const trial = this.setup.mode === 'timetrial';
     const board = this.setup.board;
-    this.ui.setTitlePb(trial ? this.pb.totalMs : null);
+    this.ui.setTitlePb(this.pb.totalMs);
     $('#lb-ghost-note').textContent = '';
     $('#lb-source').textContent = '';
     $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
     // a Time Trial always works out its ghost rung, whichever board is showing
     const [ttEntries, lapEntries] = await Promise.all([
-      trial || board === 'tt' ? this.leaderboard.top(id, this.world.ruleset, 10) : Promise.resolve([]),
+      this.leaderboard.top(id, this.world.ruleset, 10),
       board === 'laps' ? this.leaderboard.top(id, this.world.ruleset, 10, 'laps') : Promise.resolve([]),
     ]);
     // the player may have picked another track, mode or board while this loaded
-    if (id !== this.world.def.id || this.setup.kind === 'all' || board !== this.setup.board || trial !== (this.setup.mode === 'timetrial')) return;
-    $('#lb-source').textContent = `${this.world.def.name} · ${this.leaderboard.label}`;
-    if (trial) {
-      this.boardEntries = ttEntries;
-      const raceable = ttEntries.filter((e) => e.id !== undefined);
-      let pick: ScoreEntry | undefined;
-      if (this.rungPick === 'auto') {
-        // the next rung: the slowest time that still beats yours (no PB yet: the last on the board)
-        const pb = this.pb.totalMs;
-        pick = raceable.filter((e) => pb === null || e.totalMs < pb).pop();
-      } else if (this.rungPick !== null) {
-        pick = [...raceable, ...this.savedEntries()].find((e) => e.id === this.rungPick);
-      }
-      this.setRung(pick ?? null);
+    if (id !== this.world.def.id || this.setup.kind === 'all' || board !== this.setup.board || this.setup.mode !== 'timetrial') return;
+    $('#lb-source').textContent = this.leaderboard.label;
+    this.boardEntries = ttEntries;
+    const raceable = ttEntries.filter((e) => e.id !== undefined);
+    let pick: ScoreEntry | undefined;
+    if (this.rungPick === 'auto') {
+      // the next rung: the slowest time that still beats yours (no PB yet: the last on the board)
+      const pb = this.pb.totalMs;
+      pick = raceable.filter((e) => pb === null || e.totalMs < pb).pop();
+    } else if (this.rungPick !== null) {
+      pick = [...raceable, ...this.savedEntries()].find((e) => e.id === this.rungPick);
     }
+    this.setRung(pick ?? null);
     if (board === 'laps') this.ui.renderLeaderboard('#lb-list', lapEntries, undefined, undefined, 'laps');
-    else if (trial) this.renderBoard();
-    else this.ui.renderLeaderboard('#lb-list', ttEntries);
+    else this.renderBoard();
   }
 
 
