@@ -395,7 +395,9 @@ export class UI {
     syncRovingTabindex(root);
   }
 
-  renderLeaderboard(listSel: string, entries: ScoreEntry[], highlight?: { name: string; totalMs: number }) {
+  /** `ghosts`: a Ghost button on each time with a stored run, pressed on the one being raced. */
+  renderLeaderboard(listSel: string, entries: ScoreEntry[], highlight?: { name: string; totalMs: number },
+    ghosts?: { picked: number | null; onPick: (e: ScoreEntry) => void }) {
     const list = $(listSel);
     list.innerHTML = '';
     if (!entries.length) {
@@ -414,6 +416,15 @@ export class UI {
       const t = document.createElement('span');
       t.textContent = formatTime(e.totalMs);
       li.append(n, t);
+      if (ghosts && e.id !== undefined) {
+        const g = document.createElement('button');
+        g.className = 'ghost-pick';
+        g.textContent = 'Ghost';
+        g.setAttribute('aria-pressed', String(ghosts.picked === e.id));
+        g.setAttribute('aria-label', `Race ${e.name}'s ghost`);
+        g.addEventListener('click', () => ghosts.onPick(e));
+        li.appendChild(g);
+      }
       list.appendChild(li);
     }
   }

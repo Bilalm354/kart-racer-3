@@ -8,7 +8,7 @@ import { ItemBoxView } from './render/itemBoxes';
 import { COMBO_PINK, COMBO_PURPLE, DRIFT_COLORS, ParticleSystem, SkidMarks } from './render/effects';
 import { KART_COLORS, KartModel } from './render/kartModel';
 import { buildScenery, type Scenery } from './render/scenery';
-import { GhostRecorder, ghostPoseAt, type GhostLap, type GhostPose } from './sim/ghost';
+import { GhostRecorder, type GhostLap } from './sim/ghost';
 import {
   createKartState, forwardSpeed, horizontalSpeed, TUNING, type KartEvent, type KartState,
 } from './sim/kartPhysics';
@@ -17,7 +17,8 @@ import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSi
 import { rivalSpecs, type Difficulty } from './sim/rivals';
 import { GrandPrix } from './sim/grandPrix';
 import type { StartResult } from './sim/startBoost';
-import { createLeaderboard, cleanName, ScoreRejected } from './services/leaderboard';
+import { createLeaderboard, cleanName, ScoreRejected, type ScoreEntry } from './services/leaderboard';
+import { GhostRunner } from './render/ghostRunner';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder, type Replay } from './sim/replay';
 import {
   load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
@@ -122,7 +123,15 @@ export class Game {
   private models: KartModel[] = [];
   private boxView: ItemBoxView | null = null;
   private views: KartState[] = [];
-  private readonly ghostModel: KartModel;
+  /** your best lap (Time Trial), the challenge leader or the creator */
+  private readonly ownGhost = new GhostRunner({ body: 0xffffff, accent: 0xbfe6ff });
+  /** Time Trial: a leaderboard time's ghost, with its name over it */
+  private readonly boardGhost = new GhostRunner({ body: 0xffd23f, accent: 0xfff1b0 }, $('#ghost-tag'));
+  /** the board time whose ghost you race: the next rung above your PB, or one picked on the board */
+  private rung: { trackId: string; id: number; name: string; totalMs: number; lap: GhostLap | null } | null = null;
+  /** 'auto' = the next rung up; null = none; or the board id picked */
+  private rungPick: 'auto' | number | null = 'auto';
+  private boardEntries: ScoreEntry[] = [];
   private readonly sparks = new ParticleSystem(700, true);
   private readonly smoke = new ParticleSystem(400, false);
   private readonly skids = new SkidMarks(1200);
@@ -144,8 +153,6 @@ export class Game {
   private pb!: PersonalBest;
   private ghostLap: GhostLap | null = null;
   private readonly recorder = new GhostRecorder();
-  private readonly ghostPose: GhostPose = { x: 0, y: 0, z: 0, yaw: 0, drift: 0 };
-  private readonly ghostView = createKartState();
 
   private accumulator = 0;
   private livePauseMenu = false;
@@ -191,9 +198,7 @@ export class Game {
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.scene.add(this.skids.mesh, this.sparks.points, this.smoke.points);
 
-    this.ghostModel = new KartModel({ body: 0xffffff, accent: 0xbfe6ff }, true);
-    this.ghostModel.setVisible(false);
-    this.scene.add(this.ghostModel.root);
+    this.scene.add(this.ownGhost.root, this.boardGhost.root);
 
     this.loadTrack(this.currentTrackDef());
     this.bindUi();
@@ -207,6 +212,11 @@ export class Game {
   }
 
   // ------------------------------------------------- handles for tests/debug
+
+  /** the challenge / creator / own-best ghost (e2e checks it) */
+  get ghostModel(): KartModel {
+    return this.ownGhost.model;
+  }
 
   get player(): Racer {
     return this.sim.player ?? this.sim.racers[0]!;
@@ -610,6 +620,8 @@ export class Game {
     if (id === this.world.def.id) return;
     this.settings.trackId = id;
     saveSettings(this.settings);
+    this.rung = null;
+    this.rungPick = 'auto';
     this.loadTrack(this.currentTrackDef());
     // keep the setup screen's picker in step when a challenge or Random picks the track
     this.setup.syncTrack(id);
@@ -676,7 +688,9 @@ export class Game {
     this.ui.warn(null);
     this.ui.boostVignette(false);
     this.ui.setTitlePb(this.pb.totalMs);
-    this.ghostModel.setVisible(false);
+    this.ownGhost.model.setVisible(false);
+    this.boardGhost.model.setVisible(false);
+    this.boardGhost.placeTag(null, this.chase.camera, { x: 0, z: 0 });
     this.chase.orbit = 0.35;
     this.input.clear();
     this.celebrate = 0;
@@ -793,7 +807,52 @@ export class Game {
     // the player may have picked another track while this loaded
     if (id !== this.world.def.id) return;
     $('#lb-source').textContent = `${this.world.def.name} · ${this.leaderboard.label}`;
-    this.ui.renderLeaderboard('#lb-list', entries);
+    this.boardEntries = entries;
+    const raceable = entries.filter((e) => e.id !== undefined);
+    let pick: ScoreEntry | undefined;
+    if (this.rungPick === 'auto') {
+      // the next rung: the slowest time that still beats yours (no PB yet: the last on the board)
+      const pb = this.pb.totalMs;
+      pick = raceable.filter((e) => pb === null || e.totalMs < pb).pop();
+    } else if (this.rungPick !== null) {
+      pick = raceable.find((e) => e.id === this.rungPick);
+    }
+    this.setRung(pick ?? null);
+    this.renderBoard();
+  }
+
+  /** The setup screen's board, with a Ghost button on every time that has one. */
+  private renderBoard() {
+    const rung = this.rung;
+    this.ui.renderLeaderboard('#lb-list', this.boardEntries, undefined, {
+      picked: rung?.id ?? null,
+      onPick: (e) => {
+        this.sound.click();
+        const off = this.rung?.id === e.id;
+        this.rungPick = off ? null : e.id!;
+        this.setRung(off ? null : e);
+        this.renderBoard();
+      },
+    });
+    const raceable = this.boardEntries.some((e) => e.id !== undefined);
+    $('#lb-ghost-note').textContent = rung
+      ? `Racing ${rung.name}'s ghost${this.rungPick === 'auto' ? ', the next time above yours' : ''}. Tap Ghost to change.`
+      : raceable ? 'Tap Ghost on a time to race it.' : '';
+  }
+
+  private setRung(e: ScoreEntry | null) {
+    const trackId = this.world.def.id;
+    if (!e || e.id === undefined) {
+      this.rung = null;
+      return;
+    }
+    if (this.rung?.id === e.id && this.rung.trackId === trackId) return;
+    const rung = { trackId, id: e.id, name: e.name, totalMs: e.totalMs, lap: null as GhostLap | null };
+    this.rung = rung;
+    // it may land after GO: the ghost joins as soon as it's here
+    void this.leaderboard.ghost(trackId, this.world.ruleset, e.id).then((lap) => {
+      rung.lap = lap;
+    });
   }
 
   /** Time Trial results → Challenge a friend, with the run's first lap. */
@@ -1104,6 +1163,12 @@ export class Game {
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
             this.ui.challengeFriend(true, newPb);
+            const rung = this.rung;
+            if (rung && rung.trackId === this.world.def.id && e.totalMs < rung.totalMs) {
+              $('#submit-status').textContent = `You beat ${rung.name}'s time! Submit it to climb the board.`;
+            }
+            // the ladder: after a new best, Race again races the next time up
+            if (newPb && this.rungPick === 'auto') void this.showBoard();
             const run = this.lastResult;
             const stillShowing = () => this.lastResult === run && this.screen === 'finished' && this.gameMode === 'timetrial';
             void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes[0]!, replay, stillShowing);
@@ -1359,26 +1424,15 @@ export class Game {
 
   private updateGhost(dt: number) {
     const race = this.race;
-    // a challenge races the leader's ghost, racing the creator theirs; a time trial, your own best lap
+    // a challenge races the leader's ghost, racing the creator theirs; a time trial, your own best lap and a board time
     const g = this.gameMode === 'challenge' ? this.challenge.ghost : this.gameMode === 'creator' ? this.creator.ghost : this.ghostLap;
-    const show = !!g && !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race' && this.gameMode !== 'live'
-      && race.phase === 'racing' && race.currentLapTime < g.lapMs / 1000 + 0.5;
-    this.ghostModel.setVisible(show);
-    if (!show || !g || !race) return;
-    const px = this.ghostPose.x;
-    const pz = this.ghostPose.z;
-    ghostPoseAt(g, race.currentLapTime, this.ghostPose);
-    const gv = this.ghostView;
-    gv.x = this.ghostPose.x;
-    gv.y = this.ghostPose.y;
-    gv.z = this.ghostPose.z;
-    gv.yaw = this.ghostPose.yaw;
-    gv.driftDir = this.ghostPose.drift as -1 | 0 | 1;
-    if (dt > 0) {
-      gv.vx = (gv.x - px) / dt;
-      gv.vz = (gv.z - pz) / dt;
-    }
-    this.ghostModel.update(gv, dt, this.time);
+    const on = !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race' && this.gameMode !== 'live'
+      && race.phase === 'racing';
+    const t = race?.currentLapTime ?? 0;
+    this.ownGhost.update(g, t, on, dt, this.time);
+    const rung = this.gameMode === 'timetrial' && this.rung?.trackId === this.world.def.id ? this.rung : null;
+    this.boardGhost.update(rung?.lap ?? null, t, on, dt, this.time);
+    this.boardGhost.placeTag(on && rung ? rung.name : null, this.chase.camera, this.views[this.player.index]!);
   }
 
   private emitEffects(racer: Racer, v: KartState, model: KartModel, dt: number) {

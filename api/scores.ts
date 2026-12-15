@@ -14,19 +14,27 @@ function neonDb(url: string): Db {
     async top(trackId, ruleset, limit) {
       await ensure();
       const rows = await sql`
-        select name, total_ms, best_lap_ms, created_at from (
-          select distinct on (lower(name)) name, total_ms, best_lap_ms, created_at
+        select id, name, total_ms, best_lap_ms, created_at, has_replay from (
+          select distinct on (lower(name)) id, name, total_ms, best_lap_ms, created_at, replay is not null as has_replay
           from scores where track_id = ${trackId} and ruleset = ${ruleset}
           order by lower(name), total_ms, created_at
         ) best
         order by total_ms, created_at
         limit ${limit}`;
       return rows.map((r) => ({
+        ...(r.has_replay ? { id: Number(r.id) } : {}),
         name: String(r.name),
         totalMs: Number(r.total_ms),
         bestLapMs: Number(r.best_lap_ms),
         createdAt: new Date(r.created_at as string).toISOString(),
       }));
+    },
+    async run(id) {
+      await ensure();
+      const rows = await sql`select track_id, ruleset, lap_ms, replay from scores where id = ${id}`;
+      const r = rows[0];
+      if (!r) return null;
+      return { trackId: String(r.track_id), ruleset: String(r.ruleset), lapTimes: (r.lap_ms as number[]).map(Number), replay: r.replay };
     },
     async countSince(ipHash, since) {
       await ensure();

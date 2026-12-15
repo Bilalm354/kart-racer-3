@@ -404,7 +404,7 @@ async function challenge() {
     const page = await ctx.newPage();
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`challenge ${who}: ${m.text()}`); });
     page.on('pageerror', (e) => errors.push(`challenge ${who}: ${e.message}`));
-    await page.route(/\/api\/(challenges|creator)/, async (route) => {
+    await page.route(/\/api\/(challenges|creator|scores)/, async (route) => {
       const req = route.request();
       const url = new URL(req.url());
       const key = req.headers()['x-creator-key'];
@@ -516,6 +516,21 @@ async function challenge() {
   console.log('challenge board', { adaLap, boLap, rows });
   if (JSON.stringify(rows) !== JSON.stringify(expected)) fail(`board order ${JSON.stringify(rows)}, expected ${JSON.stringify(expected)}`);
   if (!/try 2 of 3/.test(await ada.textContent('#challenge [data-action="ch-race"]'))) fail('lobby race button does not count tries');
+
+  // Time Trial: the board offers the next time up (dev-api seeds "Rival bot"), and its ghost drives with a name tag
+  const dee = await open('dee', { ...devices['iPhone 13'] }, '');
+  await dee.tap('#title [data-action="timetrial"]');
+  await dee.waitForSelector('#setup .ghost-pick[aria-pressed="true"]', { timeout: 10000 }).catch(() => fail('Time Trial board did not pick a ghost to race'));
+  if (!/Rival bot/.test(await dee.textContent('#lb-ghost-note'))) fail(`ghost note: "${await dee.textContent('#lb-ghost-note')}"`);
+  await axeScan(dee, 'setup: time trial with ghosts');
+  await dee.screenshot({ path: `${out}tt-board.png` });
+  await dee.tap('#setup [data-action="go"]');
+  await dee.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
+  await dee.waitForTimeout(2500);
+  const boardGhost = await dee.evaluate(() => ({ shown: window.__game.boardGhost.model.root.visible, tag: document.querySelector('#ghost-tag').textContent }));
+  if (!boardGhost.shown || boardGhost.tag !== 'Rival bot') fail(`board ghost not raced: ${JSON.stringify(boardGhost)}`);
+  await dee.screenshot({ path: `${out}tt-board-ghost.png` });
+  console.log('board ghost', boardGhost);
   await browser.close();
   api.kill();
 }
