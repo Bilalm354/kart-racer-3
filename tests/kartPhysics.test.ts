@@ -159,6 +159,32 @@ describe('kart handling', () => {
     expect(driftRadius(0)).toBeGreaterThan(25);
   });
 
+  it('a full-lock drift holds a hairpin at top speed without the brake', () => {
+    // the brake is out of reach of a thumb on DRIFT, so full lock must do the job
+    const pathRadius = (steer: number) => {
+      const s = createKartState();
+      s.vz = TUNING.maxSpeed;
+      run(0.3, input({ throttle: 1, steer, drift: true }), road, s);
+      const pts: [number, number][] = [];
+      for (let i = 0; i < 90; i++) {
+        stepKart(s, input({ throttle: 1, steer, drift: true }), road, 1 / 60);
+        s.x += s.vx / 60;
+        s.z += s.vz / 60;
+        pts.push([s.x, s.z]);
+      }
+      const [a, b, c] = [pts[0]!, pts[45]!, pts[89]!];
+      const d = (p: [number, number], q: [number, number]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+      const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+      return { r: (d(a, b) * d(b, c) * d(c, a)) / (4 * area), speed: forwardSpeed(s) };
+    };
+    const full = pathRadius(1);
+    expect(full.r).toBeLessThan(16); // the tightest hairpins are 16 m on the centreline
+    expect(full.speed).toBeLessThan(TUNING.maxSpeed - 4); // it scrubs speed...
+    expect(full.speed).toBeGreaterThan(TUNING.driftScrubFloor - 0.5); // ...but never stalls the drift
+    // a relaxed drift keeps its speed
+    expect(pathRadius(0.4).speed).toBeGreaterThan(TUNING.maxSpeed - 1);
+  });
+
   it('a held drift traces a similar circle at different speeds', () => {
     const radiusAt = (speed: number) => {
       const s = createKartState();
