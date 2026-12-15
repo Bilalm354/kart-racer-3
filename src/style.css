@@ -201,11 +201,9 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #title { background: radial-gradient(ellipse at center, rgba(31, 42, 68, 0) 30%, rgba(31, 42, 68, 0.45) 100%); }
 .title-card { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; max-width: 100%; }
 .title-main { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.title-side { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.title-more { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.title-more.hidden, .title-main.hidden { display: none; }
+.title-main.hidden { display: none; }
 /* one frosted panel holds the menu, so it reads as a menu over the busy scene */
-.title-main, .title-more {
+.title-main {
   padding: 18px 22px;
   border-radius: 24px;
   background: rgba(31, 42, 68, 0.5);
@@ -213,10 +211,82 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.25);
 }
 @media (pointer: fine) {
-  .title-main, .title-more { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(31, 42, 68, 0.4); }
+  .title-main { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(31, 42, 68, 0.4); }
 }
 .menu-row .btn { white-space: nowrap; }
-.title-mute { flex: 0 0 auto; height: auto; min-height: 44px; }
+/* three big mode cards: what each mode is, in one line */
+.mode-cards { display: flex; flex-direction: column; gap: 12px; width: min(380px, 84vw); }
+.mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  box-shadow: 0 5px 0 #c9cfdb, 0 10px 20px rgba(0, 0, 0, 0.15);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.mode-card b { font-size: 1.35rem; font-weight: 900; font-style: italic; }
+.mode-card span { font-size: 0.9rem; font-weight: 700; color: var(--ink-2); line-height: 1.25; }
+.mode-card.primary { background: var(--sun); box-shadow: 0 5px 0 #d69e00, 0 10px 20px rgba(0, 0, 0, 0.15); }
+.mode-card.primary span { color: var(--ink); }
+.mode-card:hover { transform: translateY(-2px); }
+.mode-card:active { transform: translateY(4px); box-shadow: 0 1px 0 #c9cfdb; }
+.mode-card:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.start-here {
+  position: absolute;
+  top: -10px;
+  right: 12px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-style: normal;
+  font-weight: 900;
+  font-size: 0.8rem;
+  animation: bob 0.9s ease-in-out infinite alternate;
+}
+@keyframes bob { to { transform: translateY(-3px); } }
+.start-here.hidden { display: none; }
+.link-btn { border: 0; background: none; color: #fff; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; padding: 4px 8px; text-shadow: 0 2px 0 var(--ink); }
+.link-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+/* settings and mute in the top-right corner of the title */
+.title-corner { position: absolute; top: calc(12px + var(--safe-top)); right: calc(14px + var(--safe-right)); display: flex; gap: 10px; }
+.title-corner .icon-btn { height: 48px; width: 48px; }
+.icon-btn.gear svg { stroke-width: 2; }
+.title-head { display: flex; flex-direction: column; align-items: center; }
+#setup .track-card { width: 96px; padding: 6px 4px 4px; font-size: 0.8rem; }
+#setup .track-card svg { width: 48px; height: 48px; }
+#setup .track-picker { grid-template-columns: repeat(4, auto); gap: 8px; }
+/* GO stays in reach while the panel scrolls on small screens */
+.setup-buttons { position: sticky; bottom: 0; padding: 10px 0 6px; background: var(--paper); }
+@media (max-width: 440px) {
+  #setup .track-card { width: 74px; font-size: 0.7rem; }
+  #setup .track-card svg { width: 40px; height: 40px; }
+  #setup .track-picker { gap: 6px; }
+  .setup-buttons .btn { padding-left: 0.9em; padding-right: 0.9em; }
+  .setup-buttons .btn.primary { order: -1; flex-basis: 100%; }
+}
+#settings .chip:not([aria-pressed='true']) { background: var(--ink-2); border-color: var(--ink-2); color: #fff; }
+.settings-help .btn { flex: 0 0 auto; }
+/* setup screen between the title and a race */
+#setup .panel { max-width: min(600px, 100%); }
+#setup .segmented { max-width: 340px; margin: 0 auto; background: var(--ink-2); }
+#setup h3 { margin: 12px 0 6px; }
+#setup .setting-note { margin: 8px 0 0; }
+.setup-row { display: flex; justify-content: center; align-items: flex-start; gap: 28px; flex-wrap: wrap; }
+.setup-row .kart-picker { justify-content: center; padding: 6px 0; }
+.setup-race-only.hidden, .setup-tt-only.hidden, .setup-tracks-wrap.hidden, .setup-kind.hidden { display: none; }
+.setup-tt-only .pb { text-shadow: none; margin: 0 0 4px; }
+.setup-tt-only .lb { max-width: 380px; margin: 0 auto; }
+.setup-buttons { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
+.settings-help { justify-content: center; margin-top: 12px; }
 .menu-row { display: flex; gap: 10px; }
 .menu-row .btn { flex: 1; }
 .btn.small { font-size: 0.95rem; padding: 0.6em 1em; }
@@ -256,8 +326,6 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 }
 
 .kart-picker { display: flex; gap: 10px; }
-.track-actions { justify-content: center; }
-.track-actions .btn { white-space: nowrap; }
 .gp h3 { margin: 10px 0 4px; font-size: 1rem; }
 .gp .pts { font-weight: 900; }
 .gp .gain { opacity: 0.75; font-size: 0.8em; margin-left: 4px; }
@@ -615,7 +683,10 @@ body.is-touch #hint { display: none !important; }
 /* Short landscape screens (phones on their side): menu beside the logo. */
 @media (max-height: 500px) and (orientation: landscape) {
   .title-card { gap: 8px; }
-  .title-main, .title-more { flex-direction: row; align-items: center; gap: 22px; }
+  .title-card { flex-direction: row; gap: 22px; margin-top: 30px; }
+  .mode-card { padding: 8px 14px; }
+  .mode-card b { font-size: 1.1rem; }
+  .mode-cards { gap: 8px; }
   .logo { font-size: 44px; }
   .tagline { font-size: 1rem; margin: 0; }
 }
@@ -758,6 +829,3 @@ body.is-touch .hud-items .item-tip { display: none; }
   body.is-touch .hud-bottom { top: calc(170px + var(--safe-top)); bottom: auto; }
 }
 
-/* title: the online button is a longer label, so it may wrap to two lines beside Time Trial */
-.menu-row.modes .btn { white-space: normal; line-height: 1.1; padding-left: 0.6em; padding-right: 0.6em; }
-.menu-row.modes .btn:first-child { flex: 1.5; }

@@ -106,57 +106,22 @@
 
       <div id="title" class="screen hidden">
         <div class="title-card">
-          <h1 class="logo" aria-label="Kart Racer 3">KART<span>RACER</span><b>3</b></h1>
-          <p class="tagline">Drift. Boost. Beat the pack.</p>
+          <div class="title-head">
+            <h1 class="logo" aria-label="Kart Racer 3">KART<span>RACER</span><b>3</b></h1>
+            <p class="tagline">Drift. Boost. Beat the pack.</p>
+          </div>
           <div class="title-main">
-            <div class="menu">
-              <button class="btn primary" data-action="race">Race bots</button>
-              <div class="menu-row modes">
-                <button class="btn" data-action="live-open">Play a friend online</button>
-                <button class="btn" data-action="timetrial">Time Trial</button>
-              </div>
-              <div class="menu-row">
-                <button class="btn small" data-action="more" aria-expanded="false" aria-controls="title-more">Modes &amp; options</button>
-                <button class="icon-btn mute-btn title-mute" data-action="mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l6 6M22 9l-6 6"/></svg></button>
-              </div>
+            <div class="mode-cards">
+              <button class="mode-card primary" data-action="quick"><b>Quick Race</b><span>You vs 3 AI karts. One race or a Grand Prix.</span><em class="start-here hidden">Start here</em></button>
+              <button class="mode-card" data-action="live-open"><b>Play a friend online</b><span>Send a link, race live, each on your own device.</span></button>
+              <button class="mode-card" data-action="timetrial"><b>Time Trial</b><span>Beat the clock and race the best players' ghosts.</span></button>
             </div>
-            <div class="title-side">
-              <div class="track-picker" role="radiogroup" aria-label="Track"></div>
-              <div class="menu-row track-actions">
-                <button class="btn small" data-action="random-track">Random</button>
-                <button class="btn small" data-action="grandprix">Grand Prix</button>
-              </div>
-              <p class="pb hidden">Time trial best: <strong id="title-pb">--:--.---</strong></p>
-            </div>
+            <button class="link-btn" data-action="code">Got a code?</button>
           </div>
-          <div id="title-more" class="title-more hidden" role="group" aria-label="Modes and options">
-            <div class="menu">
-              <div class="segmented" role="radiogroup" aria-label="Difficulty">
-                <button role="radio" data-difficulty="easy">Easy</button>
-                <button role="radio" data-difficulty="medium">Medium</button>
-                <button role="radio" data-difficulty="hard">Hard</button>
-              </div>
-              <div class="menu-row">
-                <button class="btn" data-action="challenge">Challenge</button>
-              </div>
-              <div class="menu-row">
-                <button class="btn small" data-action="leaderboard">Leaderboard</button>
-                <button class="btn small" data-action="how">How to play</button>
-              </div>
-            </div>
-            <div class="title-side">
-              <div class="kart-picker" role="radiogroup" aria-label="Kart colour"></div>
-              <div class="toggles">
-                <button class="chip" data-action="settings">Settings</button>
-                <button class="chip" data-toggle="ghost" aria-pressed="true">Ghost</button>
-                <button class="chip" data-toggle="quality">Quality: auto</button>
-                <button class="chip" data-toggle="motion" aria-pressed="false">Reduce motion</button>
-                <button class="chip hidden" data-action="install">Install app</button>
-                <button class="chip fs-btn" data-action="fullscreen">Full screen</button>
-              </div>
-              <button class="btn small" data-action="less">Back</button>
-            </div>
-          </div>
+        </div>
+        <div class="title-corner">
+          <button class="icon-btn gear" data-action="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          <button class="icon-btn mute-btn title-mute" data-action="mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l6 6M22 9l-6 6"/></svg></button>
         </div>
         <a class="credit" href="https://github.com/" id="source-link" target="_blank" rel="noopener">Made with three.js · view source</a>
       </div>
@@ -178,17 +143,9 @@
           <p>Hairpins are too tight to take flat out: lift, brake, or drift round them. Hit the orange pads for a free boost.</p>
           <h3>Boost boxes</h3>
           <p>Drive through the spinning boxes to store boosts (up to three, grab as many as you can reach). Fire one whenever you like with <b class="touch-only-inline">BOOST</b><b class="desktop-only-inline"><kbd>Shift</kbd></b>. Tap again quickly for a faster <b>X2</b>, then <b>X3</b>.</p>
-          <p><b>Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best lap. Leaderboard times come from Time Trials.</p>
-          <p><b>Challenge</b> your friends: send them a link or a 4-letter code. Everyone gets three tries at one lap from a standing start, racing the leader's ghost. Best lap wins after 7 days.</p>
+          <p><b>Quick Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best lap. Leaderboard times come from Time Trials.</p>
+          <p><b>Challenge</b> your friends after a Time Trial (or from Play a friend online): send them a link or a 4-letter code. Everyone gets three tries at one lap from a standing start, racing the leader's ghost. Best lap wins after 7 days.</p>
           <button class="btn primary" data-action="close">Got it</button>
-        </div>
-      </div>
-
-      <div id="leaderboard" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title">
-        <div class="panel">
-          <h2 id="leaderboard-title">Leaderboard <small id="lb-source"></small></h2>
-          <ol id="lb-list" class="lb"></ol>
-          <button class="btn primary" data-action="close">Close</button>
         </div>
       </div>
 
@@ -235,8 +192,60 @@
             <button role="radio" data-stick-size="large">Large</button>
           </div>
           </section>
+          <section>
+          <h3>Game</h3>
+          <div class="toggles">
+            <button class="chip" data-toggle="ghost" aria-pressed="true">Ghost</button>
+            <button class="chip" data-toggle="quality">Quality: auto</button>
+            <button class="chip" data-toggle="motion" aria-pressed="false">Reduce motion</button>
+            <button class="chip hidden" data-action="install">Install app</button>
+            <button class="chip fs-btn" data-action="fullscreen">Full screen</button>
+          </div>
+          <div class="menu-row settings-help">
+            <button class="btn small" data-action="how">How to play</button>
+          </div>
+          </section>
           </div>
           <button class="btn primary" data-action="close">Done</button>
+        </div>
+      </div>
+
+      <div id="setup" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+        <div class="panel setup-panel">
+          <h2 id="setup-title">Quick Race</h2>
+          <div class="segmented setup-kind" role="radiogroup" aria-label="Race type">
+            <button role="radio" data-kind="single">Single race</button>
+            <button role="radio" data-kind="gp">Grand Prix</button>
+          </div>
+          <p class="setting-note" id="setup-note"></p>
+          <div class="setup-tracks-wrap">
+            <h3 id="setup-track-label">Track</h3>
+            <div class="track-picker ch-tracks setup-tracks" role="radiogroup" aria-labelledby="setup-track-label"></div>
+          </div>
+          <div class="setup-row">
+            <div class="setup-race-only">
+              <h3 id="setup-diff-label">Difficulty</h3>
+              <div class="segmented" role="radiogroup" aria-labelledby="setup-diff-label">
+                <button role="radio" data-difficulty="easy">Easy</button>
+                <button role="radio" data-difficulty="medium">Medium</button>
+                <button role="radio" data-difficulty="hard">Hard</button>
+              </div>
+            </div>
+            <div>
+              <h3 id="setup-kart-label">Kart</h3>
+              <div class="kart-picker" role="radiogroup" aria-labelledby="setup-kart-label"></div>
+            </div>
+          </div>
+          <section class="setup-tt-only" aria-labelledby="setup-lb-title">
+            <h3 id="setup-lb-title">Leaderboard <small id="lb-source"></small></h3>
+            <p class="pb hidden">Your best: <strong id="title-pb">--:--.---</strong></p>
+            <ol id="lb-list" class="lb compact"></ol>
+          </section>
+          <div class="menu row setup-buttons">
+            <button class="btn" data-action="close">Back</button>
+            <button class="btn" data-action="random-track">Random track</button>
+            <button class="btn primary" data-action="go">GO!</button>
+          </div>
         </div>
       </div>
 
@@ -259,6 +268,7 @@
           <p id="submit-status" class="status"></p>
           <ol id="results-lb" class="lb compact"></ol>
           <div class="menu row">
+            <button class="btn hidden" data-action="tt-challenge" id="results-challenge">Challenge a friend</button>
             <button class="btn primary hidden" data-action="cr-challenge" id="results-creator">Challenge</button>
             <button class="btn primary" data-action="again" id="results-again">Race again</button>
             <button class="btn hidden" data-action="live-lobby" id="results-live-lobby">Change track</button>
@@ -331,6 +341,11 @@
               <input id="live-code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" />
               <button class="btn" type="submit">Join</button>
             </form>
+            <h3>Not online at the same time?</h3>
+            <p class="setting-note">Send a challenge: everyone gets 3 tries at one lap, best lap after 7 days wins. Or race the creator's ghost.</p>
+            <div class="menu row">
+              <button class="btn" data-action="challenge">Challenges</button>
+            </div>
           </section>
           <section class="live-view hidden" data-view="lobby" aria-label="Online race lobby">
             <p id="live-meta" class="ch-meta"></p>

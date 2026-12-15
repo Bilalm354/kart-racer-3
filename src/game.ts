@@ -27,13 +27,14 @@ import { buildTrack, type BuiltTrack } from './track/buildTrack';
 import { TrackPath } from './track/trackPath';
 import type { TrackDef } from './track/tracks';
 import type { WallSegment } from './track/walls';
-import { $, syncRovingTabindex, UI, wireRadioGroup } from './ui/ui';
+import { $, UI, wireRadioGroup } from './ui/ui';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
 import { TRACK_RULES } from './shared/trackRules';
 import { ITEM_RULES } from './sim/items';
 import { STICK_SIZES, type SteerMode, type StickSize } from './core/input';
 import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
 import { ChallengeFlow } from './ui/challengeFlow';
+import { SetupFlow } from './ui/setupFlow';
 import { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
 import { LiveFlow, type LiveRaceStart } from './ui/liveFlow';
@@ -133,6 +134,7 @@ export class Game {
   private challenge!: ChallengeFlow;
   private creator!: CreatorFlow;
   private live!: LiveFlow;
+  private setup!: SetupFlow;
   private liveRace: LiveRace | null = null;
 
   private screen: Screen = 'title';
@@ -358,19 +360,39 @@ export class Game {
         }),
       );
 
-    on('[data-action="race"]', () => this.startRace('race'));
-    on('[data-action="random-track"]', () => {
-      const others = this.tracks.filter((t) => t.id !== this.world.def.id);
-      const pick = others[Math.floor(Math.random() * others.length)];
-      if (pick) this.selectTrack(pick.id);
-      this.startRace('race');
+    // the title's mode cards open the setup screen; GO starts the race
+    this.setup = new SetupFlow(ui, {
+      tracks: this.tracks,
+      currentTrackId: () => this.world.def.id,
+      selectTrack: (id) => this.selectTrack(id),
+      kind: (mode) => (mode === 'race' ? this.settings.raceKind : this.settings.trialKind),
+      setKind: (mode, kind) => {
+        if (mode === 'race') this.settings.raceKind = kind;
+        else this.settings.trialKind = kind;
+        saveSettings(this.settings);
+      },
+      showBoard: () => void this.showBoard(),
+      start: (mode, kind) => {
+        if (mode === 'race' && kind === 'all') this.startGrandPrix();
+        else this.startRace(mode);
+      },
+      click: () => {
+        this.sound.unlock();
+        this.sound.click();
+      },
     });
-    on('[data-action="grandprix"]', () => this.startGrandPrix());
-    on('[data-action="timetrial"]', () => this.startRace('timetrial'));
+    on('[data-action="quick"]', () => this.setup.open('race'));
+    on('[data-action="timetrial"]', () => this.setup.open('timetrial'));
+    on('#setup [data-action="go"]', () => this.setup.go());
+    on('#setup [data-action="random-track"]', () => this.setup.random());
+    on('#setup [data-action="close"]', () => this.setup.close());
+    on('[data-action="code"]', () => {
+      this.live.open();
+      $('#live-code').focus();
+    });
     on('[data-action="how"]', () => ui.overlay('how', true));
     on('#how [data-action="close"]', () => ui.overlay('how', false));
-    on('[data-action="leaderboard"]', () => void this.openLeaderboard());
-    on('#leaderboard [data-action="close"]', () => ui.overlay('leaderboard', false));
+    on('[data-action="tt-challenge"]', () => void this.challengeFromTrial());
     on('[data-action="settings"]', () => ui.overlay('settings', true));
     on('#settings [data-action="close"]', () => ui.overlay('settings', false));
     on('[data-action="resume"]', () => this.setPaused(false));
@@ -449,7 +471,10 @@ export class Game {
       toast: (t) => ui.toast(t, 3500),
       tryLive: (code, notFound) => this.live.openCode(code, notFound),
     });
-    on('[data-action="challenge"]', () => this.challenge.open());
+    on('[data-action="challenge"]', () => {
+      if (!this.live.inRoom) this.live.leave();
+      this.challenge.open();
+    });
     on('[data-action="ch-create"]', () => void this.challenge.create());
     on('[data-action="ch-race"]', () => this.challenge.race());
     on('[data-action="ch-share"]', () => void this.challenge.share());
@@ -459,14 +484,12 @@ export class Game {
     on('#challenge [data-action="close"]', () => this.challenge.close());
     on('[data-action="menu"]', () => this.toTitle());
     on('[data-action="fullscreen"]', () => toggleFullscreen());
-    on('[data-action="more"]', () => this.ui.titleMore(true));
-    on('[data-action="less"]', () => this.ui.titleMore(false));
     $('#pause-btn').addEventListener('click', () => this.setPaused(true));
     // Escape closes the info dialogs (in a race it pauses and resumes, see input.ts)
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       const top = ui.topDialog();
-      if (top === 'how' || top === 'leaderboard' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
+      if (top === 'how' || top === 'setup' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
       else if (top === 'live') this.live.leave();
     });
     document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
@@ -573,12 +596,6 @@ export class Game {
       if (this.screen === 'title') this.setupAttract();
     });
 
-    ui.buildTrackPicker(this.tracks, this.currentTrackDef().id, (id) => {
-      this.sound.unlock();
-      this.sound.click();
-      this.selectTrack(id);
-    });
-
     $('#submit-form').addEventListener('submit', (e) => {
       e.preventDefault();
       void this.submitScore();
@@ -594,10 +611,8 @@ export class Game {
     this.settings.trackId = id;
     saveSettings(this.settings);
     this.loadTrack(this.currentTrackDef());
-    // keep the title's picker in step when a challenge picks the track
-    const picker = $('#title .track-picker');
-    picker.querySelectorAll<HTMLElement>('[data-track]').forEach((c) => c.setAttribute('aria-checked', String(c.dataset.track === id)));
-    syncRovingTabindex(picker);
+    // keep the setup screen's picker in step when a challenge or Random picks the track
+    this.setup.syncTrack(id);
   }
 
   // ---------------------------------------------------------------- flow
@@ -652,8 +667,8 @@ export class Game {
     this.screen = 'title';
     this.paused = false;
     window.clearTimeout(this.finishTimer);
-    this.ui.titleMore(false, false);
     this.ui.show('title');
+    $('#title .start-here').classList.toggle('hidden', this.settings.played);
     this.ui.setRacing(false, this.touch);
     this.ui.showHint(false);
     this.ui.startHint(null);
@@ -676,6 +691,10 @@ export class Game {
     // don't leave focus on a menu button that is about to hide
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.sound.unlock();
+    if (!this.settings.played) {
+      this.settings.played = true;
+      saveSettings(this.settings);
+    }
     this.gameMode = mode;
     this.screen = 'race';
     this.paused = false;
@@ -765,14 +784,37 @@ export class Game {
     return parts.join(' · ');
   }
 
-  private async openLeaderboard() {
+  /** Time Trial setup: the selected track's top 10. */
+  private async showBoard() {
     const id = this.world.def.id;
-    this.ui.overlay('leaderboard', true);
     $('#lb-source').textContent = '';
     $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
     const entries = await this.leaderboard.top(id, this.world.ruleset, 10);
+    // the player may have picked another track while this loaded
+    if (id !== this.world.def.id) return;
     $('#lb-source').textContent = `${this.world.def.name} · ${this.leaderboard.label}`;
     this.ui.renderLeaderboard('#lb-list', entries);
+  }
+
+  /** Time Trial results → Challenge a friend, with the run's first lap. */
+  private async challengeFromTrial() {
+    const run = this.lastResult;
+    if (!run) return;
+    const input = $<HTMLInputElement>('#name-input');
+    const name = cleanName(input.value) || cleanName(this.settings.name);
+    if (!name) {
+      this.ui.setSubmitStatus('Type your name first, then tap Challenge a friend');
+      input.focus();
+      return;
+    }
+    this.settings.name = name;
+    saveSettings(this.settings);
+    $('#submit-status').textContent = 'Creating your challenge…';
+    const stillShowing = () => this.lastResult === run && this.screen === 'finished';
+    const err = await this.challenge.fromTimeTrial(this.world.def.id, run.lapTimes[0]!, run.replay, name, () => {
+      if (stillShowing()) this.toTitle();
+    });
+    if (err && stillShowing()) $('#submit-status').textContent = err;
   }
 
   private async submitScore() {
@@ -1061,6 +1103,7 @@ export class Game {
             this.showLiveResults();
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
+            this.ui.challengeFriend(true, newPb);
             const run = this.lastResult;
             const stillShowing = () => this.lastResult === run && this.screen === 'finished' && this.gameMode === 'timetrial';
             void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes[0]!, replay, stillShowing);

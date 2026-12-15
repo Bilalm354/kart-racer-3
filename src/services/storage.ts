@@ -43,6 +43,11 @@ export interface Settings {
   kartColor: number;
   difficulty: Difficulty;
   trackId: string;
+  /** Quick Race: single race or Grand Prix; Time Trial: one track or all tracks */
+  raceKind: 'single' | 'all';
+  trialKind: 'single' | 'all';
+  /** set after the first race: the title stops pointing at "Start here" */
+  played: boolean;
   /** undefined = follow the system's reduced-motion setting */
   reduceMotion?: boolean;
 }
@@ -58,11 +63,16 @@ export const DEFAULT_SETTINGS: Settings = {
   kartColor: 0,
   difficulty: 'easy',
   trackId: 'meadow-loop',
+  raceKind: 'single',
+  trialKind: 'single',
+  played: false,
 };
 
 export function loadSettings(): Settings {
   const saved = load<Partial<Settings>>('settings', {});
-  return { ...DEFAULT_SETTINGS, ...saved, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
+  // settings saved by an older version: they have played before
+  const played = saved.played ?? Object.keys(saved).length > 0;
+  return { ...DEFAULT_SETTINGS, ...saved, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
 }
 
 export function saveSettings(s: Settings): void {

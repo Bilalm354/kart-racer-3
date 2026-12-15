@@ -275,6 +275,29 @@ export class ChallengeFlow {
     }
   }
 
+  /**
+   * Time Trial results → Challenge a friend: a new challenge on that track
+   * with the run's first lap (from a standing start, like every challenge
+   * lap) as try 1, then the lobby to share it.
+   */
+  async fromTimeTrial(trackId: string, firstLapMs: number, replay: Replay | undefined, name: string, ready: () => void): Promise<string | null> {
+    if (this.busy) return null;
+    if (!replay) return 'No replay was recorded for this run';
+    this.busy = true;
+    try {
+      const made = await this.client.create(trackId, rulesetOf(trackId), name);
+      rememberChallenge(made, true);
+      const v = await this.client.attempt(made.code, made.ruleset, name, firstLapMs, replay);
+      ready();
+      this.adopt(v, `Your first lap, ${fmt(firstLapMs)}, is the time to beat. Send ${v.code} to your friends: 3 tries each, 7 days.`);
+      return null;
+    } catch (e) {
+      return message(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
   /** Lobby → Race. */
   race() {
     if (this.needsReload()) {

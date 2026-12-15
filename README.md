@@ -103,7 +103,7 @@ Lighthouse (mobile): Accessibility 100, Best Practices 100, SEO 100, First Conte
 
 **Built with AI assistance.** I developed this with [Claude Code](https://claude.com/claude-code) as a pair programmer, working in phases: brief, implement, test, look at the screenshots, ship. I set the design goals and acceptance criteria ("two hairpins", "Easy must be beatable by a novice", "replays must be bit-exact"). Claude wrote most of the code and the tests that hold it to those goals, and every change went through lint, typecheck, unit tests, the phone E2E run and a look at the screenshots before deploying. `AGENTS.md` is the project brief that keeps new sessions consistent.
 
-**Accessible menus.** Every screen is scanned with [axe-core](https://github.com/dequelabs/axe-core) in the E2E run, and any serious or critical issue fails it. The scan covers the title, How to play, the leaderboard, the pause menu and the results. The E2E run also drives the menus from the keyboard alone:
+**Accessible menus.** Every screen is scanned with [axe-core](https://github.com/dequelabs/axe-core) in the E2E run, and any serious or critical issue fails it. The scan covers the title, the setup screens (with the leaderboard), Settings, How to play, the pause menu and the results. The E2E run also drives the menus from the keyboard alone:
 - the Difficulty, Track and Kart groups are ARIA radio groups (one Tab stop, arrow keys to choose);
 - dialogs take focus when they open, make the screen behind them inert, close with <kbd>Esc</kbd>, and give focus back to the button that opened them;
 - a race starts, drives and pauses with no mouse.
@@ -170,13 +170,13 @@ Only Time Trial times are submitted. The track limits the server checks are gene
 
 ## Challenges
 
-**Challenge** on the title screen creates a 4-letter code on a track (shared with the phone's share sheet as a `?c=CODE` link, or typed in). Everyone who opens it gets three tries at one lap from a standing start, racing the leader's ghost. Best single lap wins; a tie goes to the second-best lap, then the third, then whoever set it first (`src/shared/challengeRank.ts`, shared by game and server). A challenge is open for 7 days and locked to the ruleset it was made under.
+**Challenge a friend** on a Time Trial's results (or Challenges in the online dialog) creates a 4-letter code on a track (shared with the phone's share sheet as a `?c=CODE` link, or typed in). Everyone who opens it gets three tries at one lap from a standing start, racing the leader's ghost. Best single lap wins; a tie goes to the second-best lap, then the third, then whoever set it first (`src/shared/challengeRank.ts`, shared by game and server). A challenge is open for 7 days and locked to the ruleset it was made under.
 
 Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), and the leader's ghost is recorded by the server from that replay, so neither the time nor the ghost can be faked. Players are a name plus a random device id in localStorage (stored only as a salted hash), no accounts. Locally, `npx tsx scripts/dev-api.ts` serves challenges from memory and `npm run dev` proxies to it.
 
 ## Race the creator
 
-**Challenge → Race the creator** puts you on a track against the best lap of the person who made the game: one lap from a standing start, their ghost alongside. Afterwards, **Challenge Bilal** turns your lap into a normal challenge (it counts as your first try) and sends the owner a phone push with the link.
+**Challenges → Race the creator** puts you on a track against the best lap of the person who made the game: one lap from a standing start, their ghost alongside. Afterwards, **Challenge Bilal** turns your lap into a normal challenge (it counts as your first try) and sends the owner a phone push with the link.
 
 - The owner's laps come from their own device: opening the game once with `?creator=<CREATOR_KEY>` marks it, and from then on its fastest 1-lap runs (challenge tries, races against itself, and the first lap of a Time Trial) are re-simulated by the server and kept per track (`POST /api/creator/ghost`).
 - Pings (`POST /api/creator/challenge`, `src/shared/creatorApi.ts`) need a finished, verified lap against the owner's ghost, are limited to one per visitor an hour and 20 a day in total, and stop with `CREATOR_PINGS=off`. The message carries only the name the player typed.
