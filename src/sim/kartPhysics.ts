@@ -105,9 +105,17 @@ export const TUNING = {
   driftMinSpeed: 11,
   driftKeepSpeed: 7,
   /** drift circle radius (m) when steering into the drift, neutral, and out of it */
-  driftRadiusIn: 15.4,
+  driftRadiusIn: 13.5,
   driftRadius: 33,
   driftRadiusOut: 82.5,
+  /**
+   * Steering hard into a drift scrubs speed (m/s² at full lock, fading to 0 at
+   * half lock) down to driftScrubFloor, so the slide outward shrinks and a
+   * full-lock drift holds a hairpin without the brake (which a thumb on the
+   * DRIFT button can't reach).
+   */
+  driftScrubDecel: 14,
+  driftScrubFloor: 22,
   driftChargeThresholds: [0.7, 1.55, 2.5] as const,
   driftBoostDurations: [0, 0.55, 0.95, 1.45] as const,
   /**
@@ -308,6 +316,11 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   const newR = vR * exp(-grip * dt);
   if (vF > 0) vF = Math.sqrt(vF * vF + 0.9 * (vR * vR - newR * newR));
   vR = newR;
+
+  if (s.driftDir !== 0) {
+    const hard = clamp((s.steer * s.driftDir - 0.5) / 0.5, 0, 1);
+    if (hard > 0 && vF > T.driftScrubFloor) vF = Math.max(T.driftScrubFloor, vF - T.driftScrubDecel * hard * dt);
+  }
 
   // Over the cap (a boost tapering out, or running onto grass): bleed the
   // extra off smoothly. Grass bites harder.
