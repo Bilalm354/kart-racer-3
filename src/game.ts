@@ -1365,8 +1365,9 @@ export class Game {
           } else if (this.gameMode === 'challenge') {
             void this.challenge.finished(e.lapTimes[0]!, replay);
           } else if (this.gameMode === 'live') {
-            this.showLiveResults();
+            // the board first: it resets the status line the live note goes in
             this.offerBoard();
+            this.showLiveResults();
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb);
             this.ui.challengeFriend(true, newPb);
@@ -1426,18 +1427,29 @@ export class Game {
     if (!r.spec.remote) return;
     const slot = this.live.rivalSlot;
     const gone = !slot || slot.left || Date.now() - lr.lastPoseAt > RECONNECT_GRACE_MS;
-    if (r.race.phase === 'racing' && gone && r.finishTime === null) {
+    // a rival the room says has finished is done racing, not gone (their poses stop a few seconds later)
+    if (r.race.phase === 'racing' && gone && r.finishTime === null && slot?.finishMs == null) {
       this.sim.takeOver(r, STAND_IN);
       lr.ai = true;
       this.ui.toast(`${lr.rivalName} lost connection. The AI drives for them.`, 3000);
       return;
     }
-    const p = lr.buffer.sample(this.sim.sinceGo - RIVAL_DELAY_S);
+    const p = lr.buffer.sample(this.liveClock(lr) - RIVAL_DELAY_S);
     const k = r.kart;
     this.sim.setRemotePose(r, p ?? { x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: 0, drift: 0 });
   }
 
   /** After each step: sample our kart 20 times a second, send three at a time. */
+  /**
+   * Seconds since GO on the room's clock, for pose times. Not sim.sinceGo:
+   * that is this player's race time, which stops at their finish, so poses
+   * sent after it all carried the same time (and were dropped) and the rival
+   * froze short of the line, then was "taken over" by the AI.
+   */
+  private liveClock(lr: LiveRace): number {
+    return lr.ticks * STEP - RACE_COUNTDOWN_S;
+  }
+
   private sendPose(lr: LiveRace) {
     const p = this.player;
     if (p.race.phase === 'countdown') return;
@@ -1445,7 +1457,7 @@ export class Game {
     if (lr.finishedAt !== null && Date.now() - lr.finishedAt > 5000) return;
     if (lr.steps++ % POSE_EVERY !== 0) return;
     const k = p.kart;
-    lr.outbox.push({ t: this.sim.sinceGo, x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: forwardSpeed(k), drift: k.driftDir, progress: this.sim.progress(p),
+    lr.outbox.push({ t: this.liveClock(lr), x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: forwardSpeed(k), drift: k.driftDir, progress: this.sim.progress(p),
       driftLevel: k.driftDir !== 0 ? k.driftLevel : 0, boostTime: k.boostTime, boostPower: k.boostPower, boostStrength: k.boostStrength,
     });
     if (lr.outbox.length >= POSES_PER_FRAME) {

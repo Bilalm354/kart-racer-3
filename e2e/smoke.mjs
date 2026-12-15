@@ -693,6 +693,10 @@ async function liveRace() {
     if (process.env.FULL === '1') {
       for (const [p, who] of [[ada, 'ada'], [bo, 'bo']]) {
         await p.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
+        // each sees the other cross the line, whoever finished first (the AI must not "take over" a rival who is still there)
+        const seen = await p.waitForFunction(() => window.__game.racers[1].finishTime !== null, null, { timeout: 8000 }).then(() => true, () => false);
+        const ai = await p.evaluate(() => window.__game.liveRace?.ai);
+        if (!seen || ai) fail(`${who}: never saw the rival finish (ai: ${ai})`);
         await p.waitForFunction(() => /checked|didn't/.test(document.querySelector('#submit-status').textContent), null, { timeout: 60000 }).catch(() => {});
         const note = await p.textContent('#submit-status');
         console.log(`live ${who}:`, note, await p.$$eval('#results-standings li', (l) => l.map((x) => x.textContent)));
