@@ -4,7 +4,7 @@ import { KART_COLORS } from '../render/kartModel';
 import { TrackPath } from '../track/trackPath';
 import type { TrackDef } from '../track/tracks';
 import type { SoundGroup } from '../audio/sound';
-import type { SteerMode, StickSize } from '../core/input';
+import type { SteerMode } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -719,15 +719,11 @@ export class UI {
     document.body.classList.toggle('muted', muted);
   }
 
-  setSteerSettings(mode: SteerMode, size: StickSize) {
+  setSteerSettings(mode: SteerMode) {
     document.querySelectorAll<HTMLElement>('[data-steer-mode]').forEach((b) =>
       b.setAttribute('aria-checked', String(b.dataset.steerMode === mode)),
     );
-    document.querySelectorAll<HTMLElement>('[data-stick-size]').forEach((b) =>
-      b.setAttribute('aria-checked', String(b.dataset.stickSize === size)),
-    );
     syncRovingTabindex($('[data-steer-mode]').parentElement!);
-    syncRovingTabindex($('[data-stick-size]').parentElement!);
     $('#steer-note').textContent = {
       floating: 'Put your thumb anywhere on the left half: the stick appears under it.',
       fixed: 'The stick stays in the bottom-left corner. Drag its knob.',
