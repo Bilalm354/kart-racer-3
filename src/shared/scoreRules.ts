@@ -4,6 +4,7 @@
  * except the generated track table, so the serverless function stays tiny.
  * (Relative imports here use .js so Node can load them as ES modules.)
  */
+import { LIVE_LAPS } from './liveProtocol.js';
 import { TRACK_RULES } from './trackRules.js';
 
 export interface TrackRule {
@@ -15,6 +16,8 @@ export interface TrackRule {
    * only scores with the current one are listed or accepted
    */
   ruleset: string;
+  /** fingerprint of the bots (sim/ruleset.ts aiRulesetId): bot-race laps also need this to match */
+  ai: string;
 }
 
 export const NAME_MAX = 16;
@@ -26,7 +29,24 @@ export function cleanName(raw: string): string {
   return raw.replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
 }
 
+/** Where a lap was set: a Time Trial, a race against the bots, or an online race. */
+export type ScoreMode = 'tt' | 'bots' | 'online';
+export const SCORE_MODES: readonly ScoreMode[] = ['tt', 'bots', 'online'];
+export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
+
+/** Laps in a race of this mode on a track with this rule. */
+export function lapsFor(mode: ScoreMode, rule: TrackRule): number {
+  return mode === 'online' ? LIVE_LAPS : rule.laps;
+}
+
 export interface ScoreSubmission {
+  /** default 'tt' (older games only ever sent time trials) */
+  mode: ScoreMode;
+  /** bots: the difficulty raced */
+  difficulty?: BotLevel;
+  /** online: this player's grid seat, 0 or 1 */
+  slot?: number;
   trackId: string;
   ruleset: string;
   name: string;
@@ -51,10 +71,16 @@ export function validateSubmission(body: unknown, rules: Record<string, TrackRul
   if (!name || name !== b.name.trim().replace(/\s+/g, ' ')) {
     return { ok: false, error: `Names are 1-${NAME_MAX} letters, numbers, spaces, _ . -` };
   }
+  const mode = (b.mode ?? 'tt') as ScoreMode;
+  if (!SCORE_MODES.includes(mode)) return { ok: false, error: 'Unknown mode' };
+  const difficulty = b.difficulty as BotLevel | undefined;
+  if (mode === 'bots' && !BOT_LEVELS.includes(difficulty as BotLevel)) return { ok: false, error: 'Unknown difficulty' };
+  const slot = b.slot as number | undefined;
+  if (mode === 'online' && slot !== 0 && slot !== 1) return { ok: false, error: 'Unknown grid seat' };
   const laps = b.lapTimes;
   if (
     !Array.isArray(laps) ||
-    laps.length !== rule.laps ||
+    laps.length !== lapsFor(mode, rule) ||
     !laps.every((l) => Number.isInteger(l) && l >= rule.minLapMs && l <= MAX_TOTAL_MS)
   ) {
     return { ok: false, error: 'Lap times are not plausible' };
@@ -71,6 +97,17 @@ export function validateSubmission(body: unknown, rules: Record<string, TrackRul
   }
   return {
     ok: true,
-    value: { trackId: b.trackId as string, ruleset: rule.ruleset, name, totalMs: total, lapTimes, bestLapMs: Math.min(...lapTimes), replay: b.replay },
+    value: {
+      mode,
+      ...(mode === 'bots' ? { difficulty } : {}),
+      ...(mode === 'online' ? { slot } : {}),
+      trackId: b.trackId as string,
+      ruleset: rule.ruleset,
+      name,
+      totalMs: total,
+      lapTimes,
+      bestLapMs: Math.min(...lapTimes),
+      replay: b.replay,
+    },
   };
 }

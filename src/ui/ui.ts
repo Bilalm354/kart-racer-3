@@ -27,6 +27,9 @@ const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'effects', label: 'Effects' },
 ];
 const KART_COLOR_NAMES = ['Red', 'Blue', 'Green', 'Purple'];
+/** Leaderboard row tags: where the lap was set. */
+const MODE_TAGS = { tt: 'TT', bots: 'Bots', online: 'Online' } as const;
+const MODE_NAMES = { tt: 'Time Trial', bots: 'Race against the bots', online: 'Online race' } as const;
 
 /**
  * ARIA radio group keyboard support: arrow keys (and Home/End) move the
@@ -406,27 +409,49 @@ export class UI {
     syncRovingTabindex(root);
   }
 
-  renderLeaderboard(listSel: string, entries: ScoreEntry[], highlight?: { name: string; totalMs: number }) {
+  renderLeaderboard(listSel: string, entries: ScoreEntry[], highlight?: { name: string; bestLapMs: number }) {
     const list = $(listSel);
     list.innerHTML = '';
     if (!entries.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'No times yet. Be the first!';
+      li.textContent = 'No laps yet. Be the first!';
       list.appendChild(li);
       return;
     }
     for (const e of entries) {
       const li = document.createElement('li');
-      if (highlight && e.name === highlight.name && e.totalMs === highlight.totalMs) li.className = 'me';
+      if (highlight && e.name.toLowerCase() === highlight.name.toLowerCase() && e.bestLapMs === highlight.bestLapMs) li.className = 'me';
       const n = document.createElement('span');
       n.className = 'n';
       n.textContent = e.name;
+      const tag = document.createElement('span');
+      const mode = e.mode ?? 'tt';
+      tag.className = `tag ${mode}`;
+      tag.textContent = MODE_TAGS[mode];
+      tag.title = MODE_NAMES[mode];
       const t = document.createElement('span');
-      t.textContent = formatTime(e.totalMs);
-      li.append(n, t);
+      t.textContent = formatTime(e.bestLapMs);
+      li.append(n, tag, t);
       list.appendChild(li);
     }
+  }
+
+  /** Results: the name box for the leaderboard (`button` = its label), status and board cleared. */
+  offerBoard(name: string, button: string) {
+    $<HTMLInputElement>('#name-input').value = name;
+    $('#submit-form button').textContent = button;
+    $('#submit-form').classList.remove('hidden');
+    $('#board-status').textContent = '';
+    $('#submit-status').textContent = '';
+    $('#results-lb').innerHTML = '';
+  }
+
+  /** Results with nothing for the leaderboard (challenges, the creator's lap). */
+  private hideBoard() {
+    $('#submit-form').classList.add('hidden');
+    $('#board-status').textContent = '';
+    $('#results-lb').innerHTML = '';
   }
 
   /**
@@ -471,9 +496,6 @@ export class UI {
     $('#results-total').textContent = formatTime(standings[you]?.timeMs ?? null);
     $('#results-badge').classList.add('hidden');
     this.fillLaps(lapTimes);
-    $('#submit-form').classList.add('hidden');
-    $('#submit-status').textContent = 'Leaderboard times come from Time Trial.';
-    $('#results-lb').innerHTML = '';
     this.resultButtons('Race again', false);
     document.body.classList.toggle('winner', place === 1);
     this.show('results');
@@ -521,7 +543,7 @@ export class UI {
     });
   }
 
-  showResults(totalMs: number, lapTimes: number[], newPb: boolean, name: string) {
+  showResults(totalMs: number, lapTimes: number[], newPb: boolean) {
     $('#results-title').textContent = 'Finished!';
     $('#results-podium').classList.add('hidden');
     $('#results-standings').classList.add('hidden');
@@ -530,10 +552,6 @@ export class UI {
     $('#results-badge').textContent = 'New personal best!';
     $('#results-badge').classList.toggle('hidden', !newPb);
     this.fillLaps(lapTimes);
-    $<HTMLInputElement>('#name-input').value = name;
-    $('#submit-form').classList.remove('hidden');
-    $('#submit-status').textContent = '';
-    $('#results-lb').innerHTML = '';
     this.resultButtons('Race again', false);
     this.show('results');
   }
@@ -581,9 +599,8 @@ export class UI {
     $('#results-total').textContent = formatTime(lapMs);
     $('#results-badge').classList.add('hidden');
     this.fillAttempts('#results-laps', mine, lapMs);
-    $('#submit-form').classList.add('hidden');
+    this.hideBoard();
     $('#submit-status').textContent = status;
-    $('#results-lb').innerHTML = '';
     this.resultButtons(null, false);
     this.show('results');
   }
@@ -749,9 +766,9 @@ export class UI {
     }
   }
 
-  setSubmitStatus(text: string, hideForm = false) {
-    $('#submit-status').textContent = text;
-    if (hideForm) $('#submit-form').classList.add('hidden');
+  /** What happened to this run's lap on the leaderboard. */
+  setBoardStatus(text: string) {
+    $('#board-status').textContent = text;
   }
 }
 

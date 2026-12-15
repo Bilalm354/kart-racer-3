@@ -64,4 +64,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   created_at  timestamptz not null default now()
 )`,
   `create index if not exists creator_pings_recent_idx on creator_pings (created_at)`,
+  // 0005: laps from bot and online races share the board, ranked by best lap
+  `alter table scores add column if not exists mode text not null default 'tt'`,
+  `alter table scores add column if not exists ai text`,
+  `create index if not exists scores_track_ruleset_lap_idx on scores (track_id, ruleset, best_lap_ms)`,
 ];

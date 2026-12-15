@@ -11,17 +11,19 @@ function neonDb(url: string): Db {
   // creates the tables the first time this function instance runs (idempotent)
   const { sql, ensure } = connect(url);
   return {
-    async top(trackId, ruleset, limit) {
+    async top(trackId, ruleset, ai, limit) {
       await ensure();
       const rows = await sql`
-        select name, total_ms, best_lap_ms, created_at from (
-          select distinct on (lower(name)) name, total_ms, best_lap_ms, created_at
-          from scores where track_id = ${trackId} and ruleset = ${ruleset}
-          order by lower(name), total_ms, created_at
+        select mode, name, total_ms, best_lap_ms, created_at from (
+          select distinct on (lower(name)) mode, name, total_ms, best_lap_ms, created_at
+          from scores
+          where track_id = ${trackId} and ruleset = ${ruleset} and (mode <> 'bots' or ai = ${ai})
+          order by lower(name), best_lap_ms, created_at
         ) best
-        order by total_ms, created_at
+        order by best_lap_ms, created_at
         limit ${limit}`;
       return rows.map((r) => ({
+        mode: (['tt', 'bots', 'online'].includes(String(r.mode)) ? String(r.mode) : 'tt') as 'tt' | 'bots' | 'online',
         name: String(r.name),
         totalMs: Number(r.total_ms),
         bestLapMs: Number(r.best_lap_ms),
@@ -36,8 +38,8 @@ function neonDb(url: string): Db {
     async insert(s) {
       await ensure();
       await sql`
-        insert into scores (track_id, ruleset, name, total_ms, best_lap_ms, lap_ms, replay, ip_hash)
-        values (${s.trackId}, ${s.ruleset}, ${s.name}, ${s.totalMs}, ${s.bestLapMs}, ${s.lapTimes}, ${s.replay === undefined ? null : JSON.stringify(s.replay)}::jsonb, ${s.ipHash})`;
+        insert into scores (track_id, ruleset, mode, ai, name, total_ms, best_lap_ms, lap_ms, replay, ip_hash)
+        values (${s.trackId}, ${s.ruleset}, ${s.mode}, ${s.ai}, ${s.name}, ${s.totalMs}, ${s.bestLapMs}, ${s.lapTimes}, ${s.replay === undefined ? null : JSON.stringify(s.replay)}::jsonb, ${s.ipHash})`;
     },
   };
 }

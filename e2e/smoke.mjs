@@ -40,7 +40,7 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-  if (mode === 'timetrial') await serveScores(page, name);
+  if (fullRace) await serveScores(page, name);
   await page.goto(`${base}?test&bot`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
   if (track) await page.click(`[data-track="${track}"]`);
@@ -80,20 +80,21 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
       const rows = await page.locator('#results-standings li').count();
       if (rows !== 4) errors.push(`${name}: results show ${rows} racers, expected 4`);
       if (!(await page.isVisible('#results-podium'))) errors.push(`${name}: no podium`);
-    } else {
-      await page.fill('#name-input', 'Bot');
-      await page.click('#submit-form button');
-      await page.waitForTimeout(500);
-      await page.screenshot({ path: `${out}${name}-results-submitted.png` });
-      const status = await page.textContent('#submit-status');
-      if (!/Saved to the global/.test(status ?? '')) errors.push(`${name}: submit said "${status}"`);
     }
+    // a race's best lap goes on the board too, checked by the same verifier as the server
+    // (?bot waits for the button; real players' laps post by themselves)
+    await page.fill('#name-input', 'Bot');
+    await page.click('#submit-form button');
+    await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 20000 });
+    await page.screenshot({ path: `${out}${name}-results-submitted.png` });
+    const status = await page.textContent('#board-status');
+    if (!/Saved to the global/.test(status ?? '')) errors.push(`${name}: submit said "${status}"`);
     const res = await page.evaluate(() => {
       const r = window.__game.lastResult;
       return r && { totalMs: r.totalMs, lapTimes: r.lapTimes, replayBytes: r.replay ? JSON.stringify(r.replay).length : 0 };
     });
     console.log(name, 'result', res);
-    if (mode === 'timetrial' && !(res?.replayBytes > 100)) errors.push(`${name}: no input replay recorded`);
+    if (!(res?.replayBytes > 100)) errors.push(`${name}: no input replay recorded`);
     await axeScan(page, `${name} results`);
   }
   await browser.close();

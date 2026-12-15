@@ -1,9 +1,12 @@
-import { cleanName } from '../shared/scoreRules';
+import { cleanName, type BotLevel, type ScoreMode } from '../shared/scoreRules';
 import { load, save } from './storage';
 
 export { cleanName, NAME_MAX } from '../shared/scoreRules';
+export type { ScoreMode } from '../shared/scoreRules';
 
 export interface ScoreEntry {
+  /** where the lap was set; rows saved before modes existed are Time Trial */
+  mode?: ScoreMode;
   name: string;
   totalMs: number;
   bestLapMs: number;
@@ -11,6 +14,11 @@ export interface ScoreEntry {
 }
 
 export interface ScoreSubmit {
+  mode: ScoreMode;
+  /** bots: the difficulty raced */
+  difficulty?: BotLevel;
+  /** online: this player's grid seat */
+  slot?: number;
   /** the track's ruleset fingerprint the time was set under */
   ruleset: string;
   name: string;
@@ -30,7 +38,7 @@ export interface LeaderboardService {
   readonly kind: 'local' | 'global';
   /** shown in the UI */
   readonly label: string;
-  /** best times on a track under the given ruleset (sim/ruleset.ts) */
+  /** best lap per name on a track under the given ruleset (sim/ruleset.ts), fastest first */
   top(trackId: string, ruleset: string, limit?: number): Promise<ScoreEntry[]>;
   submit(trackId: string, entry: ScoreSubmit): Promise<void>;
 }
@@ -41,14 +49,20 @@ export class ScoreRejected extends Error {}
 /** Times below this can't be real for any track; a cheap sanity check. */
 export const MIN_PLAUSIBLE_MS = 10_000;
 
+const byLap = (a: ScoreEntry, b: ScoreEntry) => a.bestLapMs - b.bestLapMs || a.createdAt.localeCompare(b.createdAt);
+
 export class LocalLeaderboard implements LeaderboardService {
   readonly kind = 'local' as const;
   readonly label = 'This device';
 
   async top(trackId: string, ruleset: string, limit = 10): Promise<ScoreEntry[]> {
-    return load<ScoreEntry[]>(`lb:${trackId}:${ruleset}`, [])
-      .sort((a, b) => a.totalMs - b.totalMs)
-      .slice(0, limit);
+    const best = new Map<string, ScoreEntry>();
+    for (const e of load<ScoreEntry[]>(`lb:${trackId}:${ruleset}`, [])) {
+      const key = e.name.toLowerCase();
+      const had = best.get(key);
+      if (!had || e.bestLapMs < had.bestLapMs) best.set(key, e);
+    }
+    return [...best.values()].sort(byLap).slice(0, limit);
   }
 
   async submit(trackId: string, entry: ScoreSubmit): Promise<void> {
@@ -56,8 +70,8 @@ export class LocalLeaderboard implements LeaderboardService {
     if (!name || entry.totalMs < MIN_PLAUSIBLE_MS) throw new Error('Invalid score');
     const key = `lb:${trackId}:${entry.ruleset}`;
     const all = load<ScoreEntry[]>(key, []);
-    all.push({ name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, createdAt: new Date().toISOString() });
-    all.sort((a, b) => a.totalMs - b.totalMs);
+    all.push({ mode: entry.mode, name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, createdAt: new Date().toISOString() });
+    all.sort(byLap);
     save(key, all.slice(0, 50));
   }
 }

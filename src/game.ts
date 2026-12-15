@@ -17,10 +17,10 @@ import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSi
 import { rivalSpecs, type Difficulty } from './sim/rivals';
 import { GrandPrix } from './sim/grandPrix';
 import type { StartResult } from './sim/startBoost';
-import { createLeaderboard, cleanName, ScoreRejected } from './services/leaderboard';
+import { createLeaderboard, cleanName, ScoreRejected, type ScoreSubmit } from './services/leaderboard';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder, type Replay } from './sim/replay';
 import {
-  load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
+  formatTime, load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
   type PersonalBest, type Settings,
 } from './services/storage';
 import { buildTrack, type BuiltTrack } from './track/buildTrack';
@@ -48,6 +48,8 @@ const cssColor = (i: number) => `#${(KART_COLORS[i]?.body ?? 0xffffff).toString(
 const MAX_STEPS = 5;
 
 type Screen = 'title' | 'race' | 'finished';
+/** Where a finished run's lap goes on the leaderboard. */
+type BoardRun = Pick<ScoreSubmit, 'mode' | 'difficulty' | 'slot'>;
 /**
  * challenge: a 1-lap time trial against the leader's ghost (ui/challengeFlow.ts);
  * creator: the same against the game's creator's best lap (ui/creatorFlow.ts)
@@ -164,7 +166,7 @@ export class Game {
   private resultsShown = false;
   /** a Grand Prix in progress: every track in order, points per race */
   private gp: GrandPrix | null = null;
-  private lastResult: { totalMs: number; lapTimes: number[]; replay?: Replay } | null = null;
+  private lastResult: { totalMs: number; lapTimes: number[]; replay?: Replay; board?: BoardRun } | null = null;
   /** input replay of the current time trial, sent with the score */
   private replay: ReplayRecorder | null = null;
   private frameTimes: number[] = [];
@@ -720,7 +722,8 @@ export class Game {
     if (this.gp && mode !== 'race') this.gp = null;
     if (this.gp) this.ui.toast(`Grand Prix · Race ${this.gp.index + 1}/${this.gp.trackIds.length} · ${this.world.def.name}`, 2600);
     this.recorder.reset();
-    this.replay = mode !== 'race' ? new ReplayRecorder(this.world.def.id, this.world.ruleset) : null;
+    // every mode records: a race's best lap can go on the leaderboard too
+    this.replay = new ReplayRecorder(this.world.def.id, this.world.ruleset);
     $('#pause [data-action="restart"]').classList.toggle('hidden', mode === 'challenge' || mode === 'live');
     this.wrongWay = 0;
     this.chase.orbit = 0;
@@ -775,38 +778,91 @@ export class Game {
     this.ui.renderLeaderboard('#lb-list', entries);
   }
 
+  /** Which board entry the race being finished would make (null: challenges and the creator's runs). */
+  private boardRun(): BoardRun | null {
+    if (this.gameMode === 'timetrial') return { mode: 'tt' };
+    if (this.gameMode === 'race') return { mode: 'bots', difficulty: this.settings.difficulty };
+    if (this.gameMode === 'live') return { mode: 'online', slot: this.player.spec.gridSlot ?? 0 };
+    return null;
+  }
+
+  /**
+   * The name laps are posted under: the one the player typed, else a made-up
+   * "Racer 1234" kept on this device, so a first race still makes the board.
+   */
+  private boardName(): string {
+    if (this.settings.name) return this.settings.name;
+    let auto = load<string>('autoName', '');
+    if (!auto) {
+      auto = `Racer ${1000 + Math.floor(Math.random() * 9000)}`;
+      save('autoName', auto);
+    }
+    return auto;
+  }
+
+  /**
+   * Results: every finished race posts its best lap by itself when it beats
+   * what this name already has on the track (the ?bot autopilot waits for the
+   * button, so it never fills the real board). The name box renames.
+   */
+  private offerBoard() {
+    const run = this.lastResult;
+    if (!run?.board) return;
+    const name = this.boardName();
+    this.ui.offerBoard(name, BOT ? 'Submit time' : 'Save name');
+    const id = this.world.def.id;
+    const best = Math.min(...run.lapTimes);
+    const posted = load<{ name: string; lapMs: number } | null>(`posted:${id}:${this.world.ruleset}`, null);
+    if (!BOT && (!posted || posted.name !== name || best < posted.lapMs)) {
+      void this.postLap(name);
+    } else {
+      if (!BOT && posted) this.ui.setBoardStatus(`Your best lap here is ${formatTime(posted.lapMs)}. Beat it to post a new one.`);
+      void this.leaderboard.top(id, this.world.ruleset, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top, posted ? { name: posted.name, bestLapMs: posted.lapMs } : undefined));
+    }
+  }
+
+  /** Results' name box: post this run's lap under the typed name (and keep it). */
   private async submitScore() {
-    if (!this.lastResult) return;
     const input = $<HTMLInputElement>('#name-input');
     const name = cleanName(input.value);
     if (!name) {
-      this.ui.setSubmitStatus('Type a name first');
+      this.ui.setBoardStatus('Type a name first');
       input.focus();
       return;
     }
     this.settings.name = name;
     saveSettings(this.settings);
-    this.ui.setSubmitStatus('Saving…');
+    await this.postLap(name);
+  }
+
+  private async postLap(name: string) {
+    const run = this.lastResult;
+    if (!run?.board) return;
+    this.ui.setBoardStatus('Saving…');
     const id = this.world.def.id;
+    const ruleset = this.world.ruleset;
     const entry = {
-      ruleset: this.world.ruleset,
+      ...run.board,
+      ruleset,
       name,
-      totalMs: this.lastResult.totalMs,
-      bestLapMs: Math.min(...this.lastResult.lapTimes),
-      lapTimes: this.lastResult.lapTimes,
-      replay: this.lastResult.replay,
+      totalMs: run.totalMs,
+      bestLapMs: Math.min(...run.lapTimes),
+      lapTimes: run.lapTimes,
+      replay: run.replay,
     };
     try {
       await this.leaderboard.submit(id, entry);
-      this.ui.setSubmitStatus(
-        this.leaderboard.kind === 'local' ? 'Saved on this device' : 'Saved to the global leaderboard',
-        true,
-      );
+      const key = `posted:${id}:${ruleset}`;
+      const posted = load<{ name: string; lapMs: number } | null>(key, null);
+      if (!posted || posted.name !== name || entry.bestLapMs < posted.lapMs) save(key, { name, lapMs: entry.bestLapMs });
+      const where = this.leaderboard.kind === 'local' ? 'Saved on this device' : 'Saved to the global leaderboard';
+      this.ui.setBoardStatus(`${where} as ${name}: best lap ${formatTime(entry.bestLapMs)}.`);
     } catch (e) {
-      this.ui.setSubmitStatus(e instanceof ScoreRejected ? e.message : 'Could not save that time');
+      this.ui.setBoardStatus(e instanceof ScoreRejected ? e.message : 'Could not save that lap');
     }
-    const top = await this.leaderboard.top(id, this.world.ruleset, 8);
-    this.ui.renderLeaderboard('#results-lb', top, entry);
+    if (this.lastResult !== run) return;
+    const top = await this.leaderboard.top(id, ruleset, 8);
+    if (this.lastResult === run) this.ui.renderLeaderboard('#results-lb', top, { name, bestLapMs: entry.bestLapMs });
   }
 
   // ---------------------------------------------------------------- loop
@@ -1023,7 +1079,7 @@ export class Game {
       case 'finish': {
         this.sound.finish();
         this.screen = 'finished';
-        this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish() };
+        this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish(), board: this.boardRun() ?? undefined };
         this.replay = null;
         if (this.liveRace) {
           this.liveRace.finishedAt = Date.now();
@@ -1059,14 +1115,16 @@ export class Game {
             void this.challenge.finished(e.lapTimes[0]!, replay);
           } else if (this.gameMode === 'live') {
             this.showLiveResults();
+            this.offerBoard();
           } else if (tt) {
-            this.ui.showResults(e.totalMs, e.lapTimes, newPb, this.settings.name);
+            this.ui.showResults(e.totalMs, e.lapTimes, newPb);
+            this.offerBoard();
             const run = this.lastResult;
             const stillShowing = () => this.lastResult === run && this.screen === 'finished' && this.gameMode === 'timetrial';
             void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes[0]!, replay, stillShowing);
-            void this.leaderboard.top(this.world.def.id, this.world.ruleset, 8).then((top) => this.ui.renderLeaderboard('#results-lb', top));
           } else {
             this.showRaceResults();
+            this.offerBoard();
           }
         }, 1700);
         break;

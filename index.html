@@ -178,7 +178,7 @@
           <p>Hairpins are too tight to take flat out: lift, brake, or drift round them. Hit the orange pads for a free boost.</p>
           <h3>Boost boxes</h3>
           <p>Drive through the spinning boxes to store boosts (up to three, grab as many as you can reach). Fire one whenever you like with <b class="touch-only-inline">BOOST</b><b class="desktop-only-inline"><kbd>Shift</kbd></b>. Tap again quickly for a faster <b>X2</b>, then <b>X3</b>.</p>
-          <p><b>Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best lap. Leaderboard times come from Time Trials.</p>
+          <p><b>Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best lap. Your best lap from any race goes on the leaderboard.</p>
           <p><b>Challenge</b> your friends: send them a link or a 4-letter code. Everyone gets three tries at one lap from a standing start, racing the leader's ghost. Best lap wins after 7 days.</p>
           <button class="btn primary" data-action="close">Got it</button>
         </div>
@@ -187,6 +187,7 @@
       <div id="leaderboard" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title">
         <div class="panel">
           <h2 id="leaderboard-title">Leaderboard <small id="lb-source"></small></h2>
+          <p class="lb-note">Best laps from every race. TT = Time Trial, Bots = race against the bots, Online = a friend online.</p>
           <ol id="lb-list" class="lb"></ol>
           <button class="btn primary" data-action="close">Close</button>
         </div>
@@ -256,6 +257,7 @@
             <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" />
             <button class="btn primary" type="submit">Submit time</button>
           </form>
+          <p id="board-status" class="status" aria-live="polite"></p>
           <p id="submit-status" class="status"></p>
           <ol id="results-lb" class="lb compact"></ol>
           <div class="menu row">
