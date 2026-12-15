@@ -23,6 +23,7 @@ export function save(key: string, value: unknown): void {
 
 import type { SteerMode } from '../core/input';
 import type { Difficulty } from '../sim/rivals';
+import type { GhostLap } from '../sim/ghost';
 
 /** Volume of each sound group, 0..1. */
 export interface Volumes {
@@ -100,6 +101,54 @@ export function loadPersonalBest(trackId: string, ruleset: string): PersonalBest
 
 export function savePersonalBest(trackId: string, ruleset: string, pb: PersonalBest): void {
   save(`pb:${trackId}:${ruleset}`, pb);
+}
+
+/** A rival's best lap from an online race, kept to race again in Time Trial. */
+export interface SavedGhost {
+  name: string;
+  lap: GhostLap;
+  /** Date.now() it was saved */
+  at: number;
+}
+
+/** saved ghosts kept per track (the newest) */
+export const SAVED_GHOSTS = 5;
+
+export function loadSavedGhosts(trackId: string, ruleset: string): SavedGhost[] {
+  const list = load<SavedGhost[]>(`ghosts:${trackId}:${ruleset}`, []);
+  return Array.isArray(list) ? list.filter((g) => g && typeof g.name === 'string' && g.lap && Array.isArray(g.lap.data)) : [];
+}
+
+/** One per name: a faster lap replaces theirs; newest first, at most SAVED_GHOSTS. */
+export function addSavedGhost(trackId: string, ruleset: string, g: SavedGhost): void {
+  const list = loadSavedGhosts(trackId, ruleset);
+  const same = list.find((x) => x.name.toLowerCase() === g.name.toLowerCase());
+  if (same && same.lap.lapMs <= g.lap.lapMs) return;
+  const rest = list.filter((x) => x !== same);
+  save(`ghosts:${trackId}:${ruleset}`, [g, ...rest].slice(0, SAVED_GHOSTS));
+}
+
+/** Wins and losses against each friend in online races, by name. */
+export interface HeadToHead {
+  w: number;
+  l: number;
+}
+
+const h2hKey = (name: string) => name.trim().toLowerCase();
+
+export function loadHeadToHead(name: string): HeadToHead {
+  const all = load<Record<string, HeadToHead>>('h2h', {});
+  return all[h2hKey(name)] ?? { w: 0, l: 0 };
+}
+
+export function recordHeadToHead(name: string, won: boolean): void {
+  const all = load<Record<string, HeadToHead>>('h2h', {});
+  const k = h2hKey(name);
+  const r = all[k] ?? { w: 0, l: 0 };
+  if (won) r.w++;
+  else r.l++;
+  all[k] = r;
+  save('h2h', all);
 }
 
 export function formatTime(ms: number | null | undefined): string {

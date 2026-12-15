@@ -23,7 +23,7 @@ import { ALL_TRACKS, allTracksRuleset } from './shared/scoreRules';
 import { GhostRunner } from './render/ghostRunner';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder, type Replay } from './sim/replay';
 import {
-  load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
+  load, loadPersonalBest, loadSavedGhosts, loadSettings, recordHeadToHead, save, savePersonalBest, saveSettings,
   type PersonalBest, type Settings,
 } from './services/storage';
 import { buildTrack, type BuiltTrack } from './track/buildTrack';
@@ -83,6 +83,8 @@ interface LiveRival {
   /** the AI took over their kart */
   ai: boolean;
   tag: HTMLElement;
+  /** their race time once we know they finished (reported, or the AI's), for the finish alert */
+  doneMs: number | null;
 }
 
 /** A live race in progress (GameMode 'live'). */
@@ -778,6 +780,7 @@ export class Game {
             lastPoseAt: liveStart.countdownAt + RACE_COUNTDOWN_S * 1000,
             ai: false,
             tag: this.rivalTags[i]!,
+            doneMs: null,
           })),
           ai: false,
           outbox: [],
@@ -787,6 +790,7 @@ export class Game {
         }
       : null;
     $('#results-gp').classList.add('hidden');
+    $('#finish-gap').classList.add('hidden');
     if (this.gp && mode !== 'race') this.gp = null;
     if (this.series && mode !== 'timetrial') this.series = null;
     if (this.series) this.ui.toast(`All tracks · ${this.series.index + 1}/${this.series.trackIds.length} · ${this.world.def.name}`, 2600);
@@ -860,7 +864,7 @@ export class Game {
       const pb = this.pb.totalMs;
       pick = raceable.filter((e) => pb === null || e.totalMs < pb).pop();
     } else if (this.rungPick !== null) {
-      pick = raceable.find((e) => e.id === this.rungPick);
+      pick = [...raceable, ...this.savedEntries()].find((e) => e.id === this.rungPick);
     }
     this.setRung(pick ?? null);
     this.renderBoard();
@@ -872,6 +876,7 @@ export class Game {
     this.ui.setTitlePb(loadPersonalBest(ALL_TRACKS, ruleset).totalMs);
     $('#lb-source').textContent = '';
     $('#lb-ghost-note').textContent = '';
+    $('#lb-saved-wrap').classList.add('hidden');
     $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
     const entries = await this.leaderboard.top(ALL_TRACKS, ruleset, 10);
     if (this.setup.kind !== 'all') return;
@@ -950,10 +955,32 @@ export class Game {
         this.renderBoard();
       },
     });
-    const raceable = this.boardEntries.some((e) => e.id !== undefined);
+    // friends' best laps from online races, kept on this device (ids below 0)
+    const saved = this.savedEntries();
+    $('#lb-saved-wrap').classList.toggle('hidden', !saved.length);
+    if (saved.length) {
+      this.ui.renderLeaderboard('#lb-saved', saved, undefined, {
+        picked: rung?.id ?? null,
+        onPick: (e) => {
+          this.sound.click();
+          const off = this.rung?.id === e.id;
+          this.rungPick = off ? null : e.id!;
+          this.setRung(off ? null : e);
+          this.renderBoard();
+        },
+      });
+    }
+    const raceable = this.boardEntries.some((e) => e.id !== undefined) || saved.length > 0;
     $('#lb-ghost-note').textContent = rung
       ? `Racing ${rung.name}'s ghost${this.rungPick === 'auto' ? ', the next time above yours' : ''}. Tap Ghost to change.`
       : raceable ? 'Tap Ghost on a time to race it.' : '';
+  }
+
+  /** This track's saved ghosts as board rows: best lap, ids -1, -2, ... */
+  private savedEntries(): ScoreEntry[] {
+    return loadSavedGhosts(this.world.def.id, this.world.ruleset).map((g, i) => ({
+      id: -1 - i, name: g.name, totalMs: g.lap.lapMs, bestLapMs: g.lap.lapMs, createdAt: new Date(g.at).toISOString(),
+    }));
   }
 
   private setRung(e: ScoreEntry | null) {
@@ -963,6 +990,12 @@ export class Game {
       return;
     }
     if (this.rung?.id === e.id && this.rung.trackId === trackId) return;
+    if (e.id < 0) {
+      // a saved ghost: already here; its time is a lap, so no "you beat" on the total
+      const g = loadSavedGhosts(trackId, this.world.ruleset)[-1 - e.id];
+      this.rung = g ? { trackId, id: e.id, name: e.name, totalMs: 0, lap: g.lap } : null;
+      return;
+    }
     const rung = { trackId, id: e.id, name: e.name, totalMs: e.totalMs, lap: null as GhostLap | null };
     this.rung = rung;
     // it may land after GO: the ghost joins as soon as it's here
@@ -1094,7 +1127,10 @@ export class Game {
         : quantizeInput(BOT ? this.sim.driveLike(p0, { itemSkill: BOT_ITEM_SKILL }) : this.input.read());
     if (this.liveRace) this.feedRival(this.liveRace);
     const events = this.sim.step(dt, playerInput);
-    if (this.liveRace) this.sendPose(this.liveRace);
+    if (this.liveRace) {
+      this.sendPose(this.liveRace);
+      this.updateFinishGap(this.liveRace);
+    }
     if (recording) this.replay!.record(this.player.lastInput);
     if (this.screen !== 'title') {
       for (const e of events) this.onSimEvent(e);
@@ -1245,6 +1281,7 @@ export class Game {
         if (this.liveRace) {
           this.liveRace.finishedAt = Date.now();
           this.live.finished(e.totalMs, e.lapTimes, this.lastResult.replay);
+          this.recordHeadToHead(this.liveRace, e.totalMs);
         }
         const place = this.liveRace ? this.livePlace() : this.player.place;
         this.ui.callout(solo ? 'FINISH!' : place === 1 ? 'YOU WIN!' : `${UI.ordinal(place)}!`, 'big', 1600);
@@ -1267,6 +1304,7 @@ export class Game {
           this.ui.setRacing(false, this.touch);
           this.ui.boostVignette(false);
           this.resultsShown = true;
+          $('#results-emotes').classList.toggle('hidden', this.gameMode !== 'live');
           const replay = this.lastResult?.replay;
           // the owner's device keeps the creator's ghost up to date (time trials count their first lap)
           if (this.gameMode === 'challenge' || tt) void this.creator.offer(this.world.def.id, e.lapTimes[0]!, replay);
@@ -1362,6 +1400,42 @@ export class Game {
     if (lr.outbox.length >= POSES_PER_FRAME) {
       this.live.sendPoses(lr.outbox);
       lr.outbox = [];
+    }
+  }
+
+  /**
+   * While we're still racing: a rival who crossed the line gets a callout,
+   * then a counter of how far behind them we are (it grows until we finish).
+   */
+  private updateFinishGap(lr: LiveRace) {
+    const el = $('#finish-gap');
+    const racing = this.player.finishTime === null && this.player.race.phase === 'racing';
+    let first: LiveRival | null = null;
+    for (const rv of lr.rivals) {
+      if (rv.doneMs === null) {
+        const ms = rv.ai ? this.rivalTimeMs(rv) : this.live.slotOf(rv.seat)?.finishMs ?? null;
+        if (ms === null) continue;
+        rv.doneMs = ms;
+        if (racing) this.ui.toast(`${rv.name} finished!`, 2000);
+      }
+      if (!first || rv.doneMs < first.doneMs!) first = rv;
+    }
+    if (!racing || !first) {
+      if (!el.classList.contains('hidden')) el.classList.add('hidden');
+      return;
+    }
+    const behind = Math.max(0, this.sim.sinceGo * 1000 - first.doneMs!);
+    const text = `${first.name} finished · +${(behind / 1000).toFixed(1)} s`;
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.remove('hidden');
+  }
+
+  /** At our finish: who beat us, who we beat, for the record against each friend. */
+  private recordHeadToHead(lr: LiveRace, mineMs: number) {
+    for (const rv of lr.rivals) {
+      if (this.live.slotOf(rv.seat)?.left) continue;
+      const theirs = rv.ai ? null : this.live.slotOf(rv.seat)?.finishMs ?? null;
+      recordHeadToHead(rv.name, theirs === null || theirs > mineMs);
     }
   }
 

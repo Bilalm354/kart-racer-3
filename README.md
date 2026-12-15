@@ -190,6 +190,7 @@ Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), a
 - At the finish each phone sends its input replay through the room, and the other phones re-simulate it to check the time, the same proof the leaderboard uses.
 - If a rival drops out for 10 seconds, the AI drives their kart to the line and the result says so.
 - In the room anyone can pick the track, or switch to a **live Grand Prix** over every track (10 / 7 / 5 / 3 points). The rival's boosts and drift sparks show as they happen.
+- While you're still racing, a banner says who finished and how far behind you are. Each rival's checked best lap is kept as a ghost you can race in Time Trial, the lobby shows your record against each friend, and there are quick reactions in the lobby and on the results.
 - Alone in the lobby, **Invite Bilal** pings the game's creator with the room link.
 - After **Challenge Bilal** (from a race against Bilal's ghost or after a Time Trial), the visitor waits in a live room for 10 minutes; the ping (phone push or Discord) carries its link.
 
