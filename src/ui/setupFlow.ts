@@ -34,7 +34,7 @@ const TEXT: Record<SetupMode, { title: string; single: string; all: string; note
     single: 'One track',
     all: 'All tracks',
     notes: {
-      single: 'Just you, the clock and your best lap\'s ghost. Post a time on the leaderboard.',
+      single: 'Race your best lap\'s ghost and a time from the board, then post yours.',
       all: 'Every track back to back, one total time. Each track still counts for its own best.',
     },
   },

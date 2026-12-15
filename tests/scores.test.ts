@@ -61,7 +61,7 @@ describe('score rules', () => {
 });
 
 class FakeDb implements Db {
-  rows: (ScoreRow & { trackId: string; ruleset: string; ipHash: string; at: number; lapTimes: number[] })[] = [];
+  rows: (ScoreRow & { trackId: string; ruleset: string; ipHash: string; at: number; lapTimes: number[]; replay?: unknown })[] = [];
   async top(trackId: string, ruleset: string, limit: number) {
     return this.rows.filter((r) => r.trackId === trackId && r.ruleset === ruleset).sort((a, b) => a.totalMs - b.totalMs).slice(0, limit);
   }
@@ -69,7 +69,10 @@ class FakeDb implements Db {
     return this.rows.filter((r) => r.ipHash === ipHash && r.at > since.getTime()).length;
   }
   async insert(r: Parameters<Db['insert']>[0]) {
-    this.rows.push({ ...r, createdAt: new Date().toISOString(), at: Date.now() });
+    this.rows.push({ ...r, id: this.rows.length + 1, createdAt: new Date().toISOString(), at: Date.now() });
+  }
+  async run(id: number) {
+    return (this.rows.find((r) => r.id === id) as { trackId: string; ruleset: string; lapTimes: number[]; replay: unknown } | undefined) ?? null;
   }
 }
 
@@ -91,6 +94,22 @@ describe('/api/scores re-simulates every replay', () => {
     const db = new FakeDb();
     expect((await handleScores(real(run.lapTimes), db)).status).toBe(201);
     expect(db.rows[0]!.lapTimes).toEqual(run.lapTimes);
+  });
+
+  it('serves a board time\'s best lap as a ghost, rebuilt from its replay', async () => {
+    const db = new FakeDb();
+    await handleScores(real(run.lapTimes), db);
+    const res = await handleScores(new Request('https://x/api/scores?ghost=1'), db);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toMatch(/immutable/);
+    const { ghost } = (await res.json()) as { ghost: { lapMs: number; data: number[] } };
+    expect(ghost.lapMs).toBe(Math.min(...run.lapTimes));
+    expect(ghost.data.length).toBeGreaterThan(100);
+    expect((await handleScores(new Request('https://x/api/scores?ghost=2'), db)).status).toBe(404);
+    expect((await handleScores(new Request('https://x/api/scores?ghost=abc'), db)).status).toBe(400);
+    // a time from older rules has no ghost any more
+    db.rows[0]!.ruleset = 'old00000';
+    expect((await handleScores(new Request('https://x/api/scores?ghost=1'), db)).status).toBe(404);
   });
 
   it('rejects an edited time, and a score with no replay, with a reason', async () => {

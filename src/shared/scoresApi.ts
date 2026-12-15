@@ -8,6 +8,8 @@ import { MAX_REPLAY_BYTES, validateSubmission, type ScoreSubmission } from './sc
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
 
 export interface ScoreRow {
+  /** the stored run's id, for its ghost (GET ?ghost=id) */
+  id?: number;
   name: string;
   totalMs: number;
   bestLapMs: number;
@@ -20,6 +22,8 @@ export interface Db {
   /** how many scores this IP hash posted since the given time */
   countSince(ipHash: string, since: Date): Promise<number>;
   insert(row: ScoreSubmission & { bestLapMs: number; ipHash: string }): Promise<void>;
+  /** one stored run, with its replay, to rebuild its ghost */
+  run(id: number): Promise<{ trackId: string; ruleset: string; lapTimes: number[]; replay: unknown } | null>;
 }
 
 export const RATE_LIMITS = [
@@ -66,6 +70,7 @@ export async function handleScores(
   try {
     if (req.method === 'GET') {
       const url = new URL(req.url);
+      if (url.searchParams.has('ghost')) return await ghostOf(db, url.searchParams.get('ghost'), verify);
       const track = url.searchParams.get('track') ?? '';
       if (!Object.hasOwn(TRACK_RULES, track)) return json(400, { error: 'Unknown track' });
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
@@ -104,4 +109,23 @@ export async function handleScores(
     console.error('scores api', e);
     return json(500, { error: 'Something went wrong' });
   }
+}
+
+/**
+ * GET ?ghost=<id>: the best lap of a board time as a ghost, re-simulated here
+ * from the stored replay (so it can't be faked). A run never changes, so the
+ * answer caches for a long time; runs under older rules are gone.
+ */
+async function ghostOf(db: Db, raw: string | null, verify: VerifyReplay): Promise<Response> {
+  const id = Number(raw);
+  if (!Number.isSafeInteger(id) || id < 1) return json(400, { error: 'Bad ghost id' });
+  const run = await db.run(id);
+  if (!run || run.replay === null || run.replay === undefined || TRACK_RULES[run.trackId]?.ruleset !== run.ruleset) {
+    return json(404, { error: 'No ghost for that time' });
+  }
+  const verdict = verify(run.trackId, run.lapTimes, run.replay, { ghost: true });
+  if (!verdict.ok || !verdict.ghost) return json(404, { error: 'No ghost for that time' });
+  return json(200, { trackId: run.trackId, ruleset: run.ruleset, ghost: verdict.ghost }, {
+    'cache-control': 'public, max-age=86400, s-maxage=604800, immutable',
+  });
 }

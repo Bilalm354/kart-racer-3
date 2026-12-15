@@ -1,9 +1,13 @@
 import { cleanName } from '../shared/scoreRules';
 import { load, save } from './storage';
+import { asGhost } from './challenges';
+import type { GhostLap } from '../sim/ghost';
 
 export { cleanName, NAME_MAX } from '../shared/scoreRules';
 
 export interface ScoreEntry {
+  /** a global board time with a stored replay: its ghost can be raced */
+  id?: number;
   name: string;
   totalMs: number;
   bestLapMs: number;
@@ -33,6 +37,8 @@ export interface LeaderboardService {
   /** best times on a track under the given ruleset (sim/ruleset.ts) */
   top(trackId: string, ruleset: string, limit?: number): Promise<ScoreEntry[]>;
   submit(trackId: string, entry: ScoreSubmit): Promise<void>;
+  /** the best lap of board time `id` as a ghost, if this board keeps them */
+  ghost(trackId: string, ruleset: string, id: number): Promise<GhostLap | null>;
 }
 
 /** The server refused this score (bad name, rate limit…): show the reason, keep using the server. */
@@ -59,6 +65,11 @@ export class LocalLeaderboard implements LeaderboardService {
     all.push({ name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, createdAt: new Date().toISOString() });
     all.sort((a, b) => a.totalMs - b.totalMs);
     save(key, all.slice(0, 50));
+  }
+
+  /** this device keeps only your own best lap's ghost (game.ts), not one per board time */
+  async ghost(): Promise<GhostLap | null> {
+    return null;
   }
 }
 
@@ -93,6 +104,15 @@ export class ApiLeaderboard implements LeaderboardService {
     if (res.status >= 400 && res.status < 500 && msg) throw new ScoreRejected(msg);
     throw new Error(`scores ${res.status}`);
   }
+
+  async ghost(trackId: string, ruleset: string, id: number): Promise<GhostLap | null> {
+    const res = await fetch(`${this.base}?ghost=${id}`, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { trackId?: string; ruleset?: string; ghost?: unknown };
+    // a ghost from other rules would drive a different track
+    if (data.trackId !== trackId || data.ruleset !== ruleset) return null;
+    return asGhost(data.ghost);
+  }
 }
 
 /**
@@ -124,6 +144,15 @@ export class FallbackLeaderboard implements LeaderboardService {
       }
     }
     return this.local.top(trackId, ruleset, limit);
+  }
+
+  async ghost(trackId: string, ruleset: string, id: number): Promise<GhostLap | null> {
+    if (!this.remote || this.failed) return null;
+    try {
+      return await this.remote.ghost(trackId, ruleset, id);
+    } catch {
+      return null;
+    }
   }
 
   async submit(trackId: string, entry: ScoreSubmit): Promise<void> {

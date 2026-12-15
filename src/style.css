@@ -810,6 +810,11 @@ body.is-touch .hud-items .item-tip { display: none; }
 /* a live rival's name over their kart (game.ts updateRivalTag) */
 #rival-tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; padding: 2px 9px 2px 7px; border-radius: 10px; background: rgba(31, 42, 68, 0.78); color: #fff; font-weight: 800; font-size: 0.85rem; white-space: nowrap; display: flex; align-items: center; gap: 6px; will-change: transform; }
 #rival-tag::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--kart); border: 2px solid #fff; }
+#ghost-tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; padding: 2px 9px; border-radius: 10px; background: rgba(255, 210, 63, 0.85); color: var(--ink); font-weight: 800; font-size: 0.85rem; white-space: nowrap; will-change: transform; }
+#ghost-tag::before { content: '👻 '; }
+.ghost-pick { margin-left: 4px; padding: 1px 10px; border-radius: 999px; border: 2px solid var(--ink-2); background: transparent; color: var(--ink); font: inherit; font-size: 0.8rem; font-weight: 900; }
+.ghost-pick[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--sun); }
+.ghost-pick:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 #rival-tag::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: rgba(31, 42, 68, 0.78); }
 
 /* Pause: where you are in the race; on short landscape screens the sliders sit beside the buttons */
