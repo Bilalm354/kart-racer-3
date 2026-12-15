@@ -426,7 +426,31 @@ export class Game {
     on('[data-action="how"]', () => ui.overlay('how', true));
     on('#how [data-action="close"]', () => ui.overlay('how', false));
     on('[data-action="tt-challenge"]', () => void this.challengeFromTrial());
-    on('[data-action="settings"]', () => ui.overlay('settings', true));
+    on('[data-action="settings"]', () => {
+      $<HTMLInputElement>('#settings-name').value = this.settings.name;
+      ui.overlay('settings', true);
+    });
+    // results → Change name: Settings with the name box focused
+    on('[data-action="rename"]', () => {
+      $<HTMLInputElement>('#settings-name').value = this.settings.name;
+      ui.overlay('settings', true);
+      $<HTMLInputElement>('#settings-name').focus();
+    });
+    $('#settings-name').addEventListener('change', () => {
+      const box = $<HTMLInputElement>('#settings-name');
+      const name = cleanName(box.value);
+      box.value = name;
+      // an empty box keeps the old name: clearing it would hand the board back to "Racer 1234"
+      if (!name || name === this.settings.name) {
+        box.value = this.settings.name;
+        return;
+      }
+      this.settings.name = name;
+      saveSettings(this.settings);
+      if (this.screen === 'finished' && !$('#board-rename').classList.contains('hidden')) {
+        this.ui.setBoardStatus(`Your next better lap posts as ${name}.`);
+      }
+    });
     on('#settings [data-action="close"]', () => ui.overlay('settings', false));
     on('[data-action="resume"]', () => this.setPaused(false));
     on('[data-action="restart"]', () => this.restart());
@@ -936,11 +960,14 @@ export class Game {
     const run = this.lastResult;
     if (!run?.board) return;
     const name = this.boardName();
-    this.ui.offerBoard(name, BOT ? 'Submit time' : 'Save name');
+    // the name box only while the player is still "Racer 1234"; a named player renames in Settings
+    const named = !BOT && !!this.settings.name;
+    this.ui.offerBoard(named ? null : this.settings.name, BOT ? 'Submit time' : 'Put my name on it');
     const posted = this.posted();
     const lap = Math.min(...run.lapTimes);
     const tt = run.board.mode === 'tt';
-    const better = !posted || posted.name !== name || lap < posted.lapMs || (tt && (posted.totalMs === null || run.totalMs < posted.totalMs));
+    // a rename doesn't repost: the new name goes up with the next better time
+    const better = !posted || lap < posted.lapMs || (tt && (posted.totalMs === null || run.totalMs < posted.totalMs));
     if (!BOT && better) {
       void this.postLap(name);
       return;
@@ -950,7 +977,7 @@ export class Game {
         ? `Your best here: ${formatTime(posted.totalMs)}, best lap ${formatTime(posted.lapMs)}. Beat either to post again.`
         : `Your best lap here is ${formatTime(posted.lapMs)}. Beat it to post a new one.`);
     }
-    void this.showResultsBoard(run, posted && posted.name === name ? posted : null);
+    void this.showResultsBoard(run, posted);
   }
 
   /** What this device last posted on this track and ruleset. */
@@ -960,12 +987,13 @@ export class Game {
   }
 
   /** Under the results: the Time Trial board after a Time Trial, the Best laps board after anything else. */
-  private async showResultsBoard(run: NonNullable<Game['lastResult']>, mine: { name: string; lapMs: number; totalMs: number | null } | null) {
+  private async showResultsBoard(run: NonNullable<Game['lastResult']>, mine: { name: string; lapMs: number; totalMs: number | null } | null): Promise<ScoreEntry[] | null> {
     const board: BoardKind = run.board?.mode === 'tt' ? 'tt' : 'laps';
     const top = await this.leaderboard.top(this.world.def.id, this.world.ruleset, 8, board);
-    if (this.lastResult !== run) return;
+    if (this.lastResult !== run) return null;
     const ms = board === 'tt' ? mine?.totalMs : mine?.lapMs;
     this.ui.renderLeaderboard('#results-lb', top, mine && ms != null ? { name: mine.name, ms } : undefined, undefined, board);
+    return top;
   }
 
   /** After each track of an All tracks run: every track's time so far, the total, and what's next. */
@@ -996,7 +1024,7 @@ export class Game {
     if (series.done && !BOT && series.runs.every((r) => r.replay !== undefined)) {
       const posted = load<{ name: string; totalMs: number } | null>(`posted:${ALL_TRACKS}:${ruleset}`, null);
       const name = this.boardName();
-      if (!posted || posted.name !== name || series.totalMs < posted.totalMs) void this.submitSeries(name);
+      if (!posted || series.totalMs < posted.totalMs) void this.submitSeries(name);
       else $('#series-status').textContent = `Your best total is ${formatTime(posted.totalMs)}.`;
     }
   }
@@ -1031,10 +1059,10 @@ export class Game {
       await this.leaderboard.submit(ALL_TRACKS, entry);
       const key = `posted:${ALL_TRACKS}:${entry.ruleset}`;
       const prev = load<{ name: string; totalMs: number } | null>(key, null);
-      if (!prev || prev.name !== name || entry.totalMs < prev.totalMs) save(key, { name, totalMs: entry.totalMs });
+      if (!prev || entry.totalMs < prev.totalMs) save(key, { name, totalMs: entry.totalMs });
       const where = this.leaderboard.kind === 'local' ? 'Total saved on this device' : 'Total saved to the global All tracks board';
       $('#series-status').textContent = `${where} as ${name}.`;
-      if (!auto) $('#series-submit').classList.add('hidden');
+      if (!auto || this.settings.name) $('#series-submit').classList.add('hidden');
     } catch (e) {
       $('#series-status').textContent = e instanceof ScoreRejected ? e.message : 'Could not save that total';
     }
@@ -1134,6 +1162,11 @@ export class Game {
     }
     this.settings.name = name;
     saveSettings(this.settings);
+    // named now: the box gives way to the Change name link
+    if (!BOT) {
+      $('#submit-form').classList.add('hidden');
+      $('#board-rename').classList.remove('hidden');
+    }
     await this.postLap(name);
   }
 
@@ -1153,22 +1186,41 @@ export class Game {
       replay: run.replay,
     };
     const tt = run.board.mode === 'tt';
-    let mine = this.posted();
+    const prev = this.posted();
+    const same = prev?.name === name ? prev : null;
+    let mine: typeof prev;
+    let status: string;
     try {
       await this.leaderboard.submit(id, entry);
-      const same = mine?.name === name ? mine : null;
       mine = {
         name,
         lapMs: Math.min(entry.bestLapMs, same?.lapMs ?? Infinity),
         totalMs: tt ? Math.min(entry.totalMs, same?.totalMs ?? Infinity) : (same?.totalMs ?? null),
       };
       save(`posted:${id}:${ruleset}`, mine);
-      const where = this.leaderboard.kind === 'local' ? 'Saved on this device' : 'Saved to the global leaderboard';
-      this.ui.setBoardStatus(tt ? `${where} as ${name}: ${formatTime(entry.totalMs)}.` : `${where} as ${name}: best lap ${formatTime(entry.bestLapMs)}.`);
+      status = this.postedStatus(tt, entry, mine);
     } catch (e) {
-      this.ui.setBoardStatus(e instanceof ScoreRejected ? e.message : 'Could not save that lap');
+      status = e instanceof ScoreRejected ? e.message : 'Could not save that lap';
+      mine = same;
     }
-    if (this.lastResult === run) await this.showResultsBoard(run, mine?.name === name ? mine : null);
+    this.ui.setBoardStatus(status);
+    if (this.lastResult !== run) return;
+    const top = await this.showResultsBoard(run, mine);
+    // the board may already hold a better time under this name (another device, an older post)
+    const row = top?.find((e) => e.name === name);
+    if (row && this.lastResult === run && mine?.name === name) {
+      const boardMs = tt ? row.totalMs : row.bestLapMs;
+      const ms = tt ? entry.totalMs : entry.bestLapMs;
+      if (boardMs < ms) this.ui.setBoardStatus(`${tt ? 'Your best here' : 'Your best lap here'} stays ${formatTime(boardMs)} (${name}).`);
+    }
+  }
+
+  /** What a successful post says: "Saved" only when the time is this name's new best. */
+  private postedStatus(tt: boolean, entry: ScoreSubmit, mine: { name: string; lapMs: number; totalMs: number | null }): string {
+    const where = this.leaderboard.kind === 'local' ? 'Saved on this device' : 'Saved to the global leaderboard';
+    if (tt && mine.totalMs !== null && entry.totalMs <= mine.totalMs) return `${where} as ${mine.name}: ${formatTime(entry.totalMs)}.`;
+    if (entry.bestLapMs <= mine.lapMs) return `${where} as ${mine.name}: best lap ${formatTime(entry.bestLapMs)}.`;
+    return `Your best lap here stays ${formatTime(mine.lapMs)} (${mine.name}).`;
   }
 
   // ---------------------------------------------------------------- loop

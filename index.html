@@ -175,6 +175,11 @@
           <h2 id="settings-title">Settings</h2>
           <div class="settings-grid">
           <section>
+          <h3>Your name</h3>
+          <div class="field"><input id="settings-name" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" /></div>
+          <p class="setting-note">Shown on the leaderboards. Times you already posted keep the old name.</p>
+          </section>
+          <section>
           <h3>Sound</h3>
           <div class="sound-settings"></div>
           </section>
@@ -277,6 +282,7 @@
             <button class="btn primary" type="submit">Submit time</button>
           </form>
           <p id="board-status" class="status" aria-live="polite"></p>
+          <button class="link-btn board-rename hidden" data-action="rename" id="board-rename">Change name</button>
           <p id="submit-status" class="status"></p>
           <ol id="results-lb" class="lb compact"></ol>
           <div class="emote-bar hidden" id="results-emotes" role="group" aria-label="Reactions"></div>
