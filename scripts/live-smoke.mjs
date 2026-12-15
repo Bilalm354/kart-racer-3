@@ -1,5 +1,5 @@
-// Two fake players against a live race server: create, join, ready, relay a
-// pose frame, finish both. Used on `wrangler dev` (npm run dev in party/) and,
+// Three fake players against a live race server: create, join, ready, relay a
+// pose frame to both others, finish all three. Used on `wrangler dev` (npm run dev in party/) and,
 // after each deploy, the real worker (.github/workflows/live.yml).
 //   node scripts/live-smoke.mjs ws://127.0.0.1:8790 [origin]
 const base = process.argv[2] ?? 'ws://127.0.0.1:8790';
@@ -50,23 +50,31 @@ const b = player('B');
 await b.opened;
 b.send({ t: 'hello', name: 'Smoke B', token: token() });
 await b.wait((m) => m.t === 'room' && m.you === 1, 'room (B)');
+const c = player('C');
+await c.opened;
+c.send({ t: 'hello', name: 'Smoke C', token: token() });
+await c.wait((m) => m.t === 'room' && m.you === 2, 'room (C)');
 a.send({ t: 'ready', ready: true });
 b.send({ t: 'ready', ready: true });
+c.send({ t: 'ready', ready: true });
 const go = await a.wait((m) => m.t === 'room' && m.phase === 'countdown', 'countdown');
 
 // one pose frame from A arrives at B as is
 const frame = new Float32Array([1, 1, 0.1, 1, 0, 2, 0, 20, 0, 5]).buffer;
 a.send(frame);
-const got = await b.wait((m) => m.t === 'binary', 'pose relay');
-if (got.bytes !== frame.byteLength) throw new Error('pose frame changed in transit');
+for (const p of [b, c]) {
+  const got = await p.wait((m) => m.t === 'binary', 'pose relay');
+  if (got.bytes !== frame.byteLength) throw new Error('pose frame changed in transit');
+}
 
 await new Promise((r) => setTimeout(r, Math.max(0, go.goAt - pong.s + 200)));
 a.send({ t: 'finish', ms: 61000 });
 b.send({ t: 'finish', ms: 60500 });
+c.send({ t: 'finish', ms: 62000 });
 const done = await b.wait((m) => m.t === 'room' && m.phase === 'done', 'done');
 if (done.slots[1].finishMs !== 60500) throw new Error('finish not recorded');
-a.send({ t: 'leave' });
-b.send({ t: 'leave' });
-a.close();
-b.close();
+for (const p of [a, b, c]) {
+  p.send({ t: 'leave' });
+  p.close();
+}
 console.log(`live smoke ok: room ${code}, ${Date.now() - t0} ms`);

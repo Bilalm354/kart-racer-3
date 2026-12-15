@@ -5,12 +5,13 @@
  * storage, so a hibernated room survives), remembers which slot each
  * connection holds, and does what `handle` returns.
  *
- * Poses never pass through here: the host relays them from one slot's
- * sockets to the other's as they come.
+ * Poses never pass through here: the host relays them from each slot's
+ * sockets to every other slot's as they come.
  */
 import {
   LIVE_LAPS,
   LIVE_PLAYERS,
+  MIN_LIVE_PLAYERS,
   ROOM_IDLE_MS,
   START_LEAD_MS,
   RECONNECT_GRACE_MS,
@@ -106,7 +107,30 @@ function raceOver(s: RoomState): boolean {
   return s.slots.every((x) => !x || x.left || x.finishMs !== null);
 }
 
-const newGp = (tracks: CourseTrack[]): LiveGp => ({ tracks, index: 0, points: [0, 0], gained: [0, 0], raced: 0 });
+const zeros = () => Array.from({ length: LIVE_PLAYERS }, () => 0);
+const newGp = (tracks: CourseTrack[]): LiveGp => ({ tracks, index: 0, points: zeros(), gained: zeros(), raced: 0 });
+
+/** Rooms stored when they had 2 seats grow to today's count. */
+function grow(s: RoomState) {
+  while (s.slots.length < LIVE_PLAYERS) s.slots.push(null);
+  if (s.gp) {
+    while (s.gp.points.length < LIVE_PLAYERS) s.gp.points.push(0);
+    while (s.gp.gained.length < LIVE_PLAYERS) s.gp.gained.push(0);
+  }
+}
+
+/** Between races, a seat whose player has been gone past the grace period is given up. */
+function clearGone(s: RoomState, now: number): boolean {
+  if (s.phase !== 'lobby' && s.phase !== 'done') return false;
+  let changed = false;
+  s.slots.forEach((x, i) => {
+    if (x && (x.left || (!x.connected && x.droppedAt !== null && now - x.droppedAt > RECONNECT_GRACE_MS))) {
+      s.slots[i] = null;
+      changed = true;
+    }
+  });
+  return changed;
+}
 
 /** The race just ended: in a Grand Prix, hand out points (by reported time) and line up the next track. */
 function endRace(s: RoomState) {
@@ -129,10 +153,11 @@ function setTrack(s: RoomState, t: CourseTrack) {
   s.ruleset = t.ruleset;
 }
 
-/** Both seats taken, connected and ready: start a race. */
+/** Two or more seated, all of them connected and ready: start a race. */
 function maybeStart(s: RoomState, now: number): boolean {
+  clearGone(s, now);
   const all = s.slots.filter((x): x is Slot => !!x);
-  if (all.length < LIVE_PLAYERS || !all.every((x) => x.connected && x.ready)) return false;
+  if (all.length < MIN_LIVE_PLAYERS || !all.every((x) => x.connected && x.ready)) return false;
   // Grand Prix: on to the next track, or a fresh Grand Prix after the last
   const gp = s.gp;
   if (gp && gp.raced > gp.index) {
@@ -152,6 +177,7 @@ function maybeStart(s: RoomState, now: number): boolean {
 
 export function handle(code: string, state: RoomState | null, ev: RoomEvent, now: number): RoomResult {
   const s = state;
+  if (s) grow(s);
   const settled = s ? settle(s, now) : false;
   const out = (r: Partial<RoomResult>): RoomResult => {
     const persist = r.persist ?? settled;
@@ -184,7 +210,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
         goAt: null,
         creator: !!msg.create.creator,
         gp: msg.create.gp ? newGp(msg.create.gp) : null,
-        slots: [seat(msg.name, msg.token, msg.color), null],
+        slots: [seat(msg.name, msg.token, msg.color), ...Array.from({ length: LIVE_PLAYERS - 1 }, () => null)],
         touchedAt: now,
       };
       if (fresh.gp) setTrack(fresh, fresh.gp.tracks[0]!);
