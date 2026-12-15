@@ -2,6 +2,7 @@ import type { TrackDef } from '../track/tracks';
 import type { BoardKind } from '../services/leaderboard';
 import { UI, syncRovingTabindex, miniMap } from './ui';
 import { KartPreview } from '../render/kartPreview';
+import type { KartLook } from '../render/kartModel';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -21,6 +22,7 @@ export interface SetupHost {
   showBoard(): void;
   start(mode: SetupMode, kind: SetupKind): void;
   kartColor(): number;
+  kartLook(): KartLook;
   click(): void;
 }
 
@@ -116,9 +118,9 @@ export class SetupFlow {
     $('#setup .setup-tracks').querySelectorAll<HTMLElement>('[data-track]').forEach((c) => c.classList.toggle('current', c.dataset.track === id));
   }
 
-  /** The kart colour was picked: turn the preview into it. */
-  previewColor(i: number) {
-    this.preview.setColor(i);
+  /** The kart colour, livery or number was picked: turn the preview into it. */
+  previewKart() {
+    this.preview.setKart(this.host.kartColor(), this.host.kartLook());
   }
 
   next() {
@@ -184,7 +186,7 @@ export class SetupFlow {
     $('#setup-all-name').textContent = t.all;
     $('#setup-all-note').textContent = t.allNote;
     this.syncTrack(this.host.currentTrackId());
-    if (step === 'kart') this.preview.show(this.host.kartColor());
+    if (step === 'kart') this.preview.show(this.host.kartColor(), this.host.kartLook());
     else this.preview.hide();
     if (step === 'board') {
       // All tracks has its own board of totals only

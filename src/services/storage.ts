@@ -24,6 +24,9 @@ export function save(key: string, value: unknown): void {
 import type { SteerMode } from '../core/input';
 import type { Difficulty } from '../sim/rivals';
 import type { GhostLap } from '../sim/ghost';
+import type { Livery } from '../render/kartModel';
+
+const LIVERY_IDS: readonly Livery[] = ['none', 'stripes', 'chequers', 'flames'];
 
 /** Volume of each sound group, 0..1. */
 export interface Volumes {
@@ -41,6 +44,9 @@ export interface Settings {
   quality: 'auto' | 'high' | 'low';
   name: string;
   kartColor: number;
+  /** looks only: paint design and race number (null = none) on the player's kart */
+  kartLivery: Livery;
+  kartNumber: number | null;
   difficulty: Difficulty;
   trackId: string;
   /** Quick Race: single race or Grand Prix; Time Trial: one track or all tracks */
@@ -60,6 +66,8 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto',
   name: '',
   kartColor: 0,
+  kartLivery: 'none',
+  kartNumber: null,
   difficulty: 'easy',
   trackId: 'meadow-loop',
   raceKind: 'single',
@@ -80,7 +88,10 @@ export function loadSettings(): Settings {
   }
   // the arrow buttons were removed: anyone who picked them gets the fixed stick
   if ((legacy.steerMode as string | undefined) === 'dpad') legacy.steerMode = 'fixed';
-  return { ...DEFAULT_SETTINGS, ...legacy, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
+  const out = { ...DEFAULT_SETTINGS, ...legacy, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
+  if (!LIVERY_IDS.includes(out.kartLivery)) out.kartLivery = 'none';
+  if (out.kartNumber !== null && !(Number.isInteger(out.kartNumber) && out.kartNumber >= 1 && out.kartNumber <= 99)) out.kartNumber = null;
+  return out;
 }
 
 export function saveSettings(s: Settings): void {

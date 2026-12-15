@@ -1,5 +1,10 @@
 import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import { KART_COLORS, KartModel } from './kartModel';
+import { KART_COLORS, KartModel, type KartLook } from './kartModel';
+
+const BASE_FOV = 32;
+const DEG = Math.PI / 180;
+/** Below this width/height the camera keeps the kart's width instead of its height. */
+const FIT_ASPECT = 1.12;
 
 /**
  * The kart on the setup screen's kart step: a small canvas of its own, slowly turning,
@@ -10,9 +15,9 @@ export class KartPreview {
   private renderer: WebGLRenderer | null = null;
   private failed = false;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(32, 1, 0.1, 50);
+  private readonly camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 50);
   private kart: KartModel | null = null;
-  private color = -1;
+  private key = '';
   private raf = 0;
   private yaw = 2.4;
   private last = 0;
@@ -26,7 +31,7 @@ export class KartPreview {
     this.camera.lookAt(0, 0.45, 0);
   }
 
-  show(color: number) {
+  show(color: number, look: KartLook) {
     if (this.failed) return;
     if (!this.renderer) {
       // no WebGL to spare: the swatches still work
@@ -42,7 +47,7 @@ export class KartPreview {
       }
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     }
-    this.setColor(color);
+    this.setKart(color, look);
     cancelAnimationFrame(this.raf);
     this.last = performance.now();
     const loop = (now: number) => {
@@ -52,20 +57,31 @@ export class KartPreview {
     this.raf = requestAnimationFrame(loop);
   }
 
-  setColor(color: number) {
-    if (color === this.color && this.kart) return;
-    this.color = color;
+  setKart(color: number, look: KartLook) {
+    if (this.failed) return;
+    const key = `${color}|${look.livery}|${look.number}`;
+    if (key === this.key && this.kart) return;
+    this.key = key;
     if (this.kart) {
       this.scene.remove(this.kart.root);
       this.kart.dispose();
     }
-    this.kart = new KartModel(KART_COLORS[color] ?? KART_COLORS[0]!);
+    this.kart = new KartModel(KART_COLORS[color] ?? KART_COLORS[0]!, false, look);
     this.scene.add(this.kart.root);
   }
 
   hide() {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+  }
+
+  /** Wide canvas: frame by height. Tall canvas (a phone held upright): frame by width so the turning kart never clips. */
+  private fit(aspect: number) {
+    const tanHalf = Math.tan((BASE_FOV / 2) * DEG);
+    const half = aspect >= FIT_ASPECT ? tanHalf : (tanHalf * FIT_ASPECT) / aspect;
+    this.camera.aspect = aspect;
+    this.camera.fov = (2 * Math.atan(half)) / DEG;
+    this.camera.updateProjectionMatrix();
   }
 
   private draw(now: number) {
@@ -76,10 +92,10 @@ export class KartPreview {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     if (!w || !h) return;
-    if (this.canvas.width !== Math.round(w * r.getPixelRatio())) {
+    const ratio = r.getPixelRatio();
+    if (this.canvas.width !== Math.round(w * ratio) || this.canvas.height !== Math.round(h * ratio)) {
       r.setSize(w, h, false);
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
+      this.fit(w / h);
     }
     // a slow turn; held at a three-quarter view when motion is reduced
     if (!document.body.classList.contains('reduce-motion')) this.yaw += dt * 0.6;

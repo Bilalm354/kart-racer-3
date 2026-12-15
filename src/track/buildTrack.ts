@@ -71,7 +71,7 @@ function ribbon(
  * decals black where they're seen at a low angle; this skips the GPU's
  * generateMipmap entirely.
  */
-function canvasTexture(c: HTMLCanvasElement): CanvasTexture {
+export function canvasTexture(c: HTMLCanvasElement): CanvasTexture {
   const levels: HTMLCanvasElement[] = [c];
   let prev = c;
   while (prev.width > 1 || prev.height > 1) {

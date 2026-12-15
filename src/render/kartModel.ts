@@ -1,11 +1,12 @@
 import {
-  BoxGeometry, CanvasTexture, Float32BufferAttribute, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group,
+  BoxGeometry, CanvasTexture, PlaneGeometry, type Material, Float32BufferAttribute, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group,
   IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry,
   TorusGeometry, AdditiveBlending,
 } from 'three';
 import type { KartState } from '../sim/kartPhysics';
 import { forwardSpeed } from '../sim/kartPhysics';
 import { disposeObject3D } from './dispose';
+import { canvasTexture } from '../track/buildTrack';
 
 export interface KartColors {
   /** Chassis and helmet */
@@ -14,12 +15,109 @@ export interface KartColors {
   accent: number;
 }
 
+/** Body + trim pairs. Append only: saved picks and live rooms send the index. */
 export const KART_COLORS: KartColors[] = [
   { body: 0xff4d4d, accent: 0xffd23f },
   { body: 0x3d8bff, accent: 0xffffff },
   { body: 0x36c275, accent: 0x1f2a44 },
   { body: 0xb05cff, accent: 0x5ef0ff },
+  { body: 0xff8a1f, accent: 0x1f2a44 },
+  { body: 0xff5fa8, accent: 0xffffff },
+  { body: 0x1f2a44, accent: 0xffd23f },
+  { body: 0xa6e22e, accent: 0x1a1a1a },
+  { body: 0x14b8b0, accent: 0xfffaf0 },
+  { body: 0xf4f1ea, accent: 0xff4d4d },
 ];
+
+export const LIVERIES = ['none', 'stripes', 'chequers', 'flames'] as const;
+export type Livery = (typeof LIVERIES)[number];
+
+/** Looks only, the player's own kart: paint design on the bodywork and a race number (null = none). */
+export interface KartLook {
+  livery: Livery;
+  number: number | null;
+}
+
+const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  // mips built on the CPU: some phone GPUs make black mips for sRGB canvases
+  return canvasTexture(c);
+}
+
+/** A white roundel with the number, centred at (x, y), radius r; flip = drawn upside down. */
+function roundel(g: CanvasRenderingContext2D, n: number, x: number, y: number, r: number, flip: boolean) {
+  g.save();
+  g.translate(x, y);
+  if (flip) g.rotate(Math.PI);
+  g.fillStyle = '#ffffff';
+  g.strokeStyle = '#1f2a44';
+  g.lineWidth = r * 0.12;
+  g.beginPath();
+  g.arc(0, 0, r, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#1f2a44';
+  g.font = `900 ${Math.round(r * (n > 9 ? 1.05 : 1.3))}px Nunito, system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(n), 0, r * 0.08);
+  g.restore();
+}
+
+/**
+ * Top-face paint for the chassis or nose. On a box's top face the canvas top is the
+ * kart's rear and its left is the kart's left as seen from behind, mirrored: so
+ * anything to read from the chase camera is drawn rotated 180 degrees.
+ */
+function topPaint(w: number, h: number, colors: KartColors, look: KartLook, nose: boolean): CanvasTexture {
+  return canvasTex(w, h, (g) => {
+    g.fillStyle = css(colors.body);
+    g.fillRect(0, 0, w, h);
+    if (look.livery === 'stripes') {
+      g.fillStyle = css(colors.accent);
+      g.fillRect(w * 0.3, 0, w * 0.13, h);
+      g.fillRect(w * 0.57, 0, w * 0.13, h);
+    } else if (look.livery === 'chequers') {
+      const n = 8;
+      const sq = w / n;
+      const rows = nose ? Math.floor(h / sq) : 2;
+      // nose: all over; chassis: a band at the front
+      const y0 = nose ? 0 : h - rows * sq;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < n; c++) {
+          g.fillStyle = (r + c) % 2 ? '#1a1a1a' : '#ffffff';
+          g.fillRect(c * sq, y0 + r * sq, sq + 0.5, sq + 0.5);
+        }
+      }
+    } else if (look.livery === 'flames') {
+      // flames lick back from the front (canvas bottom) towards the rear (top)
+      const tongues = 5;
+      const reach = nose ? h * 1.1 : h * 0.55;
+      const base = h;
+      for (const [col, scale] of [['#ff7a1a', 1], [css(colors.accent), 0.62]] as const) {
+        g.fillStyle = col;
+        g.beginPath();
+        g.moveTo(0, base);
+        for (let i = 0; i < tongues; i++) {
+          const x0 = (i / tongues) * w;
+          const x1 = ((i + 1) / tongues) * w;
+          const tip = reach * scale * (i % 2 ? 0.75 : 1);
+          g.quadraticCurveTo(x0 + (x1 - x0) * 0.1, base - tip * 0.6, x0 + (x1 - x0) * 0.6, base - tip);
+          g.quadraticCurveTo(x0 + (x1 - x0) * 0.55, base - tip * 0.35, x1, base - reach * 0.12 * scale);
+        }
+        g.lineTo(w, base);
+        g.closePath();
+        g.fill();
+      }
+    }
+    if (nose && look.number !== null) roundel(g, look.number, w / 2, h * 0.52, h * 0.36, true);
+  });
+}
 
 /**
  * Most a wheel may visibly turn in one frame. A real top-speed spin is ~1.8
@@ -83,7 +181,7 @@ export class KartModel {
   private visualDrift = 0;
   private lean = 0;
 
-  constructor(colors: KartColors, ghost = false) {
+  constructor(colors: KartColors, ghost = false, look: KartLook | null = null) {
     const mat = (color: number) =>
       new MeshStandardMaterial({
         color,
@@ -109,14 +207,32 @@ export class KartModel {
       return m;
     };
 
-    // Chassis
-    add(new Mesh(new BoxGeometry(1.25, 0.32, 2.0), bodyMat), 0, 0.42, 0);
-    const nose = add(new Mesh(new BoxGeometry(1.0, 0.26, 0.7), bodyMat), 0, 0.42, 1.25);
+    // Chassis, with the livery on the top faces (what the chase camera sees)
+    const painted = look && !ghost && (look.livery !== 'none' || look.number !== null);
+    const withTop = (w: number, h: number, nose: boolean): Material | Material[] => {
+      if (!painted) return bodyMat;
+      const top = mat(0xffffff);
+      top.map = topPaint(w, h, colors, look, nose);
+      // box faces: +x, -x, +y (top), -y, +z, -z
+      return [bodyMat, bodyMat, top, bodyMat, bodyMat, bodyMat];
+    };
+    add(new Mesh(new BoxGeometry(1.25, 0.32, 2.0), withTop(160, 256, false)), 0, 0.42, 0);
+    const nose = add(new Mesh(new BoxGeometry(1.0, 0.26, 0.7), withTop(256, 180, true)), 0, 0.42, 1.25);
     nose.rotation.x = 0.18;
     add(new Mesh(new BoxGeometry(1.5, 0.14, 0.3), accentMat), 0, 0.33, 1.55); // front bumper
     // Side pods
     for (const side of [-1, 1]) {
       add(new Mesh(new BoxGeometry(0.3, 0.3, 1.0), accentMat), side * 0.74, 0.42, -0.05);
+    }
+    // Race number on both side pods
+    if (look && !ghost && look.number !== null) {
+      const num = look.number;
+      const numMat = new MeshBasicMaterial({ map: canvasTex(128, 128, (g) => roundel(g, num, 64, 64, 58, false)), transparent: true });
+      for (const side of [-1, 1]) {
+        const plane = new PlaneGeometry(0.26, 0.26);
+        plane.rotateY((side * Math.PI) / 2);
+        add(new Mesh(plane, numMat), side * 0.895, 0.42, -0.05).castShadow = false;
+      }
     }
     // Seat + engine block
     add(new Mesh(new BoxGeometry(0.75, 0.55, 0.3), darkMat), 0, 0.78, -0.55);
@@ -142,34 +258,44 @@ export class KartModel {
       arm.rotation.x = 0.5;
       add(new Mesh(new IcosahedronGeometry(0.08, 0), skinMat), side * 0.17, 0.92, 0.33);
     }
-    // Full-face helmet in the kart's colour: wrap-around visor, chin bar,
-    // twin accent stripes from brow to nape
+    // F1-style helmet in the kart's colour: a tall dome, a narrow dark visor slot
+    // with an accent brow above it, twin accent stripes from brow to nape, a small
+    // spoiler at the back of the crown and a chin bar with two air vents
     const head = new Group();
     head.position.set(0, 1.45, -0.18);
     this.body.add(head);
     const part = (m: Mesh, x = 0, y = 0, z = 0) => add(m, x, y, z, head);
     const R = 0.34;
-    const domeScale = { y: 0.96, z: 1.08 };
+    const domeScale = { x: 0.94, y: 1.04, z: 1.08 };
     const dome = part(new Mesh(new SphereGeometry(R, 14, 10), bodyMat));
-    dome.scale.set(1, domeScale.y, domeScale.z);
-    const visorMat = mat(0x1c2b4d);
-    visorMat.metalness = 0.15;
-    visorMat.roughness = 0.2;
-    // A band of a slightly larger sphere facing +Z (phi = pi/2 is +Z)
-    const visorWidth = 2.3;
-    part(new Mesh(new SphereGeometry(R * 1.1, 14, 8, Math.PI / 2 - visorWidth / 2, visorWidth, Math.PI / 2 - 0.3, 0.46), visorMat), 0, 0.02, 0);
-    part(new Mesh(new BoxGeometry(0.4, 0.12, 0.14), accentMat), 0, -0.18, 0.25); // chin bar
+    dome.scale.set(domeScale.x, domeScale.y, domeScale.z);
+    const visorMat = mat(0x141c30);
+    visorMat.metalness = 0.3;
+    visorMat.roughness = 0.15;
+    // Bands of slightly larger spheres facing +Z (phi = pi/2 is +Z; theta from the top)
+    const band = (width: number, t0: number, t1: number, m: MeshStandardMaterial, grow: number) => {
+      const b = part(new Mesh(new SphereGeometry(R * grow, 16, 3, Math.PI / 2 - width / 2, width, t0, t1 - t0), m));
+      b.scale.set(domeScale.x, domeScale.y, domeScale.z);
+    };
+    band(2.0, 1.33, 1.6, visorMat, 1.05); // the slot
+    band(2.1, 1.22, 1.33, accentMat, 1.045); // brow above it
+    // chin bar with vents
+    part(new Mesh(new BoxGeometry(0.36, 0.13, 0.16), bodyMat), 0, -0.2, 0.26);
+    for (const side of [-1, 1]) part(new Mesh(new BoxGeometry(0.07, 0.05, 0.02), darkMat), side * 0.07, -0.2, 0.345);
     for (const side of [-1, 1]) {
       // A thin band of the dome sphere, turned to run front to back over the top
       const x = side * 0.1;
       const t0 = Math.acos(-x / R);
       const half = 0.03 / R;
-      const brow = Math.PI - Math.acos(0.45); // stops above the visor
+      const brow = Math.PI - Math.acos(0.5); // starts at the visor brow
       const nape = Math.PI * 2 - Math.acos(0.3);
       const g = new SphereGeometry(R * 1.03, 14, 1, brow, nape - brow, t0 - half, 2 * half);
       g.rotateZ(Math.PI / 2);
-      part(new Mesh(g, accentMat)).scale.set(1, domeScale.y, domeScale.z);
+      part(new Mesh(g, accentMat)).scale.set(domeScale.x, domeScale.y, domeScale.z);
     }
+    // rear spoiler on the crown
+    const spoiler = part(new Mesh(new BoxGeometry(0.3, 0.035, 0.12), accentMat), 0, 0.31, -0.24);
+    spoiler.rotation.x = -0.35;
 
     // Wheels
     const makeWheel = (radius: number, width: number) => {
