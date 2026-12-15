@@ -3,6 +3,7 @@ import {
   InstancedMesh, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SphereGeometry, type Vector3,
 } from 'three';
 import type { TrackPath } from '../track/trackPath';
+import { disposeObject3D } from './dispose';
 import { addAlpineProps, type Snowfall } from './alpineScenery';
 import { addCanyonProps } from './canyonScenery';
 import { addJungleProps } from './jungleScenery';
@@ -54,6 +55,7 @@ function skyDome(top: number, horizon: number): Mesh {
 export interface Scenery {
   group: Group;
   update(time: number, camera: Vector3): void;
+  dispose(): void;
 }
 
 export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
@@ -208,6 +210,9 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
     update(time: number, camera: Vector3) {
       clouds.rotation.y = time * 0.004;
       snow?.update(time, camera);
+    },
+    dispose() {
+      disposeObject3D(group);
     },
   };
 }

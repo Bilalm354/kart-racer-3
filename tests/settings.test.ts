@@ -36,3 +36,30 @@ describe('touch steering settings', () => {
     expect(loadSettings().steerMode).toBe('floating');
   });
 });
+
+describe('saved ghosts and head-to-head', () => {
+  const lap = (ms: number) => ({ lapMs: ms, interval: 0.05, data: [0, 0, 0, 0, 0] });
+
+  it('keeps one ghost per friend (the faster) and the newest five', async () => {
+    const { addSavedGhost, loadSavedGhosts } = await import('../src/services/storage');
+    withSaved({});
+    addSavedGhost('t', 'r', { name: 'Bo', lap: lap(30000), at: 1 });
+    addSavedGhost('t', 'r', { name: 'bo', lap: lap(31000), at: 2 });
+    expect(loadSavedGhosts('t', 'r').map((g) => g.lap.lapMs)).toEqual([30000]);
+    addSavedGhost('t', 'r', { name: 'BO', lap: lap(29000), at: 3 });
+    expect(loadSavedGhosts('t', 'r').map((g) => g.lap.lapMs)).toEqual([29000]);
+    for (const n of ['A', 'B', 'C', 'D', 'E']) addSavedGhost('t', 'r', { name: n, lap: lap(40000), at: 4 });
+    expect(loadSavedGhosts('t', 'r').map((g) => g.name)).toEqual(['E', 'D', 'C', 'B', 'A']);
+    expect(loadSavedGhosts('t', 'other-ruleset')).toEqual([]);
+  });
+
+  it('counts wins and losses per friend, ignoring case', async () => {
+    const { loadHeadToHead, recordHeadToHead } = await import('../src/services/storage');
+    withSaved({});
+    recordHeadToHead('Bo', true);
+    recordHeadToHead('bo ', false);
+    recordHeadToHead('BO', true);
+    expect(loadHeadToHead('Bo')).toEqual({ w: 2, l: 1 });
+    expect(loadHeadToHead('Cy')).toEqual({ w: 0, l: 0 });
+  });
+});

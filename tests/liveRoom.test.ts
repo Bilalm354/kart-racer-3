@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  decodeFrame,
   decodePoses,
   encodePoses,
+  EMOTES,
   parseClientMsg,
   RECONNECT_GRACE_MS,
   ROOM_IDLE_MS,
@@ -14,6 +16,8 @@ import { handle, isExpired, roomView, type RoomState } from '../src/shared/liveR
 const TOK_A = 'aaaaaaaaaaaaaaaa';
 const TOK_B = 'bbbbbbbbbbbbbbbb';
 const TOK_C = 'cccccccccccccccc';
+const TOK_D = 'dddddddddddddddd';
+const TOK_E = 'eeeeeeeeeeeeeeee';
 const CREATE = { trackId: 'meadow-loop', ruleset: 'r1' };
 
 /** A tiny host: state plus the slot each connection holds, like the DO keeps. */
@@ -60,13 +64,53 @@ function racing() {
 }
 
 describe('live room', () => {
-  it('creates, lets one more in, and turns the rest away', () => {
+  it('creates, lets three more in, and turns the rest away', () => {
     const h = twoInLobby();
     expect(h.slot('a')).toBe(0);
     expect(h.slot('b')).toBe(1);
-    expect(h.send('c', { t: 'hello', name: 'Cy', token: TOK_C }).reply).toEqual({ t: 'error', error: 'full' });
+    h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
+    h.send('d', { t: 'hello', name: 'Di', token: TOK_D });
+    expect([h.slot('c'), h.slot('d')]).toEqual([2, 3]);
+    expect(h.send('e', { t: 'hello', name: 'Ed', token: TOK_E }).reply).toEqual({ t: 'error', error: 'full' });
     // a second create on the same code is refused
-    expect(h.send('d', { t: 'hello', name: 'Di', token: TOK_C, create: CREATE }).reply).toEqual({ t: 'error', error: 'taken' });
+    expect(h.send('f', { t: 'hello', name: 'Fi', token: TOK_E, create: CREATE }).reply).toEqual({ t: 'error', error: 'taken' });
+  });
+
+  it('starts once everyone seated is ready, 2 to 4 of them', () => {
+    const h = twoInLobby();
+    h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
+    h.send('a', { t: 'ready', ready: true });
+    h.send('b', { t: 'ready', ready: true });
+    expect(h.state!.phase).toBe('lobby');
+    h.send('c', { t: 'ready', ready: true });
+    expect(h.state!.phase).toBe('countdown');
+    h.tick(START_LEAD_MS + 1);
+    h.send('a', { t: 'finish', ms: 61_000 });
+    h.send('b', { t: 'finish', ms: 62_000 });
+    expect(h.state!.phase).toBe('racing');
+    h.send('c', { t: 'finish', ms: 60_000 });
+    expect(h.state!.phase).toBe('done');
+  });
+
+  it('someone long gone from the lobby does not hold up the start', () => {
+    const h = twoInLobby();
+    h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
+    h.close('c');
+    h.send('a', { t: 'ready', ready: true });
+    h.send('b', { t: 'ready', ready: true });
+    expect(h.state!.phase).toBe('lobby');
+    h.tick(RECONNECT_GRACE_MS + 1);
+    h.send('a', { t: 'ready', ready: true });
+    expect(h.state!.phase).toBe('countdown');
+    expect(h.state!.slots[2]).toBeNull();
+  });
+
+  it('a room stored with 2 seats grows to 4', () => {
+    const h = twoInLobby();
+    h.state!.slots.length = 2;
+    h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
+    expect(h.slot('c')).toBe(2);
+    expect(h.state!.slots).toHaveLength(4);
   });
 
   it('a code nobody made is missing', () => {
@@ -96,14 +140,14 @@ describe('live room', () => {
     expect(h.state!.phase).toBe('racing');
     h.send('b', { t: 'finish', ms: 60_500 });
     expect(h.state!.phase).toBe('done');
-    expect(h.state!.slots.map((s) => s!.finishMs)).toEqual([61_000, 60_500]);
+    expect(h.state!.slots.filter(Boolean).map((s) => s!.finishMs)).toEqual([61_000, 60_500]);
     const firstGo = h.state!.goAt;
     h.tick(5000);
     h.send('a', { t: 'ready', ready: true });
     h.send('b', { t: 'ready', ready: true });
     expect(h.state!.phase).toBe('countdown');
     expect(h.state!.goAt).not.toBe(firstGo);
-    expect(h.state!.slots.every((s) => s!.finishMs === null)).toBe(true);
+    expect(h.state!.slots.every((s) => !s || s.finishMs === null)).toBe(true);
   });
 
   it('keeps a dropped racer’s seat for their token, and nobody else can take it mid-race', () => {
@@ -125,11 +169,13 @@ describe('live room', () => {
 
   it('a seat left empty in the lobby can be taken after the grace time', () => {
     const h = twoInLobby();
-    h.close('b');
-    expect(h.send('c', { t: 'hello', name: 'Cy', token: TOK_C }).reply?.t).toBe('error');
-    h.tick(RECONNECT_GRACE_MS + 1);
     h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
-    expect(h.slot('c')).toBe(1);
+    h.send('d', { t: 'hello', name: 'Di', token: TOK_D });
+    h.close('b');
+    expect(h.send('e', { t: 'hello', name: 'Ed', token: TOK_E }).reply?.t).toBe('error');
+    h.tick(RECONNECT_GRACE_MS + 1);
+    h.send('e', { t: 'hello', name: 'Ed', token: TOK_E });
+    expect(h.slot('e')).toBe(1);
   });
 
   it('closes when everyone leaves, and expires when idle', () => {
@@ -152,6 +198,20 @@ describe('live room', () => {
     expect(parseClientMsg(JSON.stringify({ t: 'finish', ms: -1 }))).toBeNull();
     expect(parseClientMsg(JSON.stringify({ t: 'hello', name: '<b>Ann</b>!!', token: TOK_A }))).toEqual({ t: 'hello', name: 'bAnnb', token: TOK_A });
   });
+
+  it('takes emotes by index, relays them and keeps nothing', () => {
+    expect(parseClientMsg(JSON.stringify({ t: 'emote', e: 0 }))).toEqual({ t: 'emote', e: 0 });
+    expect(parseClientMsg(JSON.stringify({ t: 'emote', e: EMOTES.length }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'emote', e: 1.5 }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'emote', e: '<script>' }))).toBeNull();
+    const h = twoInLobby();
+    const before = JSON.stringify(h.state);
+    const r = h.send('b', { t: 'emote', e: 2 });
+    expect(r.persist).toBeFalsy();
+    expect(r.broadcast).toBeFalsy();
+    expect(r.reply).toBeUndefined();
+    expect(JSON.stringify(h.state)).toBe(before);
+  });
 });
 
 describe('pose frames', () => {
@@ -163,6 +223,15 @@ describe('pose frames', () => {
     expect(back[0]!.boostTime).toBeCloseTo(1.5);
     expect(back[0]!.boostPower).toBeCloseTo(0.8);
     expect(back[0]!.boostStrength).toBeCloseTo(1.4);
+  });
+
+  it('say which seat sent them, and reject a seat that cannot exist', () => {
+    expect(decodeFrame(encodePoses([pose(1)], 3))!.seat).toBe(3);
+    const v2 = new Float32Array([2, 1, 1, 2, 0, 3, 0.5, 20, -1, 100, 0, 0, 0, 1]).buffer;
+    expect(decodeFrame(v2)!.seat).toBeNull();
+    const bad = new Float32Array(encodePoses([pose(1)], 0));
+    bad[2] = 7;
+    expect(decodeFrame(bad.buffer)).toBeNull();
   });
 
   it('still read an older game\'s frames (no boost fields)', () => {
@@ -198,7 +267,7 @@ describe('kart colours', () => {
     h.send('b', { t: 'hello', name: 'Bo', token: TOK_B, color: 2 });
     const v = roomView(h.state!, 0);
     if (v.t !== 'room') throw new Error('not a room view');
-    expect(v.slots.map((s) => s?.color)).toEqual([2, 2]);
+    expect(v.slots.map((s) => s?.color)).toEqual([2, 2, undefined, undefined]);
   });
 
   it('an older game without a colour gets null; a bad colour is dropped', () => {
@@ -233,6 +302,19 @@ describe('changing track and live Grand Prix', () => {
     expect(h.state!.slots[0]!.ready).toBe(false);
   });
 
+  it('a Grand Prix gives 10 / 7 / 5 / 3 by finishing order', () => {
+    const h = host();
+    h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, create: { ...CREATE, gp: [T('meadow-loop'), T('dune')] } });
+    h.send('b', { t: 'hello', name: 'Bo', token: TOK_B });
+    h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
+    for (const c of ['a', 'b', 'c']) h.send(c, { t: 'ready', ready: true });
+    h.tick(START_LEAD_MS + 1);
+    h.send('a', { t: 'finish', ms: 95_000 });
+    h.send('b', { t: 'finish', ms: 90_000 });
+    h.send('c', { t: 'finish', ms: 93_000 });
+    expect(h.state!.gp).toMatchObject({ points: [5, 10, 7, 0], raced: 1 });
+  });
+
   it('a Grand Prix races each track in turn, 10 / 7 points, then starts over', () => {
     const h = host();
     h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, create: { ...CREATE, gp: [T('meadow-loop'), T('dune')] } });
@@ -241,21 +323,21 @@ describe('changing track and live Grand Prix', () => {
     expect(h.state).toMatchObject({ phase: 'countdown', trackId: 'meadow-loop' });
     h.send('a', { t: 'finish', ms: 95_000 });
     h.send('b', { t: 'finish', ms: 90_000 });
-    expect(h.state!.gp).toMatchObject({ points: [7, 10], gained: [7, 10], raced: 1, index: 0 });
+    expect(h.state!.gp).toMatchObject({ points: [7, 10, 0, 0], gained: [7, 10, 0, 0], raced: 1, index: 0 });
     // the results still show this race's track; the next starts on the next one
     expect(h.state!.trackId).toBe('meadow-loop');
     readyBoth(h);
     expect(h.state).toMatchObject({ trackId: 'dune', ruleset: 'r-dune' });
     h.send('b', { t: 'leave' });
-    expect(h.state!.gp).toMatchObject({ points: [7, 10], raced: 1 });
+    expect(h.state!.gp).toMatchObject({ points: [7, 10, 0, 0], raced: 1 });
     h.send('a', { t: 'finish', ms: 80_000 });
-    expect(h.state!.gp).toMatchObject({ points: [17, 10], raced: 2, index: 1 });
+    expect(h.state!.gp).toMatchObject({ points: [17, 10, 0, 0], raced: 2, index: 1 });
     // someone new takes the free seat: they start on 0 points; after the last race a new GP begins
     h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
-    expect(h.state!.gp!.points).toEqual([17, 0]);
+    expect(h.state!.gp!.points).toEqual([17, 0, 0, 0]);
     h.send('a', { t: 'ready', ready: true });
     h.send('c', { t: 'ready', ready: true });
-    expect(h.state!.gp).toMatchObject({ index: 0, points: [0, 0], raced: 0 });
+    expect(h.state!.gp).toMatchObject({ index: 0, points: [0, 0, 0, 0], raced: 0 });
     expect(h.state!.trackId).toBe('meadow-loop');
   });
 

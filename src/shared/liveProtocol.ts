@@ -1,5 +1,5 @@
 /**
- * Live 2-player races (docs/multiplayer-plan.md, phase 3): the messages
+ * Live races for 2 to 4 players (docs/multiplayer-plan.md, phase 3; docs/menu-plan.md, phase 4): the messages
  * between a phone and its room on the live server. Shared by the game, the
  * Cloudflare worker (party/) and scripts/dev-live.ts. No imports, so the
  * game doesn't pull in server code.
@@ -9,7 +9,9 @@
  */
 
 export const LIVE_LAPS = 3;
-export const LIVE_PLAYERS = 2;
+/** seats in a room; a race starts with 2 or more, everyone seated and ready */
+export const LIVE_PLAYERS = 4;
+export const MIN_LIVE_PLAYERS = 2;
 /** a room nobody has touched for this long closes */
 export const ROOM_IDLE_MS = 10 * 60 * 1000;
 /** time between "both ready" and GO: the game's 3 s countdown plus slack for the start message */
@@ -30,6 +32,10 @@ export const MAX_REPLAY_FRAME_BYTES = 100_000;
 export const MAX_NAME = 16;
 /** kart colours a player can pick (render/kartModel.ts KART_COLORS) */
 export const MAX_COLOR = 15;
+/** quick reactions in the lobby and on the results; a message carries the index */
+export const EMOTES = ['👍', '😂', '😮', '🔥', 'GG', '😭'] as const;
+/** one emote per this long per player; faster ones are dropped */
+export const EMOTE_GAP_MS = 600;
 
 export type RoomPhase = 'lobby' | 'countdown' | 'racing' | 'done';
 
@@ -53,8 +59,8 @@ export interface CourseTrack {
 
 /** most tracks a live Grand Prix can have */
 export const MAX_GP_TRACKS = 8;
-/** Grand Prix points for 1st and 2nd (nothing for not finishing) */
-export const LIVE_GP_POINTS = [10, 7] as const;
+/** Grand Prix points for 1st to 4th (nothing for not finishing) */
+export const LIVE_GP_POINTS = [10, 7, 5, 3] as const;
 
 /** A live Grand Prix: races every track in order, points per race. */
 export interface LiveGp {
@@ -82,6 +88,8 @@ export type ClientMsg =
    * phone re-simulates it (src/shared/verifyReplay.ts) to check the time
    */
   | { t: 'replay'; lapTimes: number[]; replay: unknown }
+  /** a reaction (index into EMOTES), relayed to everyone else, never kept */
+  | { t: 'emote'; e: number }
   | { t: 'leave' };
 
 export type LiveError =
@@ -113,6 +121,7 @@ export type ServerMsg =
   | { t: 'pong'; c: number; s: number }
   /** the rival's replay (see ClientMsg 'replay'); `goAt` says which race it was */
   | { t: 'replay'; slot: number; goAt: number | null; lapTimes: number[]; replay: unknown }
+  | { t: 'emote'; slot: number; e: number }
   | { t: 'error'; error: LiveError };
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
@@ -182,6 +191,8 @@ export function parseClientMsg(text: string): ClientMsg | null {
       if (!o.replay || typeof o.replay !== 'object') return null;
       return { t: 'replay', lapTimes: laps as number[], replay: o.replay };
     }
+    case 'emote':
+      return Number.isInteger(o.e) && (o.e as number) >= 0 && (o.e as number) < EMOTES.length ? { t: 'emote', e: o.e as number } : null;
     case 'leave':
       return { t: 'leave' };
     default:
@@ -212,35 +223,49 @@ export interface LivePose {
   boostStrength?: number;
 }
 
-/** fields per pose by frame version: 1 = position and drift, 2 = also drift charge and boost */
-const POSE_FIELDS: Record<number, number> = { 1: 8, 2: 12 };
-const POSE_VERSION = 2;
+/**
+ * Fields per pose by frame version: 1 = position and drift, 2 = also drift
+ * charge and boost, 3 = as 2 with the sender's seat in the header (rooms of
+ * up to 4: the room relays every frame to every other seat).
+ */
+const POSE_FIELDS: Record<number, number> = { 1: 8, 2: 12, 3: 12 };
+const POSE_VERSION = 3;
+/** header floats by version: [version, count] or [version, count, seat] */
+const HEADER: Record<number, number> = { 1: 2, 2: 2, 3: 3 };
 
-/** [version, count, then 12 floats per pose] as float32: 3 poses = 152 bytes. */
-export function encodePoses(poses: LivePose[]): ArrayBuffer {
+/** [3, count, seat, then 12 floats per pose] as float32: 3 poses = 156 bytes. */
+export function encodePoses(poses: LivePose[], seat = 0): ArrayBuffer {
   const f = POSE_FIELDS[POSE_VERSION]!;
-  const a = new Float32Array(2 + poses.length * f);
+  const h = HEADER[POSE_VERSION]!;
+  const a = new Float32Array(h + poses.length * f);
   a[0] = POSE_VERSION;
   a[1] = poses.length;
+  a[2] = seat;
   poses.forEach((p, i) => {
     a.set([
       p.t, p.x, p.y, p.z, p.yaw, p.speed, p.drift, p.progress,
       p.driftLevel ?? 0, p.boostTime ?? 0, p.boostPower ?? 0, p.boostStrength ?? 1,
-    ], 2 + i * f);
+    ], h + i * f);
   });
   return a.buffer;
 }
 
-/** Decodes this version's frames and older ones (a rival on an older game still shows up). */
-export function decodePoses(buf: ArrayBuffer): LivePose[] | null {
+/** Decodes a pose frame; `seat` is null for frames from an older game (2-seat rooms only). */
+export function decodeFrame(buf: ArrayBuffer): { seat: number | null; poses: LivePose[] } | null {
   if (buf.byteLength % 4 !== 0 || buf.byteLength < 8 || buf.byteLength > MAX_FRAME_BYTES) return null;
   const a = new Float32Array(buf);
   const n = a[1]!;
   const f = POSE_FIELDS[a[0]!];
-  if (!f || !Number.isInteger(n) || a.length !== 2 + n * f) return null;
+  const h = HEADER[a[0]!] ?? 2;
+  if (!f || !Number.isInteger(n) || a.length !== h + n * f) return null;
+  let seat: number | null = null;
+  if (h > 2) {
+    seat = a[2]!;
+    if (!Number.isInteger(seat) || seat < 0 || seat >= LIVE_PLAYERS) return null;
+  }
   const out: LivePose[] = [];
   for (let i = 0; i < n; i++) {
-    const o = 2 + i * f;
+    const o = h + i * f;
     const v = Array.from(a.subarray(o, o + f));
     if (!v.every(Number.isFinite)) return null;
     const d = v[6]!;
@@ -253,5 +278,10 @@ export function decodePoses(buf: ArrayBuffer): LivePose[] | null {
     }
     out.push(pose);
   }
-  return out;
+  return { seat, poses: out };
+}
+
+/** The poses of a frame (any version). */
+export function decodePoses(buf: ArrayBuffer): LivePose[] | null {
+  return decodeFrame(buf)?.poses ?? null;
 }

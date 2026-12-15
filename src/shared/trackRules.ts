@@ -5,25 +5,25 @@ export const TRACK_RULES: Record<string, TrackRule> = {
   "meadow-loop": {
     "laps": 3,
     "minLapMs": 19800,
-    "ruleset": "37d2fdef",
-    "ai": "148bd121"
+    "ruleset": "c3a411d9",
+    "ai": "eb8340cc"
   },
   "dune-canyon": {
     "laps": 3,
     "minLapMs": 19600,
-    "ruleset": "ed0a52e2",
-    "ai": "8f6bc7eb"
+    "ruleset": "e9fff037",
+    "ai": "fb2ba1a1"
   },
   "jungle-ruins": {
     "laps": 3,
     "minLapMs": 17000,
-    "ruleset": "ad4fe98b",
-    "ai": "12ae6ce8"
+    "ruleset": "8bd31e77",
+    "ai": "07f435ee"
   },
   "alpine-pass": {
     "laps": 3,
     "minLapMs": 31500,
-    "ruleset": "bd7b345b",
-    "ai": "e8abf439"
+    "ruleset": "53204ac0",
+    "ai": "c2789d04"
   }
 };

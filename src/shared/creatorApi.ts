@@ -290,7 +290,7 @@ export async function handleCreator(
     const chOpts = { salt, now: clock, newCode: opts.newCode, verify: (() => verdict) as VerifyReplay };
     // only the headers the client IP comes from (not the old content-length)
     const headers = new Headers({ 'content-type': 'application/json' });
-    for (const h of ['x-forwarded-for', 'x-real-ip']) {
+    for (const h of ['x-vercel-forwarded-for', 'x-forwarded-for', 'x-real-ip']) {
       const v = req.headers.get(h);
       if (v) headers.set(h, v);
     }

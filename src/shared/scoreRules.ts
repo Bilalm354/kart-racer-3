@@ -4,7 +4,7 @@
  * except the generated track table, so the serverless function stays tiny.
  * (Relative imports here use .js so Node can load them as ES modules.)
  */
-import { LIVE_LAPS } from './liveProtocol.js';
+import { LIVE_LAPS, LIVE_PLAYERS, MIN_LIVE_PLAYERS } from './liveProtocol.js';
 import { TRACK_RULES } from './trackRules.js';
 
 export interface TrackRule {
@@ -45,8 +45,10 @@ export interface ScoreSubmission {
   mode: ScoreMode;
   /** bots: the difficulty raced */
   difficulty?: BotLevel;
-  /** online: this player's grid seat, 0 or 1 */
+  /** online: this player's place on the grid (0-based) */
   slot?: number;
+  /** online: karts on the grid (2 to LIVE_PLAYERS) */
+  gridSize?: number;
   trackId: string;
   ruleset: string;
   name: string;
@@ -76,7 +78,12 @@ export function validateSubmission(body: unknown, rules: Record<string, TrackRul
   const difficulty = b.difficulty as BotLevel | undefined;
   if (mode === 'bots' && !BOT_LEVELS.includes(difficulty as BotLevel)) return { ok: false, error: 'Unknown difficulty' };
   const slot = b.slot as number | undefined;
-  if (mode === 'online' && slot !== 0 && slot !== 1) return { ok: false, error: 'Unknown grid seat' };
+  // older games sent no size: their online races were 2-kart
+  const gridSize = (b.gridSize ?? 2) as number;
+  if (mode === 'online') {
+    if (!Number.isInteger(gridSize) || gridSize < MIN_LIVE_PLAYERS || gridSize > LIVE_PLAYERS) return { ok: false, error: 'Unknown grid' };
+    if (!Number.isInteger(slot) || (slot as number) < 0 || (slot as number) >= gridSize) return { ok: false, error: 'Unknown grid seat' };
+  }
   const laps = b.lapTimes;
   if (
     !Array.isArray(laps) ||
@@ -100,7 +107,7 @@ export function validateSubmission(body: unknown, rules: Record<string, TrackRul
     value: {
       mode,
       ...(mode === 'bots' ? { difficulty } : {}),
-      ...(mode === 'online' ? { slot } : {}),
+      ...(mode === 'online' ? { slot, gridSize } : {}),
       trackId: b.trackId as string,
       ruleset: rule.ruleset,
       name,

@@ -184,12 +184,13 @@ Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), a
 
 ## Live races
 
-**Play a friend online** (on the title screen; online multiplayer) races a friend at the same time: two phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link; both press Ready and the room starts the countdown on both phones together.
+**Play a friend online** (on the title screen; online multiplayer) races up to 3 friends at the same time: two to four phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link; everyone presses Ready and the room starts the countdown on every phone together.
 
 - Each phone runs its own simulation and sends its kart's position 20 times a second, three at a time; the rival is drawn a quarter second behind, interpolated like a ghost. The rooms are a Cloudflare Worker with one Durable Object per room (`party/`), whose rules are shared TypeScript (`src/shared/liveRoom.ts`).
-- At the finish each phone sends its input replay through the room, and the other phone re-simulates it to check the time, the same proof the leaderboard uses.
+- At the finish each phone sends its input replay through the room, and the other phones re-simulate it to check the time, the same proof the leaderboard uses.
 - If a rival drops out for 10 seconds, the AI drives their kart to the line and the result says so.
-- Between races either player can pick the next track, or start a **live Grand Prix** over every track (10 points for a win, 7 for second). The rival's boosts and drift sparks show as they happen.
+- In the room anyone can pick the track, or switch to a **live Grand Prix** over every track (10 / 7 / 5 / 3 points). The rival's boosts and drift sparks show as they happen.
+- While you're still racing, a banner says who finished and how far behind you are. Each rival's checked best lap is kept as a ghost you can race in Time Trial, the lobby shows your record against each friend, and there are quick reactions in the lobby and on the results.
 - Alone in the lobby, **Invite Bilal** pings the game's creator with the room link.
 - After **Challenge Bilal** (from a race against Bilal's ghost or after a Time Trial), the visitor waits in a live room for 10 minutes; the ping (phone push or Discord) carries its link.
 

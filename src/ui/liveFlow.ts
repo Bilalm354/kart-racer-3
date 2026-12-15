@@ -1,12 +1,12 @@
 /**
- * Live 2-player races (docs/multiplayer-plan.md, phase 3), everything that
- * isn't driving: create or join a room, the lobby (who's in, ready, invite),
- * starting both phones together, and after the finish checking the rival's
- * time by re-simulating their replay. game.ts drives the race itself
+ * Live races for 2 to 4 players (docs/multiplayer-plan.md, phase 3), everything
+ * that isn't driving: create or join a room, the lobby (who's in, ready,
+ * invite), starting every phone together, and after the finish checking each
+ * rival's time by re-simulating their replay. game.ts drives the race itself
  * (GameMode 'live') and asks this class about the room.
  */
 import { normalizeCode, randomCode } from '../shared/challengeRules';
-import { LIVE_LAPS, type LiveError, type PublicSlot } from '../shared/liveProtocol';
+import { EMOTE_GAP_MS, EMOTES, LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, type LiveError, type PublicSlot } from '../shared/liveProtocol';
 import { cleanName } from '../shared/scoreRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { verifyReplay } from '../shared/verifyReplay';
@@ -15,18 +15,27 @@ import { LIVE_ERRORS, LiveClient, type LiveStatus, type RivalReplay, type RoomVi
 import type { LivePose } from '../shared/liveProtocol';
 import { RACE_COUNTDOWN_S } from '../sim/replay';
 import type { TrackDef } from '../track/tracks';
-import { formatTime } from '../services/storage';
-import { $ } from './ui';
+import { addSavedGhost, formatTime, loadHeadToHead } from '../services/storage';
+import { $, syncRovingTabindex, wireRadioGroup } from './ui';
 import type { UI } from './ui';
 
+export interface LiveRival {
+  /** their seat in the room */
+  seat: number;
+  /** their place on the grid */
+  gridSlot: number;
+  name: string;
+  /** the colour they picked, null if their game is older and didn't say */
+  color: number | null;
+}
+
 export interface LiveRaceStart {
-  /** this phone's grid slot, 0 or 1 */
+  /** this phone's grid slot: the room's seated players, packed in seat order */
   slot: number;
+  gridSize: number;
   /** when the countdown starts, on this device's clock (Date.now) */
   countdownAt: number;
-  rivalName: string;
-  /** the colour the rival picked, null if their game is older and didn't say */
-  rivalColor: number | null;
+  rivals: LiveRival[];
 }
 
 export interface LiveHost {
@@ -45,7 +54,7 @@ export interface LiveHost {
   startLive(start: LiveRaceStart): void;
   /** the room changed while racing or on the results (rival dropped, finished, ...) */
   roomChanged(): void;
-  rivalPoses(p: LivePose[]): void;
+  rivalPoses(p: LivePose[], seat: number): void;
   toast(text: string): void;
 }
 
@@ -60,17 +69,18 @@ const rulesetOf = (trackId: string) => TRACK_RULES[trackId]?.ruleset ?? 'dev';
 
 export class LiveFlow {
   private client: LiveClient | null = null;
-  private createTrack: string;
   /** goAt of the race we started, so a room update doesn't start it twice */
   private startedGoAt: number | null = null;
   private creating = 0;
-  private creatingGp = false;
   private lastCode = '';
   /** set while a visitor waits for the game's creator to answer a ping */
   private creatorName: string | null = null;
   /** joining a typed or linked code: what to do if no live race has it */
   private onMissing: ((code: string) => void) | null = null;
-  rival: RivalResult = { ms: null, checked: 'pending' };
+  /** each rival's finish, by seat */
+  private results = new Map<number, RivalResult>();
+  /** the seats that started the current race, in grid order */
+  private startSeats: number[] = [];
   private readonly creatorClient = new CreatorClient();
   /** the game's creator's name, once the server said (for "Invite <name>") */
   private creatorShownName: string | null = null;
@@ -78,10 +88,23 @@ export class LiveFlow {
   private invited = new Set<string>();
 
   constructor(private readonly ui: UI, private readonly host: LiveHost) {
-    this.createTrack = host.currentTrackId();
-    ui.buildTrackPicker(host.tracks, this.createTrack, (id) => (this.createTrack = id), $('.live-tracks'), 'liveTrack');
-    // between races: either racer picks the next track (or a Grand Prix)
-    ui.buildTrackPicker(host.tracks, this.createTrack, (id) => this.client?.course([this.course(id)]), $('.live-next-tracks'), 'nextTrack');
+    // in the room, before each race: anyone picks the track, or a Grand Prix
+    ui.buildTrackPicker(host.tracks, host.currentTrackId(), (id) => this.client?.course([this.course(id)]), $('.live-next-tracks'), 'nextTrack');
+    const kind = $('#live .live-kind');
+    kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
+      b.addEventListener('click', () => this.setGp(b.dataset.liveKind === 'gp')));
+    wireRadioGroup(kind);
+    // quick reactions, in the room and under the results
+    document.querySelectorAll<HTMLElement>('.emote-bar').forEach((bar) => {
+      EMOTES.forEach((e, i) => {
+        const b = document.createElement('button');
+        b.className = 'emote';
+        b.textContent = e;
+        b.setAttribute('aria-label', `Send ${e}`);
+        b.addEventListener('click', () => this.emote(i));
+        bar.appendChild(b);
+      });
+    });
     $('#live-join').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = normalizeCode($<HTMLInputElement>('#live-code').value);
@@ -106,10 +129,16 @@ export class LiveFlow {
     return this.client !== null;
   }
 
-  /** The other seat, if anyone's in it. */
-  get rivalSlot(): PublicSlot | null {
-    const v = this.view;
-    return v ? v.slots[1 - v.you] ?? null : null;
+  /** A seat's player, if anyone's in it. */
+  slotOf(seat: number): PublicSlot | null {
+    return this.view?.slots[seat] ?? null;
+  }
+
+  /** What we know of a rival's finish. */
+  result(seat: number): RivalResult {
+    let r = this.results.get(seat);
+    if (!r) this.results.set(seat, (r = { ms: null, checked: 'pending' }));
+    return r;
   }
 
   // ------------------------------------------------------------- dialog
@@ -180,22 +209,22 @@ export class LiveFlow {
     return this.host.tracks.map((t) => this.course(t.id));
   }
 
-  create(gp = false) {
+  /** A new room on the track last raced; the track (or a Grand Prix) is picked in the room. */
+  create() {
     this.creatorName = null;
     const name = this.takeName();
     if (!name) return;
     this.creating++;
-    this.creatingGp = gp;
     this.onMissing = null;
-    const first = gp ? this.host.tracks[0]!.id : this.createTrack;
-    this.connect(randomCode(), name, { trackId: first, ruleset: rulesetOf(first), ...(gp ? { gp: this.gpCourse() } : {}) });
+    const first = this.host.currentTrackId();
+    this.connect(randomCode(), name, { trackId: first, ruleset: rulesetOf(first) });
   }
 
-  /** Lobby → Grand Prix: all tracks (or back to single races on the current one). */
-  toggleGp() {
+  /** Room → Single race / Grand Prix (all tracks). */
+  setGp(on: boolean) {
     const v = this.view;
-    if (!v || !this.client) return;
-    this.client.course(v.gp ? [this.course(this.nextTrack(v))] : this.gpCourse());
+    if (!v || !this.client || !!v.gp === on) return;
+    this.client.course(on ? this.gpCourse() : [this.course(this.nextTrack(v))]);
   }
 
   /** Lobby → Invite <creator>: ping the game's creator with this room's link. */
@@ -245,8 +274,13 @@ export class LiveFlow {
     this.status('Connecting…');
     this.client = new LiveClient(code, { name, color: this.host.kartColor(), create }, {
       room: (v) => this.onRoom(v),
-      poses: (p) => this.host.rivalPoses(p),
+      poses: (p, seat) => {
+        // an older game's frames say no seat: in a 2-player race it's the other one
+        const from = seat ?? (this.startSeats.length === 2 ? this.startSeats.find((x) => x !== this.view?.you) : undefined);
+        if (from !== undefined && from !== this.view?.you) this.host.rivalPoses(p, from);
+      },
       replay: (r) => this.onReplay(r),
+      emote: (slot, e) => this.showEmote(slot, e),
       status: (s) => this.onStatus(s),
       error: (e) => this.onError(e),
     });
@@ -265,7 +299,7 @@ export class LiveFlow {
   private onError(e: LiveError | 'busy') {
     // a new code collided with a room in use: just pick another
     if (e === 'taken' && this.creating > 0 && this.creating < 4) {
-      this.create(this.creatingGp);
+      this.create();
       return;
     }
     this.client?.close();
@@ -291,18 +325,27 @@ export class LiveFlow {
     // both phones started a race: go!
     if (v.phase === 'countdown' && v.goAt !== null && v.goAt !== this.startedGoAt && !this.needsReload(v)) {
       this.startedGoAt = v.goAt;
-      this.rival = { ms: null, checked: 'pending' };
+      this.results.clear();
+      this.startSeats = v.slots.flatMap((x, i) => (x ? [i] : []));
       this.ui.overlay('live', false);
       this.host.startLive({
-        slot: v.you,
+        slot: this.startSeats.indexOf(v.you),
+        gridSize: this.startSeats.length,
         countdownAt: this.client!.toLocal(v.goAt) - RACE_COUNTDOWN_S * 1000,
-        rivalName: v.slots[1 - v.you]?.name ?? 'Rival',
-        rivalColor: v.slots[1 - v.you]?.color ?? null,
+        rivals: this.startSeats.filter((i) => i !== v.you).map((i) => ({
+          seat: i,
+          gridSlot: this.startSeats.indexOf(i),
+          name: v.slots[i]?.name ?? 'Rival',
+          color: v.slots[i]?.color ?? null,
+        })),
       });
       return;
     }
-    const rival = v.slots[1 - v.you];
-    if (rival?.finishMs != null && this.rival.checked === 'pending') this.rival.ms = rival.finishMs;
+    for (const seat of this.startSeats) {
+      const x = v.slots[seat];
+      const r = seat === v.you ? null : this.result(seat);
+      if (r && x?.finishMs != null && r.checked === 'pending') r.ms = x.finishMs;
+    }
     if (this.startedGoAt !== null && v.goAt === this.startedGoAt && (v.phase === 'racing' || v.phase === 'countdown' || v.phase === 'done')) {
       this.host.roomChanged();
     }
@@ -326,13 +369,18 @@ export class LiveFlow {
     meta.querySelectorAll('span')[1]!.textContent = gp
       ? `Race ${round} of ${gp.tracks.length}: ${track} · ${v.laps} laps`
       : `${track} · ${v.laps} laps`;
-    // next race: the track picker shows the room's choice; Grand Prix is a toggle
+    // next race: Single race on the picked track, or a Grand Prix of every track
     document.querySelectorAll('#live .live-next-tracks .track-card').forEach((c) => {
       c.setAttribute('aria-checked', String(!gp && (c as HTMLElement).dataset.nextTrack === next));
     });
-    const gpBtn = $('#live [data-action="live-gp"]');
-    gpBtn.setAttribute('aria-pressed', String(!!gp));
-    gpBtn.textContent = gp ? 'Grand Prix on: tap for single races' : 'Grand Prix: all tracks';
+    const kind = $('#live .live-kind');
+    kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
+      b.setAttribute('aria-checked', String((b.dataset.liveKind === 'gp') === !!gp)));
+    syncRovingTabindex(kind);
+    $('#live-kind-note').textContent = gp
+      ? `Every track in turn. Points per race: ${LIVE_GP_POINTS.join(' / ')}.`
+      : 'Anyone in the room can change the track.';
+    $('#live .live-next-wrap').classList.toggle('hidden', !!gp);
     const standings = $('#live-gp');
     standings.classList.toggle('hidden', !gp || gp.raced === 0);
     standings.innerHTML = '';
@@ -354,22 +402,28 @@ export class LiveFlow {
           standings.appendChild(li);
         });
     }
-    // invite the game's creator while the other seat is empty (not from the creator's own device)
+    // invite the game's creator while there's a free seat (not from the creator's own device)
     const inviteBtn = $('#live-invite-creator');
-    const canInvite = !v.slots[1 - v.you] && !v.creator && creatorKey() === null;
+    const seated = v.slots.filter(Boolean).length;
+    const canInvite = seated < LIVE_PLAYERS && !v.creator && creatorKey() === null;
     inviteBtn.classList.toggle('hidden', !canInvite);
     inviteBtn.textContent = this.invited.has(v.code) ? 'Invited ✓' : `Invite ${this.creatorShownName ?? 'the creator'}`;
     inviteBtn.toggleAttribute('disabled', this.invited.has(v.code));
     if (canInvite && this.creatorShownName === null) void this.loadCreatorName(v.trackId);
     const list = $('#live-players');
     list.innerHTML = '';
+    let firstEmpty = true;
     v.slots.forEach((s, i) => {
       const li = document.createElement('li');
       const n = document.createElement('span');
       const st = document.createElement('span');
       st.className = 'state';
       if (!s) {
-        n.textContent = 'Waiting for a friend…';
+        // one line asks for a friend; the other free seats stay quiet
+        if (!firstEmpty) return;
+        firstEmpty = false;
+        n.textContent = seated === 1 ? 'Waiting for a friend…' : `Room for ${LIVE_PLAYERS - seated} more`;
+        li.className = 'open';
         st.textContent = '';
       } else {
         n.textContent = i === v.you ? `${s.name} (you)` : s.name;
@@ -380,6 +434,15 @@ export class LiveFlow {
         n.prepend(dot);
         st.textContent = !s.connected ? 'away' : s.ready ? 'ready' : 'not ready';
         if (s.connected && s.ready) st.classList.add('ok');
+        // your record against this friend, from past online races on this device
+        const h = i === v.you ? null : loadHeadToHead(s.name);
+        if (h && h.w + h.l > 0) {
+          const rec = document.createElement('small');
+          rec.className = 'h2h';
+          rec.textContent = `you ${h.w}-${h.l}`;
+          rec.title = `Your record against ${s.name}: ${h.w} won, ${h.l} lost`;
+          n.appendChild(rec);
+        }
       }
       if (i === v.you) li.setAttribute('aria-current', 'true');
       li.append(n, st);
@@ -393,14 +456,17 @@ export class LiveFlow {
       return;
     }
     ready.textContent = me?.ready ? 'Not ready' : 'Ready';
-    const other = v.slots[1 - v.you];
+    const others = v.slots.filter((x, i): x is PublicSlot => !!x && i !== v.you);
     if (!setStatus) return;
-    if (!other && this.invited.has(v.code)) return;
+    if (!others.length && this.invited.has(v.code)) return;
+    const away = others.find((o) => !o.connected);
+    const waiting = others.filter((o) => !o.ready).map((o) => o.name);
     this.status(
-      !other && this.creatorName ? `Waiting for ${this.creatorName} to join live (up to 10 minutes). Your challenge is saved either way.`
-      : !other ? `Send ${v.code} to a friend: Invite shares a link.`
-        : !other.connected ? `${other.name} is away. Waiting for them to come back…`
-          : me?.ready ? `Waiting for ${other.name}…` : 'Press Ready when you are.',
+      !others.length && this.creatorName ? `Waiting for ${this.creatorName} to join live (up to 10 minutes). Your challenge is saved either way.`
+      : !others.length ? `Send ${v.code} to friends: Invite shares a link. Up to ${LIVE_PLAYERS} can race.`
+        : away ? `${away.name} is away. Waiting for them to come back…`
+          : me?.ready ? (waiting.length ? `Waiting for ${nameList(waiting)}…` : 'Starting…')
+            : `Press Ready when you are. The race starts when everyone is ready${seated < LIVE_PLAYERS ? `; ${LIVE_PLAYERS - seated} more can still join` : ''}.`,
     );
   }
 
@@ -495,27 +561,70 @@ export class LiveFlow {
     if (replay) this.client?.sendReplay(lapTimes, replay);
   }
 
+  private lastEmoteAt = 0;
+
+  /** Send a reaction to everyone in the room (and show it here too). */
+  emote(e: number) {
+    const v = this.view;
+    if (!v || !this.client || Date.now() - this.lastEmoteAt < EMOTE_GAP_MS) return;
+    this.lastEmoteAt = Date.now();
+    this.client.emote(e);
+    this.showEmote(v.you, e);
+  }
+
+  private showEmote(slot: number, e: number) {
+    const v = this.view;
+    const emote = EMOTES[e];
+    if (!v || !emote) return;
+    const name = slot === v.you ? 'You' : v.slots[slot]?.name ?? 'Rival';
+    const pop = document.createElement('div');
+    pop.className = 'emote-pop';
+    const n = document.createElement('span');
+    n.textContent = name;
+    const b = document.createElement('b');
+    b.textContent = emote;
+    pop.append(n, b);
+    const box = $('#emote-pops');
+    box.appendChild(pop);
+    while (box.children.length > 4) box.firstElementChild!.remove();
+    window.setTimeout(() => pop.remove(), 2600);
+  }
+
   private onReplay(r: RivalReplay) {
     const v = this.view;
-    if (!v || r.goAt !== this.startedGoAt || r.slot === v.you) return;
+    const grid = this.startSeats.indexOf(r.slot);
+    if (!v || r.goAt !== this.startedGoAt || r.slot === v.you || grid < 0) return;
+    const size = this.startSeats.length;
     // after the frame that showed the results: re-simulating takes a moment
     window.setTimeout(() => {
-      const verdict = verifyReplay(v.trackId, r.lapTimes, r.replay, { laps: LIVE_LAPS, grid: { size: 2, slot: r.slot } });
-      this.rival = verdict.ok ? { ms: verdict.totalMs, checked: 'ok' } : { ms: this.rival.ms, checked: 'bad' };
+      const verdict = verifyReplay(v.trackId, r.lapTimes, r.replay, { laps: LIVE_LAPS, grid: { size, slot: grid }, ghost: true });
+      const res = this.result(r.slot);
+      this.results.set(r.slot, verdict.ok ? { ms: verdict.totalMs, checked: 'ok' } : { ms: res.ms, checked: 'bad' });
+      // their best lap joins your saved ghosts for this track (Time Trial can race it)
+      const name = v.slots[r.slot]?.name;
+      if (verdict.ok && verdict.ghost && name) addSavedGhost(v.trackId, v.ruleset, { name, lap: verdict.ghost, at: Date.now() });
       this.host.roomChanged();
     }, 50);
   }
 
-  /** One line under the results about the rival's time. */
-  resultNote(rivalName: string, ai: boolean): string {
-    if (ai) return `${rivalName} lost connection, so the AI finished for them.`;
-    if (this.rivalSlot?.left) return `${rivalName} left the race.`;
-    if (this.rival.checked === 'ok') return `${rivalName}'s ${formatTime(this.rival.ms)} checked ✓`;
-    if (this.rival.checked === 'bad') return `${rivalName}'s time didn't check out, so it doesn't count.`;
-    return this.rival.ms === null ? `Waiting for ${rivalName} to finish…` : `Checking ${rivalName}'s time…`;
+  /** One line per rival under the results about their time. */
+  resultNote(rivals: { seat: number; name: string; ai: boolean }[]): string {
+    return rivals.map(({ seat, name, ai }) => {
+      const r = this.result(seat);
+      if (ai) return `${name} lost connection, so the AI finished for them.`;
+      if (this.slotOf(seat)?.left) return `${name} left the race.`;
+      if (r.checked === 'ok') return `${name}'s ${formatTime(r.ms)} checked ✓`;
+      if (r.checked === 'bad') return `${name}'s time didn't check out, so it doesn't count.`;
+      return r.ms === null ? `Waiting for ${name} to finish…` : `Checking ${name}'s time…`;
+    }).join(' ');
   }
 
   private status(text: string) {
     $('#live-status').textContent = text;
   }
+}
+
+/** "Ann", "Ann and Bo", "Ann, Bo and Cy" */
+function nameList(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }

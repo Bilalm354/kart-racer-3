@@ -52,8 +52,11 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 
 /** Client IP as Vercel reports it. Only its salted hash is ever stored. */
 export function clientIp(req: Request): string {
-  const fwd = req.headers.get('x-forwarded-for');
-  return (fwd?.split(',')[0] ?? req.headers.get('x-real-ip') ?? 'unknown').trim();
+  const raw =
+    req.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip')?.trim() ||
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  return raw || 'unknown';
 }
 
 export async function hashIp(ip: string, salt: string): Promise<string> {
@@ -62,11 +65,11 @@ export async function hashIp(ip: string, salt: string): Promise<string> {
 }
 
 /** How to re-run a submission's replay: its laps, plus the bots or the grid seat its mode raced with. */
-export function verifyOptionsFor(v: Pick<ScoreSubmission, 'mode' | 'difficulty' | 'slot' | 'lapTimes'>): RunReplayOptions {
+export function verifyOptionsFor(v: Pick<ScoreSubmission, 'mode' | 'difficulty' | 'slot' | 'gridSize' | 'lapTimes'>): RunReplayOptions {
   return {
     laps: v.lapTimes.length,
     ...(v.mode === 'bots' ? { rivals: v.difficulty } : {}),
-    ...(v.mode === 'online' ? { grid: { size: 2, slot: v.slot ?? 0 } } : {}),
+    ...(v.mode === 'online' ? { grid: { size: v.gridSize ?? 2, slot: v.slot ?? 0 } } : {}),
   };
 }
 

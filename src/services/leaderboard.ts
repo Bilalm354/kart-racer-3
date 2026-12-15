@@ -24,8 +24,9 @@ export interface ScoreSubmit {
   mode: ScoreMode;
   /** bots: the difficulty raced */
   difficulty?: BotLevel;
-  /** online: this player's grid seat */
+  /** online: this player's place on the grid, and the karts on it */
   slot?: number;
+  gridSize?: number;
   /** the track's ruleset fingerprint the time was set under */
   ruleset: string;
   name: string;

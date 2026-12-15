@@ -207,7 +207,8 @@ export class Input {
     const range = this.range;
     const dx = Math.max(-range, Math.min(range, dxPx));
     // a small dead zone, then a slightly curved response for fine control
-    const raw = dx / range;
+    // full lock at 85% of the throw, so a hard push really is full lock (tight drifts need it)
+    const raw = Math.max(-1, Math.min(1, dx / (range * 0.85)));
     const dead = Math.abs(raw) < 0.08 ? 0 : raw;
     this.touchSteer = Math.sign(dead) * Math.pow(Math.abs(dead), 1.3);
     knob.style.transform = `translate(calc(-50% + ${dx}px), -50%)`;
