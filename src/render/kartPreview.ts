@@ -3,10 +3,12 @@ import { KART_COLORS, KartModel } from './kartModel';
 
 /**
  * The kart on the setup screen's kart step: a small canvas of its own, slowly turning,
- * so you see the colour you pick. Its renderer only exists while the step shows.
+ * so you see the colour you pick. One renderer for the page's life (making and dropping
+ * WebGL contexts on every visit runs out of them); it only draws while the step shows.
  */
 export class KartPreview {
   private renderer: WebGLRenderer | null = null;
+  private failed = false;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(32, 1, 0.1, 50);
   private kart: KartModel | null = null;
@@ -25,11 +27,18 @@ export class KartPreview {
   }
 
   show(color: number) {
+    if (this.failed) return;
     if (!this.renderer) {
+      // no WebGL to spare: the swatches still work
+      if (!this.canvas.getContext('webgl2', { antialias: true, alpha: true })) {
+        this.failed = true;
+        return;
+      }
       try {
         this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
       } catch {
-        return; // no WebGL to spare: the swatches still work
+        this.failed = true;
+        return;
       }
       this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     }
@@ -57,11 +66,6 @@ export class KartPreview {
   hide() {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    if (this.renderer) {
-      this.renderer.dispose();
-      this.renderer.forceContextLoss();
-      this.renderer = null;
-    }
   }
 
   private draw(now: number) {
