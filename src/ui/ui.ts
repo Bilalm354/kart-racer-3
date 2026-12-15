@@ -451,11 +451,16 @@ export class UI {
     }
   }
 
-  /** Results: the name box for the leaderboard (`button` = its label), status and board cleared. */
-  offerBoard(name: string, button: string) {
-    $<HTMLInputElement>('#name-input').value = name;
+  /**
+   * Results: status and board cleared, then either the name box (`name` = its
+   * text, `button` = its label) or, for a player who already has a name (null),
+   * only a "Change name" link to Settings.
+   */
+  offerBoard(name: string | null, button: string) {
+    $<HTMLInputElement>('#name-input').value = name ?? '';
     $('#submit-form button').textContent = button;
-    $('#submit-form').classList.remove('hidden');
+    $('#submit-form').classList.toggle('hidden', name === null);
+    $('#board-rename').classList.toggle('hidden', name !== null);
     $('#board-status').textContent = '';
     $('#submit-status').textContent = '';
     $('#results-lb').innerHTML = '';
@@ -464,6 +469,7 @@ export class UI {
   /** Results with nothing for the leaderboard (challenges, the creator's lap). */
   private hideBoard() {
     $('#submit-form').classList.add('hidden');
+    $('#board-rename').classList.add('hidden');
     $('#board-status').textContent = '';
     $('#results-lb').innerHTML = '';
   }

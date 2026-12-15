@@ -52,6 +52,8 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   if (fullRace) await serveScores(page, name);
+  // no scores server in a short run: answer like a deploy without a database, not a 502
+  else await page.route('**/api/scores**', (r) => r.fulfill({ json: { configured: false } }));
   await page.goto(`${base}?test&bot`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
   await page.waitForTimeout(2500);
@@ -220,6 +222,47 @@ async function phoneDrive() {
 }
 
 /** Menus work from the keyboard alone, dialogs manage focus, and axe finds nothing serious. */
+/**
+ * Results naming: an unnamed player gets the name box, a named one only a
+ * "Change name" link to Settings; a slower lap never says "Saved".
+ */
+async function resultsNaming() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const page = await browser.newPage({ viewport: { width: 400, height: 860 } });
+  page.on('pageerror', (e) => errors.push(`naming: ${e.message}`));
+  const fail = (msg) => errors.push(`naming: ${msg}`);
+  await page.goto(`${base}?test`);
+  await page.waitForFunction(() => window.__game && !document.querySelector('#title').classList.contains('hidden'));
+  const finish = (name, lapMs) => page.evaluate(async ({ name, lapMs }) => {
+    const g = window.__game;
+    g.settings.name = name;
+    g.lastResult = { board: { mode: 'bots', difficulty: 'normal' }, lapTimes: [lapMs + 1000, lapMs, lapMs + 2000], totalMs: 3 * lapMs + 3000 };
+    g.screen = 'finished';
+    g.ui.show('results');
+    g.offerBoard();
+    await new Promise((r) => setTimeout(r, 800));
+  }, { name, lapMs });
+  const shown = (sel) => page.evaluate((sel) => !document.querySelector(sel).classList.contains('hidden'), sel);
+  const status = () => page.textContent('#board-status');
+  await finish('', 30000);
+  if (!(await shown('#submit-form')) || (await shown('#board-rename'))) fail('an unnamed player should get the name box on results');
+  await axeScan(page, 'results: name box');
+  await page.fill('#name-input', 'Namey');
+  await page.click('#submit-form button');
+  await page.waitForFunction(() => /Namey/.test(document.querySelector('#board-status').textContent));
+  if ((await shown('#submit-form')) || !(await shown('#board-rename'))) fail('after naming, the box should give way to Change name');
+  await finish('Namey', 31000);
+  if (await shown('#submit-form')) fail('a named player should not see the name box');
+  if (/Saved/.test(await status())) fail(`a slower lap said "${await status()}"`);
+  await page.click('#board-rename');
+  await page.waitForSelector('#settings:not(.hidden)');
+  if ((await page.evaluate(() => document.activeElement?.id)) !== 'settings-name') fail('Change name should focus the Settings name box');
+  await page.fill('#settings-name', 'Renamed');
+  await page.press('#settings-name', 'Tab');
+  if ((await page.evaluate(() => window.__game.settings.name)) !== 'Renamed') fail('the Settings name box did not save');
+  await browser.close();
+}
+
 async function keyboardAndA11y() {
   const browser = await chromium.launch({ args: GL_ARGS });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -849,6 +892,7 @@ async function allTracksTrial() {
 const only = process.env.ONLY;
 if (!only) {
   await keyboardAndA11y();
+  await resultsNaming();
   await pwa();
   await randomAndGrandPrix();
   await allTracksTrial();
