@@ -531,6 +531,21 @@ async function challenge() {
   if (!boardGhost.shown || boardGhost.tag !== 'Rival bot') fail(`board ghost not raced: ${JSON.stringify(boardGhost)}`);
   await dee.screenshot({ path: `${out}tt-board-ghost.png` });
   console.log('board ghost', boardGhost);
+  // a friend's ghost saved from an online race shows under the board and can be raced
+  await dee.evaluate(() => {
+    const g = window.__game;
+    localStorage.setItem(`kart-racer:ghosts:${g.world.def.id}:${g.world.ruleset}`, JSON.stringify([{ name: 'Friend', lap: g.rung.lap, at: Date.now() }]));
+    g.toTitle();
+  });
+  await dee.tap('#title [data-action="timetrial"]');
+  await dee.waitForSelector('#lb-saved .ghost-pick', { timeout: 10000 }).catch(() => fail('saved ghosts not listed in Time Trial'));
+  await axeScan(dee, 'setup: time trial with saved ghosts');
+  await dee.tap('#lb-saved .ghost-pick');
+  await dee.tap('#setup [data-action="go"]');
+  await dee.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
+  await dee.waitForTimeout(2500);
+  const savedTag = await dee.textContent('#ghost-tag');
+  if (savedTag !== 'Friend') fail(`saved ghost not raced: tag "${savedTag}"`);
   await browser.close();
   api.kill();
 }
@@ -566,6 +581,12 @@ async function liveRace() {
   const open = async (who, options, query) => {
     const ctx = await browser.newContext(options);
     const page = await ctx.newPage();
+    // each racer has a name (joining by link uses the saved one)
+    await page.addInitScript((n) => {
+      const k = 'kart-racer:settings';
+      const saved = JSON.parse(localStorage.getItem(k) ?? '{}');
+      if (!saved.name) localStorage.setItem(k, JSON.stringify({ ...saved, name: n }));
+    }, who[0].toUpperCase() + who.slice(1));
     // Cy tries codes that aren't challenges: the browser logs those 404s
     page.on('console', (m) => { if (m.type() === 'error' && !(who === 'cy' && /status of 404/.test(m.text()))) errors.push(`live ${who}: ${m.text()}`); });
     page.on('pageerror', (e) => errors.push(`live ${who}: ${e.message}`));
@@ -645,6 +666,10 @@ async function liveRace() {
     await Promise.all([ada, bo, di].map((p) => p.waitForFunction((id) => window.__game.world.def.id === id, other, { timeout: 10000 })))
       .catch(() => fail('changing track in the live lobby did not reach both phones'));
     await axeScan(ada, 'live lobby with players');
+    // a reaction from Bo pops up on Ada's screen
+    await bo.tap('#live .emote-bar .emote');
+    await ada.waitForFunction(() => [...document.querySelectorAll('#emote-pops .emote-pop')].some((p) => p.textContent.includes('👍')), null, { timeout: 5000 })
+      .catch(() => fail('an emote did not reach the other lobby'));
     await ada.click('[data-action="live-ready"]');
     await bo.tap('[data-action="live-ready"]');
     await di.click('[data-action="live-ready"]');
@@ -697,6 +722,11 @@ async function liveRace() {
     await bo.screenshot({ path: `${out}live-racing-phone.png` });
 
     if (process.env.FULL === '1') {
+      // whoever is still racing when someone finishes gets the finish alert
+      await Promise.all([ada, bo, di].map((p) => p.evaluate(() => {
+        const el = document.querySelector('#finish-gap');
+        new MutationObserver(() => { if (!el.classList.contains('hidden')) window.__sawGap = el.textContent; }).observe(el, { attributes: true, childList: true });
+      })));
       for (const [p, who] of [[ada, 'ada'], [bo, 'bo'], [di, 'di']]) {
         await p.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
         await p.waitForFunction(() => /checked|didn't/.test(document.querySelector('#submit-status').textContent), null, { timeout: 60000 }).catch(() => {});
@@ -706,6 +736,17 @@ async function liveRace() {
         await p.screenshot({ path: `${out}live-results-${who}.png` });
       }
       await axeScan(ada, 'live results');
+      const gaps = await Promise.all([ada, bo, di].map((p) => p.evaluate(() => window.__sawGap ?? null)));
+      console.log('live finish alerts', gaps);
+      if (gaps.filter(Boolean).length < 2) fail(`finish alerts: ${JSON.stringify(gaps)}`);
+      // each rival's checked replay became a saved ghost, and the record against them counts
+      const kept = await ada.evaluate(() => ({
+        ghosts: Object.keys(localStorage).filter((k) => k.startsWith('kart-racer:ghosts:')).map((k) => JSON.parse(localStorage.getItem(k)).length),
+        h2h: JSON.parse(localStorage.getItem('kart-racer:h2h') ?? '{}'),
+      }));
+      console.log('live kept', JSON.stringify(kept));
+      if (kept.ghosts[0] !== 2 || Object.keys(kept.h2h).length !== 2) fail(`saved ghosts / head-to-head: ${JSON.stringify(kept)}`);
+      if (await ada.$('#results-emotes.hidden')) fail('no reactions under the live results');
     } else {
       // Bo's phone drops out: after the grace time the AI drives Bo's kart on Ada's screen
       await boCtx.close();

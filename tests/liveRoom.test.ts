@@ -3,6 +3,7 @@ import {
   decodeFrame,
   decodePoses,
   encodePoses,
+  EMOTES,
   parseClientMsg,
   RECONNECT_GRACE_MS,
   ROOM_IDLE_MS,
@@ -196,6 +197,20 @@ describe('live room', () => {
     expect(parseClientMsg(JSON.stringify({ t: 'hello', name: 'x', token: TOK_A, create: { trackId: '../x', ruleset: 'r' } }))).toBeNull();
     expect(parseClientMsg(JSON.stringify({ t: 'finish', ms: -1 }))).toBeNull();
     expect(parseClientMsg(JSON.stringify({ t: 'hello', name: '<b>Ann</b>!!', token: TOK_A }))).toEqual({ t: 'hello', name: 'bAnnb', token: TOK_A });
+  });
+
+  it('takes emotes by index, relays them and keeps nothing', () => {
+    expect(parseClientMsg(JSON.stringify({ t: 'emote', e: 0 }))).toEqual({ t: 'emote', e: 0 });
+    expect(parseClientMsg(JSON.stringify({ t: 'emote', e: EMOTES.length }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'emote', e: 1.5 }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'emote', e: '<script>' }))).toBeNull();
+    const h = twoInLobby();
+    const before = JSON.stringify(h.state);
+    const r = h.send('b', { t: 'emote', e: 2 });
+    expect(r.persist).toBeFalsy();
+    expect(r.broadcast).toBeFalsy();
+    expect(r.reply).toBeUndefined();
+    expect(JSON.stringify(h.state)).toBe(before);
   });
 });
 

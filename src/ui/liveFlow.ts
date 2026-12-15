@@ -6,7 +6,7 @@
  * (GameMode 'live') and asks this class about the room.
  */
 import { normalizeCode, randomCode } from '../shared/challengeRules';
-import { LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, type LiveError, type PublicSlot } from '../shared/liveProtocol';
+import { EMOTE_GAP_MS, EMOTES, LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, type LiveError, type PublicSlot } from '../shared/liveProtocol';
 import { cleanName } from '../shared/scoreRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { verifyReplay } from '../shared/verifyReplay';
@@ -15,7 +15,7 @@ import { LIVE_ERRORS, LiveClient, type LiveStatus, type RivalReplay, type RoomVi
 import type { LivePose } from '../shared/liveProtocol';
 import { RACE_COUNTDOWN_S } from '../sim/replay';
 import type { TrackDef } from '../track/tracks';
-import { formatTime } from '../services/storage';
+import { addSavedGhost, formatTime, loadHeadToHead } from '../services/storage';
 import { $, syncRovingTabindex, wireRadioGroup } from './ui';
 import type { UI } from './ui';
 
@@ -94,6 +94,17 @@ export class LiveFlow {
     kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
       b.addEventListener('click', () => this.setGp(b.dataset.liveKind === 'gp')));
     wireRadioGroup(kind);
+    // quick reactions, in the room and under the results
+    document.querySelectorAll<HTMLElement>('.emote-bar').forEach((bar) => {
+      EMOTES.forEach((e, i) => {
+        const b = document.createElement('button');
+        b.className = 'emote';
+        b.textContent = e;
+        b.setAttribute('aria-label', `Send ${e}`);
+        b.addEventListener('click', () => this.emote(i));
+        bar.appendChild(b);
+      });
+    });
     $('#live-join').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = normalizeCode($<HTMLInputElement>('#live-code').value);
@@ -269,6 +280,7 @@ export class LiveFlow {
         if (from !== undefined && from !== this.view?.you) this.host.rivalPoses(p, from);
       },
       replay: (r) => this.onReplay(r),
+      emote: (slot, e) => this.showEmote(slot, e),
       status: (s) => this.onStatus(s),
       error: (e) => this.onError(e),
     });
@@ -422,6 +434,15 @@ export class LiveFlow {
         n.prepend(dot);
         st.textContent = !s.connected ? 'away' : s.ready ? 'ready' : 'not ready';
         if (s.connected && s.ready) st.classList.add('ok');
+        // your record against this friend, from past online races on this device
+        const h = i === v.you ? null : loadHeadToHead(s.name);
+        if (h && h.w + h.l > 0) {
+          const rec = document.createElement('small');
+          rec.className = 'h2h';
+          rec.textContent = `you ${h.w}-${h.l}`;
+          rec.title = `Your record against ${s.name}: ${h.w} won, ${h.l} lost`;
+          n.appendChild(rec);
+        }
       }
       if (i === v.you) li.setAttribute('aria-current', 'true');
       li.append(n, st);
@@ -540,6 +561,35 @@ export class LiveFlow {
     if (replay) this.client?.sendReplay(lapTimes, replay);
   }
 
+  private lastEmoteAt = 0;
+
+  /** Send a reaction to everyone in the room (and show it here too). */
+  emote(e: number) {
+    const v = this.view;
+    if (!v || !this.client || Date.now() - this.lastEmoteAt < EMOTE_GAP_MS) return;
+    this.lastEmoteAt = Date.now();
+    this.client.emote(e);
+    this.showEmote(v.you, e);
+  }
+
+  private showEmote(slot: number, e: number) {
+    const v = this.view;
+    const emote = EMOTES[e];
+    if (!v || !emote) return;
+    const name = slot === v.you ? 'You' : v.slots[slot]?.name ?? 'Rival';
+    const pop = document.createElement('div');
+    pop.className = 'emote-pop';
+    const n = document.createElement('span');
+    n.textContent = name;
+    const b = document.createElement('b');
+    b.textContent = emote;
+    pop.append(n, b);
+    const box = $('#emote-pops');
+    box.appendChild(pop);
+    while (box.children.length > 4) box.firstElementChild!.remove();
+    window.setTimeout(() => pop.remove(), 2600);
+  }
+
   private onReplay(r: RivalReplay) {
     const v = this.view;
     const grid = this.startSeats.indexOf(r.slot);
@@ -547,9 +597,12 @@ export class LiveFlow {
     const size = this.startSeats.length;
     // after the frame that showed the results: re-simulating takes a moment
     window.setTimeout(() => {
-      const verdict = verifyReplay(v.trackId, r.lapTimes, r.replay, { laps: LIVE_LAPS, grid: { size, slot: grid } });
+      const verdict = verifyReplay(v.trackId, r.lapTimes, r.replay, { laps: LIVE_LAPS, grid: { size, slot: grid }, ghost: true });
       const res = this.result(r.slot);
       this.results.set(r.slot, verdict.ok ? { ms: verdict.totalMs, checked: 'ok' } : { ms: res.ms, checked: 'bad' });
+      // their best lap joins your saved ghosts for this track (Time Trial can race it)
+      const name = v.slots[r.slot]?.name;
+      if (verdict.ok && verdict.ghost && name) addSavedGhost(v.trackId, v.ruleset, { name, lap: verdict.ghost, at: Date.now() });
       this.host.roomChanged();
     }, 50);
   }

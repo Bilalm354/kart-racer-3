@@ -47,6 +47,7 @@
           </div>
           <div class="hud-pos" id="hud-pos-wrap"><span id="hud-pos">1</span><sup id="hud-pos-suffix">st</sup><span class="of">/<span id="hud-count">4</span></span></div>
           <div class="hud-gaps" id="hud-gaps"><div class="gap ahead"></div><div class="gap behind"></div></div>
+          <div class="finish-gap hidden" id="finish-gap"></div>
           <div class="hud-best" id="hud-best-wrap"><span id="hud-best-label">Best lap</span> <span id="hud-best">--:--.---</span></div>
         </div>
         <div class="hud-bottom">
@@ -67,6 +68,7 @@
       <div id="callout" aria-live="assertive"></div>
       <div id="start-hint" class="hidden"></div>
       <div id="toast"></div>
+      <div id="emote-pops" aria-live="polite"></div>
       <div id="hint" class="hidden" aria-label="Keyboard controls">
         <div>Your kart drives itself</div>
         <div><span class="keys"><kbd>↓</kbd></span> brake</div>
@@ -237,6 +239,10 @@
             <h3 id="setup-lb-title">Leaderboard <small id="lb-source"></small></h3>
             <p class="pb hidden">Your best: <strong id="title-pb">--:--.---</strong></p>
             <ol id="lb-list" class="lb compact"></ol>
+            <div id="lb-saved-wrap" class="hidden">
+              <h3 id="lb-saved-title">Friends' ghosts <small>best laps from online races</small></h3>
+              <ol id="lb-saved" class="lb compact" aria-labelledby="lb-saved-title"></ol>
+            </div>
             <p class="setting-note" id="lb-ghost-note"></p>
           </section>
           <div class="menu row setup-buttons">
@@ -272,6 +278,7 @@
           </form>
           <p id="submit-status" class="status"></p>
           <ol id="results-lb" class="lb compact"></ol>
+          <div class="emote-bar hidden" id="results-emotes" role="group" aria-label="Reactions"></div>
           <div class="menu row">
             <button class="btn hidden" data-action="tt-challenge" id="results-challenge">Challenge a friend</button>
             <button class="btn primary hidden" data-action="cr-challenge" id="results-creator">Challenge</button>
@@ -351,6 +358,7 @@
           <section class="live-view hidden" data-view="lobby" aria-label="Online race lobby">
             <p id="live-meta" class="ch-meta"></p>
             <ol id="live-players" class="lb live-players" aria-label="Racers"></ol>
+            <div class="emote-bar" role="group" aria-label="Reactions"></div>
             <div class="menu row">
               <button class="btn primary" data-action="live-ready">Ready</button>
               <button class="btn" data-action="live-share">Invite</button>
