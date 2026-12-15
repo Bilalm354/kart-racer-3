@@ -283,12 +283,12 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #setup h3 + .segmented { margin-bottom: 8px; }
 .setup-step.hidden, .setup-race-only.hidden, .lb-note.hidden, #setup-note.hidden, .lb-tabs.hidden { display: none; }
 /* one step at a time: the 2x2 track grid, big tiles */
-.setup-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 420px; margin: 14px auto 0; }
+.setup-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 420px; margin: 14px auto 0; }
 #setup .setup-tracks .track-card { width: auto; padding: 12px 8px 10px; gap: 6px; font-size: 1.05rem; transform: none; }
 #setup .setup-tracks .track-card svg { width: min(120px, 28vw); height: min(120px, 28vw); }
 #setup .setup-tracks .track-card.current { border-color: var(--sun); }
 #setup .setup-tracks .track-card:active { transform: scale(0.97); }
-.setup-more { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 420px; margin: 14px auto 0; }
+.setup-more { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; max-width: 420px; margin: 14px auto 0; }
 .setup-more .btn { width: 100%; margin: 0; }
 .setup-all { display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--ink-2); color: #fff; }
 .setup-all, .setup-all:active { box-shadow: 0 5px 0 #141b2e, 0 10px 20px rgba(0, 0, 0, 0.15); }

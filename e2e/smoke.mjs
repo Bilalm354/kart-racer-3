@@ -295,21 +295,21 @@ async function keyboardAndA11y() {
   if (!(await page.evaluate(() => document.querySelector('#title').inert))) fail('title is not inert behind the setup screen');
   await axeScan(page, 'setup: quick race');
 
-  // radio group: one Tab stop, arrows change the choice
-  await page.focus('[data-difficulty][aria-checked="true"]');
-  const before = await focused();
-  await page.keyboard.press('ArrowRight');
-  const after = await page.evaluate(() => document.querySelector('[data-difficulty][aria-checked="true"]')?.dataset.difficulty);
-  if (after === before || (await focused()) !== after) fail(`ArrowRight in Difficulty went ${before} -> ${after}`);
-  const tabStops = await page.$$eval('[data-difficulty]', (r) => r.filter((b) => b.tabIndex === 0).length);
-  if (tabStops !== 1) fail(`Difficulty has ${tabStops} Tab stops, expected 1`);
-  await page.keyboard.press('ArrowLeft');
   // Next: the track grid, focus on the current track; no leaderboard on Quick Race
   await page.focus('#setup [data-action="next"]');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#setup [data-step="track"]:not(.hidden)');
   if (!(await focused())?.length || !(await page.evaluate(() => document.activeElement?.classList.contains('track-card')))) fail(`focus on the track step is on ${await focused()}, expected a track`);
   if (await page.isVisible('#lb-list')) fail('Quick Race shows a leaderboard');
+  // radio group: one Tab stop, arrows change the choice
+  await page.focus('[data-difficulty][aria-checked="true"]');
+  const before = await focused();
+  await page.keyboard.press('ArrowRight');
+  const after = await page.evaluate(() => document.querySelector('[data-difficulty][aria-checked="true"]')?.dataset.difficulty);
+  if (after === before || (await focused()) !== after) fail(`ArrowRight in Difficulty (track step) went ${before} -> ${after}`);
+  const tabStops = await page.$$eval('[data-difficulty]', (r) => r.filter((b) => b.tabIndex === 0).length);
+  if (tabStops !== 1) fail(`Difficulty has ${tabStops} Tab stops, expected 1`);
+  await page.keyboard.press('ArrowLeft');
   await axeScan(page, 'setup: tracks');
   // Escape steps back, then closes
   await page.keyboard.press('Escape');

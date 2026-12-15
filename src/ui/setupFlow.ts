@@ -27,7 +27,7 @@ export interface SetupHost {
 const TEXT: Record<SetupMode, { title: string; kartNote: string; all: string; allNote: string; boardNotes: Record<SetupKind, string> }> = {
   race: {
     title: 'Quick Race',
-    kartNote: 'You vs 3 AI karts, 3 laps.',
+    kartNote: 'Pick your kart.',
     all: 'Grand Prix',
     allNote: 'Every track, 10 / 7 / 5 / 3 points',
     boardNotes: { single: '', all: '' },
@@ -169,7 +169,10 @@ export class SetupFlow {
     let title = t.title;
     let note = '';
     if (step === 'kart') note = t.kartNote;
-    else if (step === 'track') title = 'Pick a track';
+    else if (step === 'track') {
+      title = 'Pick a track';
+      if (race) note = 'You vs 3 AI karts, 3 laps.';
+    }
     else {
       title = all ? t.all : (this.host.tracks.find((d) => d.id === this.host.currentTrackId())?.name ?? t.title);
       note = t.boardNotes[all ? 'all' : 'single'];
