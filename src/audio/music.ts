@@ -7,7 +7,7 @@
 
 export type MusicTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine';
 
-interface Song {
+export interface Song {
   bpm: number;
   /** four bars, one chord each: MIDI notes, root first */
   chords: number[][];
@@ -16,6 +16,21 @@ interface Song {
   /** bass hits within a bar (16 steps) */
   bass: number[];
   lead: OscillatorType;
+}
+
+export interface EffectiveSong extends Song {
+  semitone: number;
+  cutoffScale: number;
+}
+
+/** Final lap lifts tempo by 10%, pitches the loop up a semitone, and opens the filter. */
+export function effectiveSong(song: Song, finalLap: boolean): EffectiveSong {
+  return {
+    ...song,
+    bpm: finalLap ? song.bpm * 1.1 : song.bpm,
+    semitone: finalLap ? 1 : 0,
+    cutoffScale: finalLap ? 1.15 : 1,
+  };
 }
 
 const SONGS: Record<MusicTheme, Song> = {
@@ -57,6 +72,7 @@ const midi = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 export class Music {
   private song: Song = SONGS.meadow;
+  private finalLap = false;
   private step = 0;
   private nextTime = 0;
   private timer = 0;
@@ -70,6 +86,10 @@ export class Music {
 
   setTheme(theme: MusicTheme) {
     this.song = SONGS[theme] ?? SONGS.meadow;
+  }
+
+  setFinalLap(on: boolean) {
+    this.finalLap = on;
   }
 
   start() {
@@ -92,7 +112,8 @@ export class Music {
       this.nextTime = this.ctx.currentTime + 0.1;
       return;
     }
-    const stepLen = 60 / this.song.bpm / 4;
+    const s = effectiveSong(this.song, this.finalLap);
+    const stepLen = 60 / s.bpm / 4;
     // don't try to catch up after a long stall
     if (this.nextTime < this.ctx.currentTime) this.nextTime = this.ctx.currentTime + 0.05;
     while (this.nextTime < this.ctx.currentTime + 0.2) {
@@ -103,7 +124,7 @@ export class Music {
   }
 
   private playStep(step: number, t: number, len: number) {
-    const s = this.song;
+    const s = effectiveSong(this.song, this.finalLap);
     const bar = Math.floor(step / 16);
     const i = step % 16;
     const chord = s.chords[bar]!;
@@ -112,12 +133,12 @@ export class Music {
     if (i === 4 || i === 12) this.snare(t);
     if (i % 2 === 1) this.hat(t, i % 4 === 3 ? 0.05 : 0.03);
     // bass
-    if (s.bass.includes(i)) this.note(midi(chord[0]!), t, len * 1.6, 'triangle', 0.32, 900);
+    if (s.bass.includes(i)) this.note(midi(chord[0]! + s.semitone), t, len * 1.6, 'triangle', 0.32, 900 * s.cutoffScale);
     // arpeggio
     const a = s.arp[i]!;
-    if (a >= 0) this.note(midi(chord[a]!), t, len * 0.9, s.lead, 0.07, 2400);
+    if (a >= 0) this.note(midi(chord[a]! + s.semitone), t, len * 0.9, s.lead, 0.07, 2400 * s.cutoffScale);
     // a soft pad on the bar
-    if (i === 0) for (const n of chord.slice(1)) this.note(midi(n - 12), t, len * 15, 'sawtooth', 0.025, 700, 0.3);
+    if (i === 0) for (const n of chord.slice(1)) this.note(midi(n - 12 + s.semitone), t, len * 15, 'sawtooth', 0.025, 700 * s.cutoffScale, 0.3);
   }
 
   private note(freq: number, t: number, dur: number, type: OscillatorType, vol: number, cutoff: number, attack = 0.005) {

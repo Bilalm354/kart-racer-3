@@ -1,7 +1,7 @@
 import {
   Color, DirectionalLight, Fog, HemisphereLight, PCFSoftShadowMap, Scene, Vector3, WebGLRenderer,
 } from 'three';
-import { Sound } from './audio/sound';
+import { isInTunnel, Sound } from './audio/sound';
 import { Input, isTouchDevice } from './core/input';
 import { ChaseCamera } from './render/chaseCamera';
 import { ItemBoxView } from './render/itemBoxes';
@@ -706,6 +706,7 @@ export class Game {
     this.series = null;
     this.screen = 'title';
     this.paused = false;
+    this.sound.setFinalLap(false);
     window.clearTimeout(this.finishTimer);
     this.ui.show('title');
     $('#title .start-here').classList.toggle('hidden', this.settings.played);
@@ -733,6 +734,7 @@ export class Game {
     // don't leave focus on a menu button that is about to hide
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.sound.unlock();
+    this.sound.setFinalLap(false);
     if (!this.settings.played) {
       this.settings.played = true;
       saveSettings(this.settings);
@@ -1126,6 +1128,7 @@ export class Game {
         }
         if (mine && this.screen === 'race' && ev.e === 'use') {
           this.boostIdle = 0;
+          this.sound.boost((ev.level ?? 1) as 1 | 2 | 3, 'item');
           if (ev.level === 2) this.ui.callout('DOUBLE BOOST!', 'big', 900);
           else if (ev.level === 3) this.ui.callout('TRIPLE BOOST!', 'big', 1100);
         }
@@ -1160,7 +1163,7 @@ export class Game {
       this.sound.stall();
       this.ui.toast('Too early! Engine stalled', 1300);
     } else if (r.boost > 0) {
-      this.sound.boost();
+      this.sound.boost(r.grade === 'perfect' ? 2 : 1, 'start');
       this.ui.toast(r.grade === 'perfect' ? 'PERFECT START!' : 'Good start!', 1300);
     }
   }
@@ -1185,7 +1188,7 @@ export class Game {
         if (e.level > 0) this.sound.driftLevel(e.level);
         break;
       case 'boost':
-        this.sound.boost();
+        if (e.source !== 'item') this.sound.boost(1, e.source);
         if (e.source === 'drift' && this.kart.boostTime > 1.2) this.ui.toast('Ultra boost!', 900);
         break;
       default:
@@ -1223,12 +1226,14 @@ export class Game {
         }
         if (race.phase !== 'finished') {
           const next = race.lap;
+          if (next === race.config.laps && race.config.laps > 1) this.sound.setFinalLap(true);
           this.ui.callout(next === race.config.laps ? 'FINAL LAP' : `LAP ${next}`, 'small', 1100);
           if (isPbLap) this.ui.toast('New best lap!');
         }
         break;
       }
       case 'finish': {
+        this.sound.setFinalLap(false);
         this.sound.finish();
         this.screen = 'finished';
         this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish() };
@@ -1441,11 +1446,15 @@ export class Game {
     const k = p.kart;
     const racing = this.screen === 'race';
     const speedRatio = forwardSpeed(k) / TUNING.maxSpeed;
+    const offRoad = Math.abs(p.proj.lateral) > this.world.def.width / 2 + 0.6;
+    const inTunnel = isInTunnel(p.proj.s, this.world.path.length, this.world.def.scenery?.arches);
     this.sound.updateEngine(
       Math.abs(speedRatio),
       p.lastInput.throttle,
       k.driftDir !== 0 ? k.driftLevel : -1,
       (racing || this.screen === 'finished') && !this.paused,
+      offRoad,
+      inTunnel,
     );
 
     if (racing) {
