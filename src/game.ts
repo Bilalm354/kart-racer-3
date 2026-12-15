@@ -2,6 +2,7 @@ import {
   Color, DirectionalLight, Fog, HemisphereLight, PCFSoftShadowMap, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { isInTunnel, Sound } from './audio/sound';
+import { Haptics } from './core/haptics';
 import { Input, isTouchDevice } from './core/input';
 import { ChaseCamera } from './render/chaseCamera';
 import { ItemBoxView } from './render/itemBoxes';
@@ -142,6 +143,7 @@ export class Game {
   private readonly ui = new UI();
   private readonly leaderboard = createLeaderboard();
   private readonly touch = isTouchDevice();
+  private readonly haptics = new Haptics(this.touch);
   private challenge!: ChallengeFlow;
   private creator!: CreatorFlow;
   private live!: LiveFlow;
@@ -286,6 +288,7 @@ export class Game {
   private applyMotion() {
     const on = this.reducedMotion;
     this.chase.reduceMotion = on;
+    this.haptics.enabled = this.touch && !on;
     this.ui.setReducedMotion(on);
     this.ui.setToggle('motion', on);
   }
@@ -1124,11 +1127,14 @@ export class Game {
         if (ev.e === 'pickup' && ev.box !== undefined) this.boxBurst(ev.box);
         if (mine && this.screen === 'race' && ev.e === 'pickup') {
           this.sound.pickup();
+          this.haptics.pickup();
           this.boostPrompt(this.sim.player!.items);
         }
         if (mine && this.screen === 'race' && ev.e === 'use') {
           this.boostIdle = 0;
-          this.sound.boost((ev.level ?? 1) as 1 | 2 | 3, 'item');
+          const level = (ev.level ?? 1) as 1 | 2 | 3;
+          this.sound.boost(level, 'item');
+          this.haptics.boost(level);
           if (ev.level === 2) this.ui.callout('DOUBLE BOOST!', 'big', 900);
           else if (ev.level === 3) this.ui.callout('TRIPLE BOOST!', 'big', 1100);
         }
@@ -1136,6 +1142,7 @@ export class Game {
       case 'bump':
         if (mine && this.screen === 'race') {
           this.sound.bump(ev.impact);
+          this.haptics.bump(ev.impact);
           this.chase.addShake(Math.min(1, ev.impact / (ev.withKart ? 15 : 25)));
         }
         break;
@@ -1161,9 +1168,11 @@ export class Game {
     this.ui.startCue(false);
     if (r.grade === 'early') {
       this.sound.stall();
+      this.haptics.start('early');
       this.ui.toast('Too early! Engine stalled', 1300);
     } else if (r.boost > 0) {
       this.sound.boost(r.grade === 'perfect' ? 2 : 1, 'start');
+      this.haptics.start(r.grade === 'perfect' ? 'perfect' : 'good');
       this.ui.toast(r.grade === 'perfect' ? 'PERFECT START!' : 'Good start!', 1300);
     }
   }
@@ -1185,10 +1194,16 @@ export class Game {
         this.sound.hop();
         break;
       case 'drift-level':
-        if (e.level > 0) this.sound.driftLevel(e.level);
+        if (e.level > 0) {
+          this.sound.driftLevel(e.level);
+          this.haptics.driftLevel(e.level as 1 | 2 | 3);
+        }
         break;
       case 'boost':
-        if (e.source !== 'item') this.sound.boost(1, e.source);
+        if (e.source !== 'item') {
+          this.sound.boost(1, e.source);
+          this.haptics.boost(1);
+        }
         if (e.source === 'drift' && this.kart.boostTime > 1.2) this.ui.toast('Ultra boost!', 900);
         break;
       default:

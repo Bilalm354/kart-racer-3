@@ -538,12 +538,49 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   pointer-events: none;
   z-index: 5;
   opacity: 0;
+  overflow: hidden;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 170, 60, 0.45) 100%);
   transition: opacity 0.25s;
+}
+#boost-vignette::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  opacity: 0;
+  transition: opacity 0.2s;
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 46%, #000 82%);
+  mask-image: radial-gradient(ellipse at center, transparent 46%, #000 82%);
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 110, 190, 0.48) 0deg 2.2deg,
+    transparent 2.2deg 10.5deg,
+    rgba(255, 255, 255, 0.42) 10.5deg 12deg,
+    transparent 12deg 22deg
+  );
 }
 #boost-vignette.on { opacity: 1; }
 #boost-vignette[data-level='2'] { background: radial-gradient(ellipse at center, transparent 50%, rgba(255, 79, 163, 0.5) 100%); }
 #boost-vignette[data-level='3'] { background: radial-gradient(ellipse at center, transparent 45%, rgba(181, 123, 255, 0.6) 100%); }
+#boost-vignette.on[data-level='2']::before {
+  opacity: 0.65;
+  animation: speed-lines 0.45s linear infinite;
+}
+#boost-vignette.on[data-level='3']::before {
+  opacity: 0.9;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(181, 123, 255, 0.58) 0deg 2.4deg,
+    transparent 2.4deg 9deg,
+    rgba(255, 255, 255, 0.55) 9deg 10.5deg,
+    transparent 10.5deg 18deg
+  );
+  animation: speed-lines 0.32s linear infinite;
+}
+@keyframes speed-lines {
+  0% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.05) rotate(4deg); }
+  100% { transform: scale(1) rotate(8deg); }
+}
 
 /* ---------- Touch controls ---------- */
 #touch { position: absolute; inset: 0; z-index: 11; pointer-events: none; }

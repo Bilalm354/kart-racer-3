@@ -3,7 +3,9 @@ import {
   Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry,
   RepeatWrapping, SRGBColorSpace,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TrackPath } from './trackPath';
+import { computeCornerSigns } from './cornerSigns';
 import { computeWalls, type WallSegment } from './walls';
 import { placePads, type BoostPadSpot } from './pads';
 import { disposeObject3D } from '../render/dispose';
@@ -81,6 +83,73 @@ function checkerTexture(): CanvasTexture {
   return t;
 }
 
+function asphaltTexture(): CanvasTexture {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+  let seed = 424242;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 2400; i++) {
+    const x = Math.floor(rand() * size);
+    const y = Math.floor(rand() * size);
+    const v = Math.round(212 + rand() * 43);
+    ctx.fillStyle = `rgb(${v},${v},${Math.min(255, v + 3)})`;
+    const w = rand() > 0.72 ? 2 : 1;
+    const h = rand() > 0.88 ? 2 : 1;
+    ctx.fillRect(x, y, w, h);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.repeat.set(3, 1);
+  t.anisotropy = 4;
+  return t;
+}
+
+function chevronSignTexture(turnDir: -1 | 1): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ffd426';
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.strokeStyle = '#1b1f2a';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 122, 58);
+  ctx.fillStyle = '#1b1f2a';
+  const centers = turnDir === 1 ? [42, 90] : [38, 86];
+  for (const cx of centers) {
+    ctx.beginPath();
+    if (turnDir === 1) {
+      // Left turn: chevrons point left (< <)
+      ctx.moveTo(cx + 16, 12);
+      ctx.lineTo(cx - 10, 32);
+      ctx.lineTo(cx + 16, 52);
+      ctx.lineTo(cx + 2, 52);
+      ctx.lineTo(cx - 22, 32);
+      ctx.lineTo(cx + 2, 12);
+    } else {
+      // Right turn: chevrons point right (> >)
+      ctx.moveTo(cx - 16, 12);
+      ctx.lineTo(cx + 10, 32);
+      ctx.lineTo(cx - 16, 52);
+      ctx.lineTo(cx - 2, 52);
+      ctx.lineTo(cx + 22, 32);
+      ctx.lineTo(cx - 2, 12);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 function chevronTexture(): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
@@ -118,6 +187,7 @@ export function buildTrack(path: TrackPath): BuiltTrack {
   // --- Road
   const roadMat = new MeshStandardMaterial({
     color: def.palette.road,
+    map: asphaltTexture(),
     roughness: 0.95,
     polygonOffset: true,
     polygonOffsetFactor: 1,
@@ -191,6 +261,55 @@ export function buildTrack(path: TrackPath): BuiltTrack {
   wallMesh.castShadow = true;
   wallMesh.receiveShadow = true;
   group.add(wallMesh);
+
+  // --- Corner chevron signs (visual-only)
+  const signs = computeCornerSigns(path);
+  if (signs.length > 0) {
+    const postGeo = new CylinderGeometry(0.08, 0.09, 1.85, 5).toNonIndexed();
+    postGeo.translate(0, 0.925, 0);
+    postGeo.deleteAttribute('uv');
+    const backGeo = new BoxGeometry(2.1, 0.95, 0.12).toNonIndexed();
+    backGeo.translate(0, 1.75, 0);
+    backGeo.deleteAttribute('uv');
+    const supportGeo = mergeGeometries([postGeo, backGeo])!;
+    postGeo.dispose();
+    backGeo.dispose();
+    const supports = new InstancedMesh(
+      supportGeo,
+      new MeshStandardMaterial({ color: 0x262b38, flatShading: true, roughness: 0.7 }),
+      signs.length,
+    );
+    supports.castShadow = true;
+    signs.forEach((s, i) => {
+      dummy.position.set(s.x, 0, s.z);
+      dummy.rotation.set(0, s.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      supports.setMatrixAt(i, dummy.matrix);
+    });
+    group.add(supports);
+
+    for (const dir of [1, -1] as const) {
+      const subset = signs.filter((s) => s.turnDir === dir);
+      if (subset.length === 0) continue;
+      const tex = chevronSignTexture(dir);
+      const faceGeo = new PlaneGeometry(2.04, 0.9);
+      faceGeo.translate(0, 1.75, 0.07);
+      const faces = new InstancedMesh(
+        faceGeo,
+        new MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.45 }),
+        subset.length,
+      );
+      subset.forEach((s, i) => {
+        dummy.position.set(s.x, 0, s.z);
+        dummy.rotation.set(0, s.yaw, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        faces.setMatrixAt(i, dummy.matrix);
+      });
+      group.add(faces);
+    }
+  }
 
   // --- Start/finish line and gantry
   const startS = def.startAt * path.length;
