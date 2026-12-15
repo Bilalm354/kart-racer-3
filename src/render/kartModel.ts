@@ -1,10 +1,11 @@
 import {
   BoxGeometry, CanvasTexture, Float32BufferAttribute, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group,
-  IcosahedronGeometry, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry,
+  IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry,
   TorusGeometry, AdditiveBlending,
 } from 'three';
 import type { KartState } from '../sim/kartPhysics';
 import { forwardSpeed } from '../sim/kartPhysics';
+import { disposeObject3D } from './dispose';
 
 export interface KartColors {
   /** Chassis and helmet */
@@ -59,6 +60,7 @@ function wheelBlurTexture(): CanvasTexture {
     g.stroke();
   }
   blurTexture = new CanvasTexture(c);
+  blurTexture.userData.shared = true;
   return blurTexture;
 }
 
@@ -78,13 +80,12 @@ export class KartModel {
   private readonly frontPivots: Group[] = [];
   private readonly flames: Mesh[] = [];
   private readonly flameMat: MeshBasicMaterial;
-  private readonly materials: Material[] = [];
   private visualDrift = 0;
   private lean = 0;
 
   constructor(colors: KartColors, ghost = false) {
-    const mat = (color: number) => {
-      const m = new MeshStandardMaterial({
+    const mat = (color: number) =>
+      new MeshStandardMaterial({
         color,
         flatShading: true,
         roughness: 0.55,
@@ -93,9 +94,6 @@ export class KartModel {
         opacity: ghost ? 0.35 : 1,
         depthWrite: !ghost,
       });
-      this.materials.push(m);
-      return m;
-    };
     const bodyMat = mat(colors.body);
     const accentMat = mat(colors.accent);
     const darkMat = mat(0x22252d);
@@ -213,7 +211,6 @@ export class KartModel {
       depthWrite: false,
       side: DoubleSide,
     });
-    this.materials.push(this.blurMat);
     for (const w of layout) {
       const { g } = makeWheel(w.r, w.w);
       // Blur disc on the outer face; it spins with the wheel
@@ -310,6 +307,6 @@ export class KartModel {
   }
 
   dispose() {
-    for (const m of this.materials) m.dispose();
+    disposeObject3D(this.root);
   }
 }

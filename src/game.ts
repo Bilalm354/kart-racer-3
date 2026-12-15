@@ -263,6 +263,8 @@ export class Game {
   private loadTrack(def: TrackDef) {
     if (this.world) {
       this.scene.remove(this.world.track.group, this.world.scenery.group);
+      this.world.track.dispose();
+      this.world.scenery.dispose();
     }
     const path = new TrackPath(def);
     const track = buildTrack(path);

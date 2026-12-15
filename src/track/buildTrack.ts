@@ -6,6 +6,7 @@ import {
 import type { TrackPath } from './trackPath';
 import { computeWalls, type WallSegment } from './walls';
 import { placePads, type BoostPadSpot } from './pads';
+import { disposeObject3D } from '../render/dispose';
 
 export type { WallSegment };
 
@@ -17,6 +18,7 @@ export interface BuiltTrack {
   pads: BoostPadSpot[];
   /** call every frame to animate pads etc. */
   update(time: number): void;
+  dispose(): void;
 }
 
 const WALL_THICKNESS = 1;
@@ -184,6 +186,7 @@ export function buildTrack(path: TrackPath): BuiltTrack {
     curb.setAttribute('position', new Float32BufferAttribute(keep, 3));
     curb.setAttribute('color', new Float32BufferAttribute(colors, 3));
     curb.computeVertexNormals();
+    geo.dispose();
     const m = new Mesh(curb, curbMat);
     m.receiveShadow = true;
     group.add(m);
@@ -265,6 +268,9 @@ export function buildTrack(path: TrackPath): BuiltTrack {
     pads,
     update(time: number) {
       chevron.offset.y = -time * 1.6;
+    },
+    dispose() {
+      disposeObject3D(group);
     },
   };
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SCHEMA_STATEMENTS } from '../src/shared/schema';
 import { computeTrackRules } from '../src/shared/computeTrackRules';
 import { ALL_TRACKS, allTracksRuleset, cleanName, validateSubmission } from '../src/shared/scoreRules';
-import { handleScores, RATE_LIMITS, type Db, type ScoreRow } from '../src/shared/scoresApi';
+import { clientIp, handleScores, RATE_LIMITS, type Db, type ScoreRow } from '../src/shared/scoresApi';
 import { TRACK_RULES } from '../src/shared/trackRules';
 import type { VerifyReplay } from '../src/shared/verifyReplay';
 import { TRACKS } from '../src/track/tracks';
@@ -203,5 +203,26 @@ describe('/api/scores All tracks board', () => {
     expect(((await res.json()) as { error: string }).error).toMatch(/reproduce/);
     expect((await handleScores(post({ ...b, ruleset: 'old' }), db)).status).toBe(422);
     expect(db.rows).toHaveLength(0);
+  });
+});
+
+describe('clientIp', () => {
+  const req = (headers: Record<string, string>) => new Request('https://x/api/scores', { headers });
+
+  it('prefers x-vercel-forwarded-for over x-real-ip and spoofed x-forwarded-for', () => {
+    expect(
+      clientIp(req({
+        'x-forwarded-for': '9.9.9.9',
+        'x-real-ip': '8.8.8.8',
+        'x-vercel-forwarded-for': '1.2.3.4, 10.0.0.1',
+      })),
+    ).toBe('1.2.3.4');
+  });
+
+  it('falls back through x-real-ip, x-forwarded-for, then unknown', () => {
+    expect(clientIp(req({ 'x-forwarded-for': '9.9.9.9', 'x-real-ip': '8.8.8.8' }))).toBe('8.8.8.8');
+    expect(clientIp(req({ 'x-forwarded-for': '9.9.9.9, 10.0.0.1' }))).toBe('9.9.9.9');
+    expect(clientIp(req({ 'x-vercel-forwarded-for': '   ', 'x-real-ip': ' ' }))).toBe('unknown');
+    expect(clientIp(req({}))).toBe('unknown');
   });
 });
