@@ -7,6 +7,8 @@ import { TRACK_RULES } from './trackRules.js';
 import { ALL_TRACKS, boardRuleset, MAX_REPLAY_BYTES, validateSeries, validateSubmission, type ScoreMode, type ScoreSubmission, type SeriesRun } from './scoreRules.js';
 import type { RunReplayOptions } from '../sim/replay.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
+import { rulesWith } from './dailyRules.js';
+import { isOpenDaily } from '../track/daily.js';
 
 export interface ScoreRow {
   /** the stored run's id, for its ghost (GET ?run=id); Time Trial rows only */
@@ -95,10 +97,11 @@ export async function handleScores(
       if (url.searchParams.has('run')) return await ghostOf(db, url.searchParams.get('run'), verify);
       if (url.searchParams.has('ghost')) return await ghostOf(db, url.searchParams.get('ghost'), verify);
       const track = url.searchParams.get('track') ?? '';
-      const ruleset = boardRuleset(track);
+      const rules = rulesWith(track);
+      const ruleset = boardRuleset(track, rules);
       if (!ruleset) return json(400, { error: 'Unknown track' });
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
-      const ai = Object.hasOwn(TRACK_RULES, track) ? TRACK_RULES[track]!.ai : '';
+      const ai = Object.hasOwn(rules, track) ? rules[track]!.ai : '';
       const entries = await db.top(track, ruleset, ai, limit);
       return json(200, { entries }, { 'cache-control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=60' });
     }
@@ -115,8 +118,11 @@ export async function handleScores(
       }
       const series = (body as { trackId?: unknown } | null)?.trackId === ALL_TRACKS;
       if (!series && text.length > MAX_BODY_BYTES) return json(413, { error: 'Too large' });
-      const check = series ? validateSeries(body) : validateSubmission(body);
+      const trackId = String((body as { trackId?: unknown } | null)?.trackId ?? '');
+      const check = series ? validateSeries(body) : validateSubmission(body, rulesWith(trackId));
       if (!check.ok) return json(422, { error: check.error });
+      // a daily is a Time Trial only
+      if (isOpenDaily(trackId) && check.value.mode !== 'tt') return json(422, { error: 'Unknown mode' });
       const ipHash = await hashIp(clientIp(req), salt);
       const now = Date.now();
       for (const { windowMs, max } of RATE_LIMITS) {
@@ -158,7 +164,7 @@ async function ghostOf(db: Db, raw: string | null, verify: VerifyReplay): Promis
   if (!Number.isSafeInteger(id) || id < 1) return json(400, { error: 'Bad ghost id' });
   const run = await db.run(id);
   // only Time Trial runs: they re-run alone (a bot race needs its bots)
-  if (!run || run.mode !== 'tt' || run.replay === null || run.replay === undefined || TRACK_RULES[run.trackId]?.ruleset !== run.ruleset) {
+  if (!run || run.mode !== 'tt' || run.replay === null || run.replay === undefined || rulesWith(run.trackId)[run.trackId]?.ruleset !== run.ruleset) {
     return json(404, { error: 'No ghost for that time' });
   }
   const verdict = verify(run.trackId, run.lapTimes, run.replay, { ghost: true });

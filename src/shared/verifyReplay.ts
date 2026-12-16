@@ -9,6 +9,7 @@
  */
 import type { GhostLap } from '../sim/ghost.js';
 import { RACE_COUNTDOWN_S, REPLAY_HZ, replayProblem, runReplay, type Replay, type RunReplayOptions } from '../sim/replay.js';
+import { dailyDef } from '../track/daily.js';
 import { TRACKS } from '../track/tracks.js';
 import { MAX_TOTAL_MS } from './scoreRules.js';
 
@@ -24,7 +25,8 @@ export type ReplayVerdict =
 export type VerifyReplay = (trackId: string, lapTimes: number[], replay: unknown, opts?: RunReplayOptions) => ReplayVerdict;
 
 export const verifyReplay: VerifyReplay = (trackId, lapTimes, replay, opts = {}) => {
-  const def = TRACKS.find((t) => t.id === trackId);
+  // a daily is rebuilt from its date
+  const def = TRACKS.find((t) => t.id === trackId) ?? dailyDef(trackId);
   if (!def) return { ok: false, error: 'Unknown track' };
   const stepsFor = (ms: number) => RACE_COUNTDOWN_S * REPLAY_HZ + Math.ceil((ms * REPLAY_HZ) / 1000) + REPLAY_HZ;
   const problem = replayProblem(replay, trackId, stepsFor(MAX_TOTAL_MS));

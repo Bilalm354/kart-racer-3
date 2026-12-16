@@ -994,3 +994,12 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 #results.mini .board-rename, #results.mini #board-status, #results.mini .results-garage { display: none; }
 #results.mini .menu.row .btn { font-size: 0.85rem; padding: 0.45em 0.8em; }
 .live-speed { margin-top: 8px; }
+
+/* Time Trial's track step shows three tiles: All tracks, Daily, Random */
+.setup-more.three { grid-template-columns: repeat(3, 1fr); }
+/* the daily's board step: day picker and the day's corners (ui/dailyFlow.ts) */
+.daily-extras { margin: 0 0 8px; }
+.daily-day { display: inline-flex; align-items: center; gap: 8px; font-weight: 900; }
+.daily-day select { font: inherit; font-weight: 800; padding: 6px 10px; border-radius: 10px; border: 2px solid #c9cfdb; background: #fff; color: var(--ink); }
+.daily-day select:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+#daily-corners { margin: 6px 0 0; }

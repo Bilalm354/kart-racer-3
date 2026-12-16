@@ -32,7 +32,6 @@ import { PADDOCK } from './track/paddock';
 import type { WallSegment } from './track/walls';
 import { $, UI } from './ui/ui';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
-import { TRACK_RULES } from './shared/trackRules';
 import { ITEM_RULES } from './sim/items';
 import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
 import type { ChallengeFlow } from './ui/challengeFlow';
@@ -41,6 +40,9 @@ import type { Garage } from './ui/garage';
 import { bindMenus, type MenuMode } from './ui/menuBindings';
 import { LiveRaceGlue } from './liveRace';
 import { DriftTip, driftTipText } from './ui/driftTip';
+import { DailyFlow } from './ui/dailyFlow';
+import { rulesWith } from './shared/dailyRules';
+import { dailyDate, dailyId, dailyTrack, isOpenDaily } from './track/daily';
 import { BoardFlow, type FinishedRun } from './ui/boardFlow';
 import type { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
@@ -164,6 +166,9 @@ export class Game {
   private liveGridSize = 2;
   /** the live race running (or just finished) is at Easy speed */
   private liveEasy = false;
+  /** the daily track on now (its date), null for a fixed track */
+  private daily: string | null = null;
+  private readonly dailyFlow: DailyFlow;
   /** the first-race "Hold DRIFT + steer" tip */
   private readonly driftTip = new DriftTip();
   private lastResult: FinishedRun | null = null;
@@ -227,8 +232,23 @@ export class Game {
 
     this.scene.add(this.ownGhost.root, this.boardGhost.root);
 
+    this.dailyFlow = new DailyFlow({
+      selectTrack: (id) => this.selectTrack(id),
+      showBoard: () => void this.board.showBoard(),
+      toast: (text, ms) => this.ui.toast(text, ms),
+      rank: async (trackId, totalMs) => {
+        const top = await this.board.leaderboard.top(trackId, this.world.ruleset, 50);
+        return top.length ? top.filter((e) => e.totalMs < totalMs).length + 1 : null;
+      },
+    });
     this.loadTrack(this.currentTrackDef());
     const flows = bindMenus(this.ui, {
+      daily: this.dailyFlow,
+      trackName: (id) => (dailyDate(id) ? dailyTrack(dailyDate(id)!).def.name : this.tracks.find((t) => t.id === id)?.name ?? id),
+      shareDaily: () => {
+        const r = this.lastResult;
+        if (r) void this.dailyFlow.share(this.world.def.id, r.totalMs);
+      },
       tracks: this.tracks,
       touch: this.touch,
       sound: this.sound,
@@ -306,6 +326,7 @@ export class Game {
   // ---------------------------------------------------------------- setup
 
   private currentTrackDef(): TrackDef {
+    if (this.daily) return dailyTrack(this.daily).def;
     return this.tracks.find((t) => t.id === this.settings.trackId) ?? this.tracks[0]!;
   }
 
@@ -319,8 +340,8 @@ export class Game {
     const path = new TrackPath(def);
     const track = buildTrack(path);
     const scenery = buildScenery(path, this.touch || this.settings.quality === 'low');
-    // 'dev' only if the generated rules are missing this track (a test catches that)
-    const ruleset = TRACK_RULES[def.id]?.ruleset ?? 'dev';
+    // 'dev' only if the generated rules are missing this track (a test catches that); a daily's is worked out here
+    const ruleset = rulesWith(def.id)[def.id]?.ruleset ?? 'dev';
     this.world = { def, path, track, scenery, walls: track.walls, ruleset };
     this.sound.setTheme(def.theme ?? 'meadow');
     this.scene.add(scenery.group, track.group);
@@ -421,8 +442,12 @@ export class Game {
   /** Switch track from the title screen. */
   selectTrack(id: string) {
     if (id === this.world.def.id) return;
-    this.settings.trackId = id;
-    saveSettings(this.settings);
+    // a daily is never the saved track: tomorrow it's another
+    this.daily = dailyDate(id);
+    if (!this.daily) {
+      this.settings.trackId = id;
+      saveSettings(this.settings);
+    }
     this.board.resetRung();
     this.loadTrack(this.currentTrackDef());
     // keep the setup screen's picker in step when a challenge or Random picks the track
@@ -458,6 +483,14 @@ export class Game {
       const q = params.toString();
       history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
       void this.challenge.openCode(code);
+    }
+    // a daily's link: ?daily=2026-12-16 opens that day's board
+    const day = params.get('daily');
+    if (day !== null) {
+      params.delete('daily');
+      const q = params.toString();
+      history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
+      if (isOpenDaily(dailyId(day))) this.setup.openDaily(day);
     }
     // a live race invite: ?r=KQXT
     const room = normalizeCode(params.get('r'));
@@ -593,6 +626,7 @@ export class Game {
     this.liveGridSize = liveStart?.gridSize ?? 2;
     this.liveEasy = !!liveStart?.easy;
     this.driftTip.reset(this.world.path, !this.settings.driftTip && !BOT && !practice);
+    this.dailyFlow.begin(this.world.def.id);
     this.ui.setDriftTip(null);
     this.livePauseMenu = false;
     $('#results-gp').classList.add('hidden');
@@ -738,6 +772,7 @@ export class Game {
       }
       if (this.screen === 'race' && p.race.phase === 'racing') this.checkWrongWay(dt);
       this.updateDriftTip(dt);
+      if (this.screen === 'race' && p.race.phase === 'racing') this.dailyFlow.update(this.sim.progress(p));
       // keep the results list fresh as rivals cross the line
       if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
         this.showRaceResults();
@@ -917,7 +952,7 @@ export class Game {
           this.resultsShown = true;
           const replay = this.lastResult?.replay;
           // the owner's device keeps the creator's ghost up to date
-          if (this.gameMode === 'challenge' || tt) void this.creator.offer(this.world.def.id, e.lapTimes, replay);
+          if (this.gameMode === 'challenge' || (tt && !this.daily)) void this.creator.offer(this.world.def.id, e.lapTimes, replay);
           if (this.gameMode === 'creator') {
             void this.creator.finished(e.lapTimes, replay);
           } else if (this.gameMode === 'challenge') {
@@ -930,7 +965,10 @@ export class Game {
             this.liveGlue.startWatching();
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb);
-            this.ui.challengeFriend(true, newPb);
+            // a daily shares its card instead (challenges are 3 laps of a fixed track)
+            const daily = this.daily !== null;
+            this.ui.challengeFriend(!daily, newPb);
+            $('#results-daily-share').classList.toggle('hidden', !daily);
             if (this.series) this.board.showSeriesResults(e.lapTimes, replay);
             this.board.offerBoard();
             const rung = this.board.rung;
@@ -941,7 +979,7 @@ export class Game {
             if (newPb && this.board.rungPick === 'auto') void this.board.showBoard();
             const run = this.lastResult;
             const stillShowing = () => this.lastResult === run && this.screen === 'finished' && this.gameMode === 'timetrial';
-            if (!this.series) void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes, replay, stillShowing);
+            if (!this.series && !this.daily) void this.creator.offerFromTimeTrial(this.world.def.id, e.lapTimes, replay, stillShowing);
           } else {
             this.showRaceResults();
             this.board.offerBoard();

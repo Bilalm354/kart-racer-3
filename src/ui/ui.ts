@@ -636,6 +636,7 @@ export class UI {
     if (again !== null) btn.textContent = again;
     btn.classList.toggle('primary', challengeCreator === null);
     $('#results-share').classList.toggle('hidden', !share);
+    $('#results-daily-share').classList.add('hidden');
     const cr = $('#results-creator');
     cr.classList.toggle('hidden', challengeCreator === null);
     if (challengeCreator !== null) cr.textContent = challengeCreator;

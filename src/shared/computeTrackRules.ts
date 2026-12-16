@@ -9,11 +9,14 @@ import type { TrackRule } from './scoreRules.js';
  * which nobody can hold. Anything quicker isn't a real time. 10% slack covers
  * the first lap starting a little past the line.
  */
+export function minLapMsFor(length: number): number {
+  return Math.floor(((length / (TUNING.maxSpeed * TUNING.boostSpeedFactor)) * 1000 * 0.9) / 100) * 100;
+}
+
 export function computeTrackRules(): Record<string, TrackRule> {
   const out: Record<string, TrackRule> = {};
   for (const def of TRACKS) {
-    const length = new TrackPath(def).length;
-    const minLapMs = Math.floor(((length / (TUNING.maxSpeed * TUNING.boostSpeedFactor)) * 1000 * 0.9) / 100) * 100;
+    const minLapMs = minLapMsFor(new TrackPath(def).length);
     out[def.id] = { laps: def.laps, minLapMs, ruleset: rulesetId(def), ai: aiRulesetId(def) };
   }
   return out;

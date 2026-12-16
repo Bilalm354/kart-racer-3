@@ -1,0 +1,103 @@
+/**
+ * The daily track in the game (docs/daily-track-plan.md): the Time Trial
+ * board step's extras (today's corners, a day picker for the archive), the
+ * corner callouts while racing, and the share card after a run. game.ts and
+ * BoardFlow ask it; it never imports them.
+ */
+import { formatTime } from '../services/storage';
+import { dailyArchive, dailyDate, dailyId, dailyLabel, dailyTrack, todayUtc, type DailyCorner } from '../track/daily';
+import { $ } from './ui';
+
+export interface DailyHost {
+  selectTrack(id: string): void;
+  /** refill the setup's board (a new day was picked) */
+  showBoard(): void;
+  toast(text: string, ms?: number): void;
+  /** where this player's time ranks on the day's board (1-based), null if unknown */
+  rank(trackId: string, totalMs: number): Promise<number | null>;
+}
+
+/** a corner's name shows this far before it (m) */
+const CALLOUT_LEAD = 35;
+
+/** The link that opens a day's board. */
+export const dailyLink = (date: string) => `${location.origin}/?daily=${date}`;
+
+/** "Kart Racer daily · 16 Dec: 0:41.235 (#3 today)" */
+export function shareText(date: string, totalMs: number, rank: number | null): string {
+  const place = rank ? ` (#${rank}${date === todayUtc() ? ' today' : ''})` : '';
+  return `Kart Racer daily · ${dailyLabel(date)}: ${formatTime(totalMs)}${place}`;
+}
+
+export class DailyFlow {
+  private corners: DailyCorner[] = [];
+  private next = 0;
+
+  constructor(private readonly host: DailyHost) {
+    $<HTMLSelectElement>('#daily-day').addEventListener('change', (e) => {
+      const date = (e.target as HTMLSelectElement).value;
+      this.host.selectTrack(dailyId(date));
+      this.host.showBoard();
+    });
+  }
+
+  /** Is this track a daily? */
+  static is(trackId: string): boolean {
+    return dailyDate(trackId) !== null;
+  }
+
+  /** The Time Trial board step: the day picker and the day's corners (hidden for other tracks). */
+  renderBoard(trackId: string) {
+    const date = dailyDate(trackId);
+    $('#daily-extras').classList.toggle('hidden', !date);
+    if (!date) return;
+    const select = $<HTMLSelectElement>('#daily-day');
+    const days = dailyArchive();
+    if (select.options.length !== days.length || select.options[0]?.value !== days[0]) {
+      select.innerHTML = '';
+      days.forEach((d, i) => select.add(new Option(i === 0 ? `Today, ${dailyLabel(d)}` : dailyLabel(d), d)));
+    }
+    select.value = date;
+    const names = dailyTrack(date).corners.map((c) => c.name);
+    $('#daily-corners').textContent = `${date === todayUtc() ? 'Today' : dailyLabel(date)}: ${names.join(', ')}. One lap.`;
+  }
+
+  /** A race starts: callouts for a daily's corners, none on other tracks. */
+  begin(trackId: string) {
+    const date = dailyDate(trackId);
+    this.corners = date ? dailyTrack(date).corners : [];
+    this.next = 0;
+  }
+
+  /** Each frame of a race: name the corner coming up. `progress`: metres into the race. */
+  update(progress: number) {
+    const c = this.corners[this.next];
+    if (!c || progress < c.at - CALLOUT_LEAD) return;
+    this.next++;
+    // a corner already behind (a late start of the callouts) is skipped quietly
+    if (progress < c.at + 20) this.host.toast(c.name, 1500);
+  }
+
+  /** Results → Share: the time, the place and a link to the day. */
+  async share(trackId: string, totalMs: number) {
+    const date = dailyDate(trackId);
+    if (!date) return;
+    const rank = await this.host.rank(trackId, totalMs).catch(() => null);
+    const text = shareText(date, totalMs, rank);
+    const url = dailyLink(date);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Kart Racer 3 daily', text, url });
+        return;
+      } catch {
+        // cancelled or refused: copy instead
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      this.host.toast('Copied! Paste it to a friend', 1800);
+    } catch {
+      this.host.toast(`${text} ${url}`, 4000);
+    }
+  }
+}
