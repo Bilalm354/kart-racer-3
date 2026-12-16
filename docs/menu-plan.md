@@ -37,9 +37,9 @@ Goal: a first-time visitor knows what to play the moment the game opens. Decisio
 - **Head-to-head stats**: "You 5 - 3 Sam" in the lobby, kept per friend name on each device.
 - **Up to 4 players** per room: grid, protocol and room reducer to N seats. Done (with the track picked only in the room: Single race / Grand Prix toggle there, home is just name + Create / Join).
 
-## Phase 5: daily track *(assumed: track + twist)*
+## Phase 5: daily track
 
-- One track per day (UTC) plus a twist from a fixed list that the sim already supports without a new ruleset: 1 lap sprint, 5 laps, no boost boxes. Own daily board, seeded by date. Reverse direction is out for now (needs its own racing line and rules per track).
+- Redesigned with the owner on 2026-12-16: see `docs/daily-track-plan.md`.
 
 ## Setup steps (Dec 2026 grilling)
 
