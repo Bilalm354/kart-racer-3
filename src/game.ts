@@ -42,7 +42,7 @@ import { LiveRaceGlue } from './liveRace';
 import { DriftTip, driftTipText } from './ui/driftTip';
 import { DailyFlow } from './ui/dailyFlow';
 import { rulesWith } from './shared/dailyRules';
-import { dailyDate, dailyId, dailyTrack, isOpenDaily } from './track/daily';
+import { dailyDate, dailyId, dailyLabel, dailyTrack, isOpenDaily } from './track/daily';
 import { BoardFlow, type FinishedRun } from './ui/boardFlow';
 import type { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
@@ -969,6 +969,10 @@ export class Game {
             const daily = this.daily !== null;
             this.ui.challengeFriend(!daily, newPb);
             $('#results-daily-share').classList.toggle('hidden', !daily);
+            // after a new best, "Challenge a friend" is the yellow button on top
+            $('#results-daily-share').classList.toggle('primary', daily && newPb);
+            $('#results-again').classList.toggle('primary', !newPb);
+            this.ui.setResultsSub(this.daily ? `Daily · ${dailyLabel(this.daily)}` : `Time Trial · ${this.world.def.name}`);
             if (this.series) this.board.showSeriesResults(e.lapTimes, replay);
             this.board.offerBoard();
             const rung = this.board.rung;

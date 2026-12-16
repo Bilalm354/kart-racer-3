@@ -297,6 +297,7 @@
       <div id="results" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="results-title">
         <div class="panel">
           <h2 id="results-title">Finished!</h2>
+          <p id="results-sub" class="results-sub hidden"></p>
           <div id="spectate" class="spectate hidden" role="group" aria-label="Watching a kart still racing">
             <button class="btn small" data-action="spectate-prev" aria-label="Watch the previous kart">◀</button>
             <span id="spectate-name" aria-live="polite"></span>
@@ -326,13 +327,13 @@
           <button class="link-btn board-rename hidden" data-action="rename" id="board-rename">Change name</button>
           <p id="submit-status" class="status"></p>
           <ol id="results-lb" class="lb compact"></ol>
-          <div class="menu row">
+          <div class="menu results-actions">
             <button class="btn hidden" data-action="tt-challenge" id="results-challenge">Challenge a friend</button>
+            <button class="btn hidden" data-action="ch-share" id="results-share">Challenge a friend</button>
+            <button class="btn hidden" data-action="daily-share" id="results-daily-share">Challenge a friend</button>
             <button class="btn primary hidden" data-action="cr-challenge" id="results-creator">Challenge</button>
             <button class="btn primary" data-action="again" id="results-again">Race again</button>
             <button class="btn hidden" data-action="live-lobby" id="results-live-lobby">Change track</button>
-            <button class="btn hidden" data-action="ch-share" id="results-share">Share</button>
-            <button class="btn hidden" data-action="daily-share" id="results-daily-share">Share</button>
             <button class="btn" data-action="menu">Menu</button>
           </div>
           <button class="link-btn results-garage" data-action="garage">Garage</button>
@@ -381,7 +382,7 @@
             <p id="ch-left" class="ch-left"></p>
             <div class="menu row">
               <button class="btn primary" data-action="ch-race">Race</button>
-              <button class="btn" data-action="ch-share">Share</button>
+              <button class="btn" data-action="ch-share">Challenge a friend</button>
             </div>
           </section>
           <p id="ch-status" class="status" role="status"></p>

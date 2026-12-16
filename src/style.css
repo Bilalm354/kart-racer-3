@@ -455,6 +455,10 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .lb li .tag.bots { background: #ffe1c2; }
 .lb li .tag.online { background: #d6e8ff; }
 .lb .empty { justify-content: center; opacity: 0.7; }
+/* results board: #1 and the rows around yours, their real ranks, a gap to you */
+.lb.ranked li::before { content: attr(data-rank); }
+.lb.ranked li.skip { margin-top: 10px; }
+.lb li .gap { color: var(--ink-2); font-size: 0.85em; align-self: center; }
 .lb .empty::before { content: none; }
 
 /* ---------- HUD ---------- */
@@ -826,7 +830,7 @@ body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !
 .ch-meta { font-weight: 800; margin: 0 0 4px; }
 .ch-left { font-size: 0.9rem; margin: 0 0 10px; }
 .lb li .tries { color: var(--ink-2); letter-spacing: 1px; }
-#challenge .menu.row, #results .menu.row, #live .menu.row { gap: 10px; flex-wrap: wrap; justify-content: center; }
+#challenge .menu.row, #live .menu.row { gap: 10px; flex-wrap: wrap; justify-content: center; }
 
 /* live race lobby: code, the next race (tap to change), racers, Ready */
 .live-code-label { margin: 0; font-size: 0.75rem; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
@@ -992,7 +996,14 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 #results.mini .result-total { font-size: 1.4rem; }
 #results.mini #results-podium, #results.mini #results-laps, #results.mini #results-lb, #results.mini #submit-form,
 #results.mini .board-rename, #results.mini #board-status, #results.mini .results-garage { display: none; }
-#results.mini .menu.row .btn { font-size: 0.85rem; padding: 0.45em 0.8em; }
+/* results buttons: one column, full width; the yellow one always on top */
+.results-actions { gap: 10px; width: 100%; max-width: 320px; min-width: 0; margin: 4px auto 0; }
+.results-actions .btn { width: 100%; }
+.results-actions .btn.primary { order: -1; }
+.results-sub { margin: -6px 0 6px; font-weight: 800; color: var(--ink-2); }
+#results.mini .results-sub { display: none; }
+#results.mini .results-actions { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#results.mini .results-actions .btn { width: auto; font-size: 0.85rem; padding: 0.45em 0.8em; }
 .live-speed { margin-top: 8px; }
 
 /* Time Trial's track step shows three tiles: All tracks, Daily, Random */

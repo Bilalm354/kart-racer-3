@@ -417,6 +417,45 @@ export class UI {
    * `highlight`: your row (name and its time on this board).
    * `ghosts` (Time Trial): a Ghost button on each time with a stored run, pressed on the one being raced.
    */
+  /** Results board: a few ranked rows (not always in a run), yours highlighted, the others with their gap to you. */
+  renderNeighbours(listSel: string, rows: { rank: number; entry: ScoreEntry; me: boolean }[], myMs: number) {
+    const list = $(listSel);
+    list.innerHTML = '';
+    list.classList.add('ranked');
+    const tags = rows.some((r) => (r.entry.mode ?? 'tt') !== 'tt');
+    let last = 0;
+    for (const r of rows) {
+      const li = document.createElement('li');
+      li.dataset.rank = String(r.rank);
+      if (r.rank > last + 1) li.classList.add('skip');
+      last = r.rank;
+      if (r.me) li.classList.add('me');
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = r.entry.name;
+      li.appendChild(n);
+      if (tags) {
+        const mode = r.entry.mode ?? 'tt';
+        const tag = document.createElement('span');
+        tag.className = `tag ${mode}`;
+        tag.textContent = MODE_TAGS[mode];
+        tag.title = MODE_NAMES[mode];
+        li.appendChild(tag);
+      }
+      if (!r.me) {
+        const d = r.entry.totalMs - myMs;
+        const gap = document.createElement('span');
+        gap.className = 'gap';
+        gap.textContent = `${d < 0 ? '−' : '+'}${(Math.abs(d) / 1000).toFixed(3)}`;
+        li.appendChild(gap);
+      }
+      const t = document.createElement('span');
+      t.textContent = formatTime(r.entry.totalMs);
+      li.appendChild(t);
+      list.appendChild(li);
+    }
+  }
+
   renderLeaderboard(
     listSel: string,
     entries: ScoreEntry[],
@@ -425,6 +464,7 @@ export class UI {
   ) {
     const list = $(listSel);
     list.innerHTML = '';
+    list.classList.remove('ranked');
     if (!entries.length) {
       const li = document.createElement('li');
       li.className = 'empty';
@@ -495,6 +535,7 @@ export class UI {
     const you = standings.findIndex((r) => r.you);
     const place = you + 1;
     $('#results-title').textContent = place === 1 ? 'You win!' : `${UI.ordinal(place)} place`;
+    this.setResultsSub(null);
     const podium = $('#results-podium');
     podium.innerHTML = '';
     podium.classList.remove('hidden');
@@ -542,7 +583,13 @@ export class UI {
     const b = $('#results-challenge');
     b.classList.toggle('hidden', !show);
     b.classList.toggle('primary', highlight);
-    b.textContent = highlight ? 'New PB! Challenge a friend' : 'Challenge a friend';
+  }
+
+  /** A line under the results title ("Daily · 16 Dec", "Time Trial · Meadow Loop"); null hides it. */
+  setResultsSub(text: string | null) {
+    const sub = $('#results-sub');
+    sub.textContent = text ?? '';
+    sub.classList.toggle('hidden', text === null);
   }
 
   /** Time Trial All tracks under a track's results: each track's time so far and the total; null hides it. */
@@ -603,6 +650,8 @@ export class UI {
   private fillLaps(lapTimes: number[]) {
     const laps = $('#results-laps');
     laps.innerHTML = '';
+    // one lap: its time is the total above
+    if (lapTimes.length < 2) return;
     lapTimes.forEach((ms, i) => {
       const li = document.createElement('li');
       li.textContent = `Lap ${i + 1}  ${formatTime(ms)}`;
@@ -612,6 +661,7 @@ export class UI {
 
   showResults(totalMs: number, lapTimes: number[], newPb: boolean) {
     $('#results-title').textContent = 'Finished!';
+    this.setResultsSub(null);
     this.challengeFriend(false);
     this.showSeries(null);
     $('#results-podium').classList.add('hidden');
@@ -637,6 +687,7 @@ export class UI {
     btn.classList.toggle('primary', challengeCreator === null);
     $('#results-share').classList.toggle('hidden', !share);
     $('#results-daily-share').classList.add('hidden');
+    $('#results-daily-share').classList.remove('primary');
     const cr = $('#results-creator');
     cr.classList.toggle('hidden', challengeCreator === null);
     if (challengeCreator !== null) cr.textContent = challengeCreator;
@@ -663,6 +714,7 @@ export class UI {
    */
   showChallengeResults(title: string, totalMs: number, mine: number[], status: string) {
     $('#results-title').textContent = title;
+    this.setResultsSub(null);
     this.challengeFriend(false);
     this.showSeries(null);
     $('#results-podium').classList.add('hidden');
@@ -697,6 +749,7 @@ export class UI {
   renderChallengeBoard(sel: string, board: { name: string; totalMs: number; tries: number; you: boolean }[], max = 10) {
     const list = $(sel);
     list.innerHTML = '';
+    list.classList.remove('ranked');
     if (!board.length) {
       const li = document.createElement('li');
       li.className = 'empty';
