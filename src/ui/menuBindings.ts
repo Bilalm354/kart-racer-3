@@ -15,6 +15,7 @@ import { fullscreenSupported, isFullscreen, toggleFullscreen } from './fullscree
 import { Garage } from './garage';
 import { LiveFlow, type LiveRaceStart } from './liveFlow';
 import { SetupFlow } from './setupFlow';
+import type { DailyFlow } from './dailyFlow';
 import { $, type UI, wireRadioGroup } from './ui';
 
 /** What the player is doing in a race (GameMode in game.ts). */
@@ -27,6 +28,11 @@ export interface MenuHost {
   input: Input;
   board: BoardFlow;
   liveGlue: LiveRaceGlue;
+  daily: DailyFlow;
+  /** a track's name: a fixed track or a daily */
+  trackName(id: string): string;
+  /** Results → Share on a daily */
+  shareDaily(): void;
   settings(): Settings;
   screen(): 'title' | 'race' | 'finished';
   gameMode(): MenuMode;
@@ -109,13 +115,18 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     tracks: host.tracks,
     currentTrackId: () => host.trackId(),
     selectTrack: (id) => host.selectTrack(id),
+    savedTrackId: () => settings.trackId,
+    trackName: (id) => host.trackName(id),
     kind: (mode) => (mode === 'race' ? settings.raceKind : settings.trialKind),
     setKind: (mode, kind) => {
       if (mode === 'race') settings.raceKind = kind;
       else settings.trialKind = kind;
       saveSettings(settings);
     },
-    showBoard: () => void board.showBoard(),
+    showBoard: () => {
+      host.daily.renderBoard(host.trackId());
+      void board.showBoard();
+    },
     start: (mode, kind) => {
       if (kind === 'all') {
         if (mode === 'race') host.startGrandPrix();
@@ -140,6 +151,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-action="how"]', () => ui.overlay('how', true));
   on('#how [data-action="close"]', () => ui.overlay('how', false));
   on('[data-action="tt-challenge"]', () => void board.challengeFromTrial());
+  on('[data-action="daily-share"]', () => host.shareDaily());
   on('[data-action="settings"]', () => {
     $<HTMLInputElement>('#settings-name').value = settings.name;
     ui.overlay('settings', true);

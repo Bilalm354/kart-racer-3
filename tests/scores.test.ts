@@ -8,6 +8,8 @@ import { TRACK_RULES } from '../src/shared/trackRules';
 import type { VerifyReplay } from '../src/shared/verifyReplay';
 import { TRACKS } from '../src/track/tracks';
 import { recordTimeTrial } from './timeTrial';
+import { dailyRule } from '../src/shared/dailyRules';
+import { dailyId, dailyTrack, todayUtc } from '../src/track/daily';
 
 const RULESET = TRACK_RULES['meadow-loop']!.ruleset;
 const good = { trackId: 'meadow-loop', ruleset: RULESET, name: 'Ada', totalMs: 104_850, lapTimes: [36_050, 34_400, 34_400] };
@@ -272,5 +274,38 @@ describe('clientIp', () => {
     expect(clientIp(req({ 'x-forwarded-for': '9.9.9.9, 10.0.0.1' }))).toBe('9.9.9.9');
     expect(clientIp(req({ 'x-vercel-forwarded-for': '   ', 'x-real-ip': ' ' }))).toBe('unknown');
     expect(clientIp(req({}))).toBe('unknown');
+  });
+});
+
+describe('/api/scores and daily tracks', () => {
+  const date = todayUtc();
+  const id = dailyId(date);
+  const def = dailyTrack(date).def;
+  const ruleset = dailyRule(id)!.ruleset;
+  const run = recordTimeTrial(def);
+  const body = (extra: Record<string, unknown> = {}) => ({
+    trackId: id, ruleset, name: 'Ada', lapTimes: run.lapTimes, totalMs: run.lapTimes[0], replay: run.replay, ...extra,
+  });
+
+  it("today's daily: rebuilt from the date, its 1-lap run re-simulated and posted", async () => {
+    expect(run.lapTimes).toHaveLength(1);
+    const db = new FakeDb();
+    expect((await handleScores(post(body()), db)).status).toBe(201);
+    const res = await handleScores(new Request(`https://x/api/scores?track=${id}`), db);
+    expect(((await res.json()) as { entries: ScoreRow[] }).entries.map((e) => e.name)).toEqual(['Ada']);
+    // and its ghost comes back
+    expect((await handleScores(new Request('https://x/api/scores?run=1'), db)).status).toBe(200);
+  });
+
+  it('refuses a tampered time, another mode, a wrong ruleset, and days ahead or before launch', async () => {
+    const db = new FakeDb();
+    expect((await handleScores(post(body({ lapTimes: [run.lapTimes[0]! - 500], totalMs: run.lapTimes[0]! - 500 })), db)).status).toBe(422);
+    expect((await handle(post(body({ mode: 'bots', difficulty: 'easy' })), db)).status).toBe(422);
+    expect((await handle(post(body({ ruleset: 'abc' })), db)).status).toBe(422);
+    const ahead = dailyId(todayUtc(Date.now() + 2 * 86_400_000));
+    expect((await handle(post(body({ trackId: ahead })), db)).status).toBe(422);
+    expect((await handle(post(body({ trackId: 'daily-2020-01-01' })), db)).status).toBe(422);
+    expect((await handle(new Request(`https://x/api/scores?track=${ahead}`), db)).status).toBe(400);
+    expect(db.rows).toHaveLength(0);
   });
 });

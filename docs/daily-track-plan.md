@@ -25,3 +25,13 @@ Grilled with the owner on 2026-12-16. Replaces menu-plan phase 5 (no 5 laps, no 
 5. **e2e:** Daily tile → board → race → share card, an archive day, axe on the new screens.
 
 Two sessions: tickets 1, 2, 3, 5 first, then 4.
+
+## Built (Dec 2026): tickets 1, 2, 3, 5
+
+Decided in the build:
+- **Length:** ~40 s at kart speeds is ~1150-1550 m, not 800 m (800 m is a ~22 s lap). Time won over metres.
+- **Constraints in the generator,** sims included (an autopilot lap must finish inside the barriers, drifting must beat grip by ≥1%: dailies have at most one hairpin, so 2% like the fixed tracks rejected too many). 20-100 ms a day in Node.
+- **Challenge a friend is not offered on dailies** (challenges are 3 laps of a fixed track); the share card does that job. Creator runs skip dailies too.
+- **Archive picker:** a select of every day (newest first) on the daily's board step.
+- **Corner callouts:** the corner's name as a toast ~35 m before it.
+- Themes: the 4 existing ones until ticket 4.

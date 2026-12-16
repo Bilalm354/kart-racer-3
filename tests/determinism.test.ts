@@ -14,6 +14,7 @@ const SIM_FILES = [
   'src/track/pads.ts',
   'src/track/racingLine.ts',
   'src/track/tracks.ts',
+  'src/track/daily.ts',
 ];
 
 describe('cross-engine determinism', () => {

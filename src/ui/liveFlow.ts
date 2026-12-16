@@ -345,7 +345,9 @@ export class LiveFlow {
     if (!name) return;
     this.creating++;
     this.onMissing = null;
-    const first = this.host.currentTrackId();
+    // (a daily isn't raced online: start from the first track)
+    const cur = this.host.currentTrackId();
+    const first = this.host.tracks.some((t) => t.id === cur) ? cur : this.host.tracks[0]!.id;
     this.connect(randomCode(), name, { trackId: first, ruleset: rulesetOf(first) });
   }
 

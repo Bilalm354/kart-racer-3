@@ -1,4 +1,5 @@
 import type { TrackDef } from '../track/tracks';
+import { dailyDate, dailyId, todayUtc } from '../track/daily';
 import { UI, syncRovingTabindex, wireRadioGroup, miniMap } from './ui';
 import type { Garage } from './garage';
 
@@ -10,12 +11,16 @@ export type SetupKind = 'single' | 'all';
 /** kart: difficulty + colour; track: the 2x2 grid; board: Time Trial's leaderboard and ghost. */
 export type SetupStep = 'kart' | 'track' | 'board';
 /** What's selected on the track step: the highlighted track, Grand Prix / All tracks, or a track drawn at Play. */
-export type SetupChoice = 'track' | 'all' | 'random';
+export type SetupChoice = 'track' | 'all' | 'random' | 'daily';
 
 export interface SetupHost {
   tracks: TrackDef[];
   currentTrackId(): string;
   selectTrack(id: string): void;
+  /** the last fixed track picked (a daily is never remembered) */
+  savedTrackId(): string;
+  /** a track's name (a fixed track or a daily) */
+  trackName(id: string): string;
   kind(mode: SetupMode): SetupKind;
   setKind(mode: SetupMode, kind: SetupKind): void;
   /** fill the setup screen's board for the selected track */
@@ -76,7 +81,7 @@ export class SetupFlow {
     document.querySelectorAll<HTMLElement>('#setup [data-choice]').forEach((b) =>
       b.addEventListener('click', () => {
         host.click();
-        this.choose(b.dataset.choice === 'all' ? 'all' : 'random');
+        this.choose(b.dataset.choice === 'all' ? 'all' : b.dataset.choice === 'daily' ? 'daily' : 'random');
       }),
     );
     wireRadioGroup($('#setup .setup-course'));
@@ -84,7 +89,10 @@ export class SetupFlow {
 
   open(mode: SetupMode) {
     this.mode = mode;
-    this.choice = this.kind === 'all' ? 'all' : 'track';
+    const daily = dailyDate(this.host.currentTrackId()) !== null;
+    // a daily is a Time Trial only: Quick Race goes back to the last track
+    if (daily && mode === 'race') this.host.selectTrack(this.host.savedTrackId());
+    this.choice = this.kind === 'all' ? 'all' : daily && mode === 'timetrial' ? 'daily' : 'track';
     this.show('kart');
     this.ui.overlay('setup', true);
   }
@@ -125,6 +133,17 @@ export class SetupFlow {
     else this.close();
   }
 
+  /** A ?daily= link: Time Trial, straight to that day's board. */
+  openDaily(date: string) {
+    this.mode = 'timetrial';
+    this.host.selectTrack(dailyId(date));
+    this.choice = 'daily';
+    this.host.setKind('timetrial', 'single');
+    this.show('board');
+    this.ui.overlay('setup', true);
+    this.focusStep();
+  }
+
   /** Tap on a track card: select it (the world behind loads it). */
   pickTrack(id: string) {
     this.choice = 'track';
@@ -140,6 +159,8 @@ export class SetupFlow {
 
   /** The track step's main button: Play (Quick Race) or Next to the board (Time Trial). */
   play() {
+    if (this.choice === 'daily' && dailyDate(this.host.currentTrackId()) === null) this.host.selectTrack(dailyId(todayUtc()));
+    if (this.choice !== 'daily' && dailyDate(this.host.currentTrackId()) !== null) this.host.selectTrack(this.host.savedTrackId());
     if (this.choice === 'random') {
       const others = this.host.tracks.filter((t) => t.id !== this.host.currentTrackId());
       const pick = others[Math.floor(Math.random() * others.length)];
@@ -169,13 +190,16 @@ export class SetupFlow {
       if (race) note = 'You vs 3 AI karts, 3 laps.';
     }
     else {
-      title = all ? t.all : (this.host.tracks.find((d) => d.id === this.host.currentTrackId())?.name ?? t.title);
+      title = all ? t.all : this.host.trackName(this.host.currentTrackId());
       note = t.boardNotes[all ? 'all' : 'single'];
     }
     $('#setup-title').textContent = title;
     $('#setup-note').textContent = note;
     $('#setup-note').classList.toggle('hidden', !note);
     $('#setup .setup-race-only').classList.toggle('hidden', !race);
+    // the daily is a Time Trial
+    $('#setup .setup-daily').classList.toggle('hidden', race);
+    $('#setup .setup-more').classList.toggle('three', !race);
     $('#setup-all-name').textContent = t.all;
     $('#setup-all-note').textContent = t.allNote;
     $('#setup-play').textContent = race ? 'Play' : 'Next';

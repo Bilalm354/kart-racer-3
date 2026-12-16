@@ -1060,8 +1060,88 @@ async function allTracksTrial() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, or gp) runs just that part
+// The daily track: the Daily tile → its board (corners, day picker) → a 1-lap race → the share card,
+// its run verified like the server does; then an archive day from a ?daily= link.
+async function dailyTrackRun() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], permissions: ['clipboard-read', 'clipboard-write'] });
+  // three days after launch, so the archive has days in it
+  await ctx.addInitScript(() => {
+    const shift = Date.parse('2026-12-19T12:00:00Z') - Date.now();
+    const RealDate = Date;
+    const now = () => RealDate.now() + shift;
+    // eslint-disable-next-line no-global-assign
+    Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [now()])); } static now() { return now(); } };
+    Object.defineProperty(navigator, 'share', { value: undefined });
+  });
+  const page = await ctx.newPage();
+  const fail = (msg) => errors.push(`daily: ${msg}`);
+  page.on('pageerror', (e) => fail(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') fail(m.text()); });
+  await serveScores(page, 'daily');
+  await page.goto(`${base}?test&bot`);
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+  await openSetupTracks(page, 'timetrial', true);
+  if (!(await page.isVisible('#setup [data-choice="daily"]'))) fail('no Daily tile on the Time Trial track step');
+  await page.tap('#setup [data-choice="daily"]');
+  await page.screenshot({ path: `${out}daily-tile.png` });
+  await page.tap('#setup [data-action="play"]');
+  await page.waitForSelector('#setup [data-step="board"]:not(.hidden)');
+  const id = await page.evaluate(() => window.__game.world.def.id);
+  if (id !== 'daily-2026-12-19') fail(`the Daily tile loaded ${id}`);
+  if (!/Daily · 19 Dec/.test(await page.textContent('#setup-title'))) fail(`board title "${await page.textContent('#setup-title')}"`);
+  const corners = await page.textContent('#daily-corners');
+  if (!/^Today: .+-style .+One lap\.$/.test(corners)) fail(`corners "${corners}"`);
+  const days = await page.$$eval('#daily-day option', (o) => o.map((x) => x.value));
+  if (days.join() !== '2026-12-19,2026-12-18,2026-12-17,2026-12-16') fail(`archive days ${days}`);
+  await axeScan(page, 'setup: daily board');
+  await page.screenshot({ path: `${out}daily-board.png` });
+  await page.tap('#setup [data-action="go"]');
+  const st = await page.evaluate(() => ({ mode: window.__game.gameMode, laps: window.__game.race.config.laps }));
+  if (st.mode !== 'timetrial' || st.laps !== 1) fail(`race ${JSON.stringify(st)}`);
+  // a corner's name pops up as the kart comes to it
+  await page.waitForFunction(() => /-style/.test(document.querySelector('#toast').textContent) && document.querySelector('#toast').classList.contains('show'), null, { timeout: 30000 })
+    .catch(() => fail('no corner callout while racing'));
+  await page.screenshot({ path: `${out}daily-racing.png` });
+  await page.waitForSelector('#results:not(.hidden)', { timeout: 150000 });
+  if (!(await page.isVisible('#results-daily-share'))) fail('no Share on the daily results');
+  if (await page.isVisible('#results-challenge')) fail('Challenge a friend shows on a daily');
+  await page.fill('#name-input', 'Bot');
+  await page.tap('#submit-form button');
+  await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 30000 });
+  if (!/Saved to the global/.test(await page.textContent('#board-status'))) fail(`submit said "${await page.textContent('#board-status')}"`);
+  await page.tap('#results-daily-share');
+  await page.waitForFunction(() => /Copied/.test(document.querySelector('#toast').textContent), null, { timeout: 5000 }).catch(() => fail('Share did not copy'));
+  const card = await page.evaluate(() => navigator.clipboard.readText());
+  console.log('daily share card', JSON.stringify(card));
+  if (!/^Kart Racer daily · 19 Dec: \d:\d\d\.\d{3}/.test(card) || !card.includes('?daily=2026-12-19')) fail(`share card "${card}"`);
+  await axeScan(page, 'daily results');
+  await page.screenshot({ path: `${out}daily-results.png` });
+  // an archive day by its link: straight to its board
+  await page.goto(`${base}?test&daily=2026-12-17`);
+  await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 20000 }).catch(() => fail('?daily= did not open the board'));
+  if ((await page.evaluate(() => window.__game.world.def.id)) !== 'daily-2026-12-17') fail('?daily= loaded the wrong day');
+  if (!/^17 Dec: /.test(await page.textContent('#daily-corners'))) fail(`archive corners "${await page.textContent('#daily-corners')}"`);
+  // and the day picker switches days
+  await page.selectOption('#daily-day', '2026-12-18');
+  await page.waitForFunction(() => window.__game.world.def.id === 'daily-2026-12-18', null, { timeout: 5000 }).catch(() => fail('the day picker did not switch'));
+  // a day ahead is refused
+  await page.goto(`${base}?test&daily=2026-12-25`);
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+  if (await page.isVisible('#setup')) fail('a day ahead opened');
+  // Quick Race from a daily goes back to a real track
+  await page.goto(`${base}?test&daily=2026-12-17`);
+  await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 20000 });
+  await page.evaluate(() => window.__game.toTitle());
+  await openSetupTracks(page, 'race', true);
+  if (/^daily-/.test(await page.evaluate(() => window.__game.world.def.id))) fail('Quick Race kept the daily track');
+  if (await page.isVisible('#setup [data-choice="daily"]')) fail('Quick Race shows the Daily tile');
+  await browser.close();
+}
+
+// ONLY=live (or challenge, or gp, or daily) runs just that part
 const only = process.env.ONLY;
+if (!only || only === 'daily') await dailyTrackRun();
 if (!only) {
   await keyboardAndA11y();
   await resultsNaming();
@@ -1082,7 +1162,7 @@ if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
 }
-const liveServer = only === 'gp' ? null : await startLiveServer();
+const liveServer = only === 'gp' || only === 'daily' ? null : await startLiveServer();
 try {
   if (!only || only === 'challenge') await challenge();
   if (!only || only === 'live') await liveRace();

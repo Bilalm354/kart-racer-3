@@ -5,7 +5,7 @@ import { placePads } from '../src/track/pads';
 import { TrackPath } from '../src/track/trackPath';
 import type { TrackDef } from '../src/track/tracks';
 import { computeWalls } from '../src/track/walls';
-import { TRACK_RULES } from '../src/shared/trackRules';
+import { rulesWith } from '../src/shared/dailyRules';
 
 /**
  * Drive a time trial the way game.ts records one, with a bot that grabs boost
@@ -29,7 +29,7 @@ export function recordTimeTrial(
     easy: rivals === 'easy',
   });
   const you = sim.racers[0]!;
-  const rec = new ReplayRecorder(def.id, TRACK_RULES[def.id]!.ruleset);
+  const rec = new ReplayRecorder(def.id, rulesWith(def.id)[def.id]!.ruleset);
   for (let i = 0; i < 60 * 200 && you.finishTime === null; i++) {
     if (sim.sinceGo >= -0.05 && sim.sinceGo < 0) {
       sim.pressStart(you);
