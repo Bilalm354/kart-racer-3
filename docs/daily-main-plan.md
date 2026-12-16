@@ -22,7 +22,15 @@ Run these as one PR each, merged before the next starts, in this order.
 "Never have side by side buttons on the center screens." Every centered panel
 (setup steps, pause, settings, live home/lobby/track, challenge dialog, how to
 play, garage) stacks its buttons in one full-width column, the yellow primary
-on top. Write the rule into DESIGN.md. Screenshot each screen on a phone.
+on top. Screenshot each screen on a phone.
+- **One panel size:** every centred panel (results, pause, challenge, how to
+  play, live lobby, settings) is setup's size: `width: min(480px, 100%)`,
+  setup's min-height, buttons pinned at the bottom (the results screen too:
+  Share / Race again / Menu always in the same thumb spot).
+- DESIGN.md gets these lessons: buttons stack vertically (never side by side
+  in a centred panel, full width, yellow primary on top, extras as a small
+  link below); one panel size; Share is a dare (labelled "Share", the message
+  dares a friend and names who you passed).
 
 ## 3. Daily generator v2: busier tracks, from today (2026-12-16)
 
