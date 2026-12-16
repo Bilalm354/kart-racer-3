@@ -88,7 +88,7 @@
         <div class="touch-buttons">
           <div class="touch-col">
             <button data-touch="look" class="touch-btn tiny" aria-label="Look behind">LOOK<br>BACK</button>
-            <button data-touch="brake" class="touch-btn small">BRAKE</button>
+            <button data-touch="brake" class="touch-btn small hidden">BRAKE</button>
           </div>
           <div class="touch-col">
             <button data-touch="item" class="touch-btn item empty" aria-label="Use boost"><span class="item-label">BOOST</span><span class="item-tip" aria-hidden="true"></span><span class="pips" aria-hidden="true"><i></i><i></i><i></i></span></button>
@@ -130,7 +130,7 @@
       <div id="how" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="how-title">
         <div class="panel">
           <h2 id="how-title">How to play</h2>
-          <p class="touch-only">Your kart drives itself. Drag the stick in the bottom-left to steer (or pick a floating stick or arrow buttons in Settings). Hold <b>DRIFT</b> while turning, then let go to boost. <b>BRAKE</b> slows you down, <b>LOOK BACK</b> shows who's behind you. Tap <b>BOOST</b> right on <b>GO!</b> for a rocket start.</p>
+          <p class="touch-only">Your kart drives itself. Drag the stick in the bottom-left to steer (or pick a floating stick or arrow buttons in Settings). Hold <b>DRIFT</b> while turning, then let go to boost; stopped against a wall, hold <b>DRIFT</b> to reverse. <b>LOOK BACK</b> shows who's behind you. Tap <b>BOOST</b> right on <b>GO!</b> for a rocket start.</p>
           <ul class="desktop-only">
             <li>Your kart drives itself &nbsp; <kbd>↓</kbd> brake / reverse</li>
             <li><kbd>←</kbd> <kbd>→</kbd> steer</li>
@@ -184,12 +184,16 @@
           <div class="sound-settings"></div>
           </section>
           <section>
-          <h3>Touch steering</h3>
+          <h3>Touch controls</h3>
           <div class="segmented" role="radiogroup" aria-label="Touch steering">
             <button role="radio" data-steer-mode="fixed">Fixed stick</button>
             <button role="radio" data-steer-mode="floating">Floating stick</button>
           </div>
           <p class="setting-note" id="steer-note"></p>
+          <div class="toggles">
+            <button class="chip" data-toggle="brake" aria-pressed="false">Brake button</button>
+          </div>
+          <p class="setting-note">No brake needed: drift round the hairpins. Stuck? Hold <b>DRIFT</b> to reverse.</p>
           </section>
           <section>
           <h3>Game</h3>

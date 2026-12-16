@@ -40,6 +40,8 @@ export interface Settings {
   muted: boolean;
   volumes: Volumes;
   steerMode: SteerMode;
+  /** show the BRAKE touch button (off: DRIFT reverses when stopped, and drifts take the hairpins) */
+  brakeButton: boolean;
   ghost: boolean;
   quality: 'auto' | 'high' | 'low';
   name: string;
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   muted: true,
   volumes: { music: 0.6, engine: 0.6, effects: 0.9 },
   steerMode: 'fixed',
+  brakeButton: false,
   ghost: true,
   quality: 'auto',
   name: '',
@@ -94,6 +97,7 @@ export function loadSettings(): Settings {
   const out = { ...DEFAULT_SETTINGS, ...legacy, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
   if (!LIVERY_IDS.includes(out.kartLivery)) out.kartLivery = 'none';
   if (typeof out.kartPlate !== 'boolean') out.kartPlate = false;
+  if (typeof out.brakeButton !== 'boolean') out.brakeButton = false;
   if (out.kartNumber !== null && !(Number.isInteger(out.kartNumber) && out.kartNumber >= 1 && out.kartNumber <= 99)) out.kartNumber = null;
   return out;
 }

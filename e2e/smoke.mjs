@@ -212,6 +212,7 @@ async function phoneDrive() {
   await page.waitForTimeout(300);
   if (!(await page.evaluate(() => window.__game.kart.boostTime > 0))) errors.push('phone-drive: tapping BOOST on GO did not give a rocket start');
   await page.waitForTimeout(4500);
+  if (await page.isVisible('[data-touch="brake"]')) errors.push('phone-drive: BRAKE button shows by default');
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), yaw: g.kart.yaw, steer: g.kart.steer }; });
   const moving = await k();
   console.log('phone-drive: after countdown', moving);
@@ -391,6 +392,12 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#settings:not(.hidden)');
   await axeScan(page, 'settings');
+  // the BRAKE touch button is off by default; the Settings switch brings it back
+  const brakeShown = () => page.evaluate(() => !document.querySelector('[data-touch="brake"]').classList.contains('hidden'));
+  if (await brakeShown()) fail('the BRAKE button shows by default');
+  await page.click('[data-toggle="brake"]');
+  if (!(await brakeShown())) fail('the Brake button setting did not bring BRAKE back');
+  await page.click('[data-toggle="brake"]');
   await page.focus('#settings [data-action="how"]');
   await page.keyboard.press('Space');
   if (await page.isHidden('#how')) fail('Space on "How to play" did not open it');
