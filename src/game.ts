@@ -1,5 +1,5 @@
 import {
-  Color, DirectionalLight, Fog, HemisphereLight, PCFSoftShadowMap, Scene, Vector3, WebGLRenderer,
+  Color, DirectionalLight, Fog, HemisphereLight, PCFSoftShadowMap, Scene, WebGLRenderer,
 } from 'three';
 import { Sound } from './audio/sound';
 import { Input, isTouchDevice } from './core/input';
@@ -23,7 +23,7 @@ import { TrialSeries } from './sim/trialSeries';
 import { GhostRunner } from './render/ghostRunner';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder } from './sim/replay';
 import {
-  formatTime, load, loadPersonalBest, loadSettings, recordHeadToHead, save, savePersonalBest, saveSettings,
+  formatTime, load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
   type PersonalBest, type Settings,
 } from './services/storage';
 import { buildTrack, type BuiltTrack } from './track/buildTrack';
@@ -40,18 +40,15 @@ import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
 import { ChallengeFlow } from './ui/challengeFlow';
 import { SetupFlow } from './ui/setupFlow';
 import { Garage } from './ui/garage';
+import { LiveRaceGlue } from './liveRace';
 import { BoardFlow, type FinishedRun } from './ui/boardFlow';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './ui/fullscreen';
 import { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
 import { LiveFlow, type LiveRaceStart } from './ui/liveFlow';
-import { PoseBuffer } from './services/poseBuffer';
-import {
-  LIVE_LAPS, LIVE_PLAYERS, POSE_HZ, POSES_PER_FRAME, RECONNECT_GRACE_MS, RIVAL_DELAY_S, type LivePose,
-} from './shared/liveProtocol';
+import { LIVE_LAPS, LIVE_PLAYERS } from './shared/liveProtocol';
 
 const STEP = 1 / 60;
-const TAG_POS = new Vector3();
 const cssColor = (i: number) => `#${(KART_COLORS[i]?.body ?? 0xffffff).toString(16).padStart(6, '0')}`;
 const MAX_STEPS = 5;
 
@@ -71,55 +68,8 @@ const BOT = params.has('bot');
 /** ?bot=0 drives without using boost boxes (a slower lap, for e2e) */
 const BOT_ITEM_SKILL = params.get('bot') ? Number(params.get('bot')) : 1;
 
-/** Takes the wheel of a live rival who drops out (ghostly: it can't touch you). */
-const STAND_IN = rivalSpecs('hard', [0])[0]!.ai!;
-/** steps between pose samples sent to a live rival */
-const POSE_EVERY = Math.round(1 / STEP / POSE_HZ);
 /** no input: a live race keeps going while the pause menu is open */
 const IDLE_INPUT = { throttle: 0, brake: 0, steer: 0, drift: false, item: false };
-
-/** Another phone's kart in a live race. */
-interface LiveRival {
-  seat: number;
-  racer: Racer;
-  name: string;
-  buffer: PoseBuffer;
-  /** Date.now() of the last pose from them */
-  lastPoseAt: number;
-  /** the AI took over their kart */
-  ai: boolean;
-  tag: HTMLElement;
-  /** their race time once we know they finished (reported, or the AI's), for the finish alert */
-  doneMs: number | null;
-}
-
-/** A live race in progress (GameMode 'live'). */
-interface LiveRace {
-  /** Date.now() at which the countdown starts, so every phone says GO together */
-  countdownAt: number;
-  started: boolean;
-  rivals: LiveRival[];
-  /** the AI took over someone (e2e checks it) */
-  ai: boolean;
-  outbox: LivePose[];
-  /** steps simulated since the countdown started */
-  ticks: number;
-  steps: number;
-  /** Date.now() we finished, to stop sending poses a little after */
-  finishedAt: number | null;
-}
-
-/** Practice laps while waiting in a live room: friends on the same map drive as ghosts. */
-interface Practice {
-  map: string;
-  /** one per other seat of the room, hidden while nobody there practises on this map */
-  rivals: LiveRival[];
-  outbox: LivePose[];
-  steps: number;
-}
-
-/** practice poses carry the room's clock in seconds, wrapped to keep float32 precision (~0.5 ms) */
-const PRACTICE_CLOCK_WRAP_MS = 4_096_000;
 
 /** The player's slot on the title screen, where everyone is driven by AI. */
 const ATTRACT_DRIVER = { speed: 1, pace: 0.99, rocketStart: 0, wander: 0.5, drift: true };
@@ -182,10 +132,8 @@ export class Game {
   private live!: LiveFlow;
   private setup!: SetupFlow;
   private garage!: Garage;
-  private liveRace: LiveRace | null = null;
-  private practice: Practice | null = null;
-  /** after finishing a live race early: the seat whose kart the camera follows, null when not watching */
-  private watching: number | null = null;
+  /** live races and practice: rivals' poses, results, name tags, spectating */
+  private readonly liveGlue: LiveRaceGlue;
 
   private screen: Screen = 'title';
   private gameMode: GameMode = 'race';
@@ -197,8 +145,6 @@ export class Game {
 
   private accumulator = 0;
   private livePauseMenu = false;
-  /** name tags over live rivals' karts, one per seat that may race against you */
-  private readonly rivalTags = [...document.querySelectorAll<HTMLElement>('.rival-tag')];
   private lastFrame = 0;
   private time = 0;
   private wrongWay = 0;
@@ -244,6 +190,20 @@ export class Game {
       toTitle: () => this.toTitle(),
       click: () => this.sound.click(),
       challengeFromTrial: (...args) => this.challenge.fromTimeTrial(...args),
+    });
+    this.liveGlue = new LiveRaceGlue(this.ui, {
+      step: STEP,
+      live: () => this.live,
+      sim: () => this.sim,
+      player: () => this.player,
+      chase: () => this.chase,
+      models: () => this.models,
+      views: () => this.views,
+      screen: () => this.screen,
+      gameMode: () => this.gameMode,
+      resultsShown: () => this.resultsShown,
+      playerName: () => this.settings.name || 'You',
+      remodel: (r, color) => this.remodel(r, color),
     });
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -545,21 +505,13 @@ export class Game {
       colorCss: (i) => cssColor(i),
       tryChallenge: (code) => this.challenge.find(code),
       startLive: (start) => this.startRace('live', start),
-      roomChanged: () => this.liveRoomChanged(),
-      rivalPoses: (p, seat, practice) => {
-        const r = (practice ? this.practice : this.liveRace)?.rivals.find((x) => x.seat === seat);
-        if (!r || !p.length) return;
-        // the practice clock wrapped round: start the buffer over
-        const newest = r.buffer.newest;
-        if (practice && newest && p[0]!.t < newest.t - 100) r.buffer.clear();
-        r.buffer.push(p);
-        r.lastPoseAt = Date.now();
-      },
+      roomChanged: () => this.liveGlue.liveRoomChanged(),
+      rivalPoses: (p, seat, practice) => this.liveGlue.rivalPoses(p, seat, practice),
       toast: (t) => ui.toast(t, 3500),
       idle: () => this.screen === 'title',
       toLobby: () => this.toTitle(true),
       startPractice: (map) => this.startPractice(map),
-      practising: () => (this.practice && this.screen === 'race' ? this.practice.map : null),
+      practising: () => (this.liveGlue.practice && this.screen === 'race' ? this.liveGlue.practice.map : null),
     });
     on('[data-action="live-open"]', () => {
       this.challenge.close();
@@ -576,17 +528,17 @@ export class Game {
     on('[data-action="live-practice"]', () => this.live.choosePractice(true));
     on('[data-action="live-practice-back"]', () => this.live.choosePractice(false));
     on('[data-action="live-practice-end"]', () => this.live.endPractice());
-    on('[data-action="spectate-prev"]', () => this.watchNext(-1));
-    on('[data-action="spectate-next"]', () => this.watchNext(1));
+    on('[data-action="spectate-prev"]', () => this.liveGlue.watchNext(-1));
+    on('[data-action="spectate-next"]', () => this.liveGlue.watchNext(1));
     // while watching: ←/→ or a tap on the race switches kart
     window.addEventListener('keydown', (e) => {
-      if (this.watching === null || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      if (this.liveGlue.watching === null || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
       if (e.target instanceof HTMLInputElement) return;
       e.preventDefault();
-      this.watchNext(e.key === 'ArrowLeft' ? -1 : 1);
+      this.liveGlue.watchNext(e.key === 'ArrowLeft' ? -1 : 1);
     });
     $('#app').addEventListener('pointerdown', (e) => {
-      if (this.watching !== null && !(e.target as Element).closest('.panel, button')) this.watchNext(1);
+      if (this.liveGlue.watching !== null && !(e.target as Element).closest('.panel, button')) this.liveGlue.watchNext(1);
     });
     on('#live [data-action="close"]', () => this.live.leave());
     this.creator = new CreatorFlow(ui, {
@@ -912,10 +864,10 @@ export class Game {
     this.celebrate = 0;
     document.body.classList.remove('winner');
     if (this.live.inRoom && !keepRoom) this.live.leave();
-    this.liveRace = null;
+    this.liveGlue.race = null;
     this.livePauseMenu = false;
-    this.endPracticeState();
-    this.stopWatching();
+    this.liveGlue.endPractice();
+    this.liveGlue.stopWatching();
     // back from practice on another map: the room's track behind the lobby
     if (this.world.def.id !== this.currentTrackDef().id) this.loadTrack(this.currentTrackDef());
     else this.setupAttract();
@@ -930,11 +882,6 @@ export class Game {
     this.startRace('practice');
   }
 
-  private endPracticeState() {
-    this.practice = null;
-    document.body.classList.remove('practising', 'no-timing');
-  }
-
   private startRace(mode: GameMode, liveStart?: LiveRaceStart) {
     // don't leave focus on a menu button that is about to hide
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -947,8 +894,8 @@ export class Game {
     this.screen = 'race';
     this.paused = false;
     this.resultsShown = false;
-    this.endPracticeState();
-    this.stopWatching();
+    this.liveGlue.endPractice();
+    this.liveGlue.stopWatching();
     this.celebrate = 0;
     window.clearTimeout(this.finishTimer);
     const colors = this.colorOrder();
@@ -985,49 +932,11 @@ export class Game {
       easy: mode === 'race' && difficulty === 'easy',
       gridSize: liveStart?.gridSize ?? (practice ? LIVE_PLAYERS : undefined),
     });
-    this.practice = practice
-      ? {
-          map: this.world.def.id,
-          rivals: practiceSeats.map((seat, i) => ({
-            seat,
-            racer: this.sim.racers[1 + i]!,
-            name: this.live.slotOf(seat)?.name ?? '',
-            buffer: new PoseBuffer(),
-            lastPoseAt: 0,
-            ai: false,
-            tag: this.rivalTags[i]!,
-            doneMs: null,
-          })),
-          outbox: [],
-          steps: 0,
-        }
-      : null;
-    for (const r of this.practice?.rivals ?? []) this.models[r.racer.index]!.setVisible(false);
+    this.liveGlue.begin(liveStart, practice ? practiceSeats : null, this.world.def.id);
     document.body.classList.toggle('practising', practice);
     document.body.classList.toggle('no-timing', practice && this.world.def.id === PADDOCK.id);
     this.liveGridSize = liveStart?.gridSize ?? 2;
     this.livePauseMenu = false;
-    this.liveRace = liveStart
-      ? {
-          countdownAt: liveStart.countdownAt,
-          started: false,
-          rivals: liveStart.rivals.map((r, i) => ({
-            seat: r.seat,
-            racer: this.sim.racers[1 + i]!,
-            name: r.name,
-            buffer: new PoseBuffer(),
-            lastPoseAt: liveStart.countdownAt + RACE_COUNTDOWN_S * 1000,
-            ai: false,
-            tag: this.rivalTags[i]!,
-            doneMs: null,
-          })),
-          ai: false,
-          outbox: [],
-          ticks: 0,
-          steps: 0,
-          finishedAt: null,
-        }
-      : null;
     $('#results-gp').classList.add('hidden');
     $('#finish-gap').classList.add('hidden');
     if (this.gp && mode !== 'race') this.gp = null;
@@ -1079,7 +988,7 @@ export class Game {
     const race = this.race;
     if (race) parts.push(`Lap ${Math.min(race.lap, race.config.laps)}/${race.config.laps}`);
     const n = this.racers.length;
-    if (n > 1) parts.push(`${UI.ordinal(this.liveRace ? this.livePlace() : this.player.place)} of ${n}`);
+    if (n > 1) parts.push(`${UI.ordinal(this.liveGlue.race ? this.liveGlue.livePlace() : this.player.place)} of ${n}`);
     return parts.join(' · ');
   }
 
@@ -1097,7 +1006,7 @@ export class Game {
   }
 
   private frame(dt: number) {
-    const lr = this.liveRace;
+    const lr = this.liveGlue.race;
     if (lr && !lr.started && this.screen === 'race') {
       const late = (Date.now() - lr.countdownAt) / 1000;
       if (late < 0) {
@@ -1149,15 +1058,16 @@ export class Game {
       : this.livePauseMenu
         ? IDLE_INPUT
         : quantizeInput(BOT ? this.sim.driveLike(p0, { itemSkill: BOT_ITEM_SKILL }) : this.input.read());
-    if (this.liveRace) this.feedRival(this.liveRace);
-    if (this.practice) this.feedPractice(this.practice);
+    const glue = this.liveGlue;
+    if (glue.race) glue.feedRival(glue.race);
+    if (glue.practice) glue.feedPractice(glue.practice);
     const events = this.sim.step(dt, playerInput);
-    if (this.liveRace) {
-      this.sendPose(this.liveRace);
-      this.updateFinishGap(this.liveRace);
-      this.updateWatching();
+    if (glue.race) {
+      glue.sendPose(glue.race);
+      glue.updateFinishGap(glue.race);
+      glue.updateWatching();
     }
-    if (this.practice) this.sendPracticePose(this.practice);
+    if (glue.practice) glue.sendPracticePose(glue.practice);
     if (recording) this.replay!.record(this.player.lastInput);
     if (this.screen !== 'title') {
       for (const e of events) this.onSimEvent(e);
@@ -1171,8 +1081,8 @@ export class Game {
       if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
         this.showRaceResults();
       }
-      if (this.resultsShown && this.liveRace?.ai && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
-        this.showLiveResults();
+      if (this.resultsShown && glue.race?.ai && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
+        glue.showLiveResults();
       }
     }
     this.time += dt;
@@ -1302,12 +1212,13 @@ export class Game {
         this.screen = 'finished';
         this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish(), board: this.board.boardRun() ?? undefined };
         this.replay = null;
-        if (this.liveRace) {
-          this.liveRace.finishedAt = Date.now();
+        const lr = this.liveGlue.race;
+        if (lr) {
+          lr.finishedAt = Date.now();
           this.live.finished(e.totalMs, e.lapTimes, this.lastResult.replay);
-          this.recordHeadToHead(this.liveRace, e.totalMs);
+          this.liveGlue.recordHeadToHead(lr, e.totalMs);
         }
-        const place = this.liveRace ? this.livePlace() : this.player.place;
+        const place = lr ? this.liveGlue.livePlace() : this.player.place;
         this.ui.callout(solo ? 'FINISH!' : place === 1 ? 'YOU WIN!' : `${UI.ordinal(place)}!`, 'big', 1600);
         if (!solo && place <= 3) this.celebrate = place === 1 ? 3 : 1.5;
         let newPb = false;
@@ -1342,9 +1253,9 @@ export class Game {
           } else if (this.gameMode === 'live') {
             // the board first: it resets the status line the live note goes in
             this.board.offerBoard();
-            this.showLiveResults();
+            this.liveGlue.showLiveResults();
             // others still racing: watch them, the results in a corner until everyone is home
-            this.startWatching();
+            this.liveGlue.startWatching();
           } else if (tt) {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb);
             this.ui.challengeFriend(true, newPb);
@@ -1396,181 +1307,6 @@ export class Game {
     this.ui.resultButtons(gp.isLast ? 'New Grand Prix' : 'Next race', false);
   }
 
-  // ---------------------------------------------------------------- live
-
-  /** Before each step: put each rival where their phone says, a little in the past; or let the AI drive. */
-  private feedRival(lr: LiveRace) {
-    for (const rv of lr.rivals) {
-      const r = rv.racer;
-      if (!r.spec.remote) continue;
-      const slot = this.live.slotOf(rv.seat);
-      const gone = !slot || slot.left || Date.now() - rv.lastPoseAt > RECONNECT_GRACE_MS;
-      // a rival the room says has finished is done racing, not gone (their poses stop a few seconds later)
-      if (r.race.phase === 'racing' && gone && r.finishTime === null && slot?.finishMs == null) {
-        this.sim.takeOver(r, STAND_IN);
-        rv.ai = true;
-        lr.ai = true;
-        this.ui.toast(`${rv.name} lost connection. The AI drives for them.`, 3000);
-        continue;
-      }
-      const p = rv.buffer.sample(this.liveClock(lr) - RIVAL_DELAY_S);
-      const k = r.kart;
-      this.sim.setRemotePose(r, p ?? { x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: 0, drift: 0 });
-    }
-  }
-
-  /** After each step: sample our kart 20 times a second, send three at a time. */
-  /**
-   * Seconds since GO on the room's clock, for pose times. Not sim.sinceGo:
-   * that is this player's race time, which stops at their finish, so poses
-   * sent after it all carried the same time (and were dropped) and the rival
-   * froze short of the line, then was "taken over" by the AI.
-   */
-  private liveClock(lr: LiveRace): number {
-    return lr.ticks * STEP - RACE_COUNTDOWN_S;
-  }
-
-  private sendPose(lr: LiveRace) {
-    const p = this.player;
-    if (p.race.phase === 'countdown') return;
-    // a few seconds after the finish is enough for the rival to see us cross the line
-    if (lr.finishedAt !== null && Date.now() - lr.finishedAt > 5000) return;
-    if (lr.steps++ % POSE_EVERY !== 0) return;
-    const k = p.kart;
-    lr.outbox.push({ t: this.liveClock(lr), x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: forwardSpeed(k), drift: k.driftDir, progress: this.sim.progress(p),
-      driftLevel: k.driftDir !== 0 ? k.driftLevel : 0, boostTime: k.boostTime, boostPower: k.boostPower, boostStrength: k.boostStrength,
-    });
-    if (lr.outbox.length >= POSES_PER_FRAME) {
-      this.live.sendPoses(lr.outbox);
-      lr.outbox = [];
-    }
-  }
-
-  /**
-   * While we're still racing: a rival who crossed the line gets a callout,
-   * then a counter of how far behind them we are (it grows until we finish).
-   */
-  private updateFinishGap(lr: LiveRace) {
-    const el = $('#finish-gap');
-    const racing = this.player.finishTime === null && this.player.race.phase === 'racing';
-    let first: LiveRival | null = null;
-    for (const rv of lr.rivals) {
-      if (rv.doneMs === null) {
-        const ms = rv.ai ? this.rivalTimeMs(rv) : this.live.slotOf(rv.seat)?.finishMs ?? null;
-        if (ms === null) continue;
-        rv.doneMs = ms;
-        if (racing) this.ui.toast(`${rv.name} finished!`, 2000);
-      }
-      if (!first || rv.doneMs < first.doneMs!) first = rv;
-    }
-    if (!racing || !first) {
-      if (!el.classList.contains('hidden')) el.classList.add('hidden');
-      return;
-    }
-    const behind = Math.max(0, this.sim.sinceGo * 1000 - first.doneMs!);
-    const text = `${first.name} finished · +${(behind / 1000).toFixed(1)} s`;
-    if (el.textContent !== text) el.textContent = text;
-    el.classList.remove('hidden');
-  }
-
-  /** At our finish: who beat us, who we beat, for the record against each friend. */
-  private recordHeadToHead(lr: LiveRace, mineMs: number) {
-    for (const rv of lr.rivals) {
-      if (this.live.slotOf(rv.seat)?.left) continue;
-      const theirs = rv.ai ? null : this.live.slotOf(rv.seat)?.finishMs ?? null;
-      recordHeadToHead(rv.name, theirs === null || theirs > mineMs);
-    }
-  }
-
-  /** Our place by finish: 1 + the rivals with a better time. */
-  private livePlace(): number {
-    const lr = this.liveRace;
-    const mine = this.player.finishTime;
-    if (!lr || mine === null) return this.player.place;
-    return 1 + lr.rivals.filter((r) => {
-      const t = this.rivalTimeMs(r);
-      return t !== null && t < mine * 1000;
-    }).length;
-  }
-
-  /** A rival's race time in ms once they've finished: the AI's, or the one their phone reported (checked when their replay arrives). */
-  private rivalTimeMs(r: LiveRival): number | null {
-    if (r.ai) return r.racer.finishTime === null ? null : r.racer.race.lapTimes.reduce((a, b) => a + b, 0);
-    const res = this.live.result(r.seat);
-    if (res.checked === 'bad' || this.live.slotOf(r.seat)?.left) return null;
-    return res.ms;
-  }
-
-  private liveRoomChanged() {
-    if (this.resultsShown && this.gameMode === 'live') {
-      this.showLiveResults();
-      this.updateWatching();
-    }
-  }
-
-  private showLiveResults() {
-    const lr = this.liveRace;
-    if (!lr) return;
-    const p = this.player;
-    const mine = p.finishTime === null ? null : p.race.lapTimes.reduce((a, b) => a + b, 0);
-    const rows = [
-      { name: this.settings.name || 'You', color: p.spec.color, timeMs: mine, you: true },
-      ...lr.rivals.map((r) => ({ name: r.ai ? `${r.name} (AI)` : r.name, color: r.racer.spec.color, timeMs: this.rivalTimeMs(r), you: false })),
-    ];
-    // finished first; a rival with no time yet goes below
-    rows.sort((a, b) => (a.timeMs ?? Infinity) - (b.timeMs ?? Infinity));
-    this.ui.showRaceResults(rows, p.race.lapTimes);
-    $('#submit-status').textContent = this.live.resultNote(lr.rivals);
-    const gp = this.live.gpStandings();
-    const you = this.live.view?.you ?? 0;
-    this.ui.showGrandPrix(gp && {
-      title: gp.title,
-      rows: gp.rows.map((r) => ({
-        name: r.slot === you ? this.settings.name || 'You' : lr.rivals.find((x) => x.seat === r.slot)?.name ?? this.live.slotOf(r.slot)?.name ?? 'Rival',
-        color: r.slot === you ? p.spec.color : lr.rivals.find((x) => x.seat === r.slot)?.racer.spec.color ?? 0,
-        points: r.points,
-        gained: r.gained,
-        you: r.slot === you,
-      })),
-    });
-    this.ui.resultButtons(this.live.againLabel(), false);
-  }
-
-  // ---------------------------------------------------------------- practice
-
-  /** The room's clock in seconds (wrapped), for practice poses: every phone shares it. */
-  private practiceClock(): number {
-    return (this.live.serverNow() % PRACTICE_CLOCK_WRAP_MS) / 1000;
-  }
-
-  /** Before each practice step: friends on the same map where their phones say; the rest hidden. */
-  private feedPractice(pr: Practice) {
-    const now = this.practiceClock();
-    for (const rv of pr.rivals) {
-      const slot = this.live.slotOf(rv.seat);
-      const here = !!slot && slot.connected && slot.practice === pr.map && Date.now() - rv.lastPoseAt < 2000;
-      if (here && slot.name !== rv.name) rv.name = slot.name;
-      // someone new in the seat, or a colour changed in their Garage
-      if (here && slot.color !== null && slot.color !== rv.racer.spec.color && KART_COLORS[slot.color]) this.remodel(rv.racer, slot.color);
-      const p = here ? rv.buffer.sample(now - RIVAL_DELAY_S) : null;
-      const model = this.models[rv.racer.index]!;
-      if (model.root.visible !== !!p) model.setVisible(!!p);
-      if (p) this.sim.setRemotePose(rv.racer, p);
-    }
-  }
-
-  private sendPracticePose(pr: Practice) {
-    if (pr.steps++ % POSE_EVERY !== 0) return;
-    const k = this.player.kart;
-    pr.outbox.push({ t: this.practiceClock(), x: k.x, y: k.y, z: k.z, yaw: k.yaw, speed: forwardSpeed(k), drift: k.driftDir, progress: 0,
-      driftLevel: k.driftDir !== 0 ? k.driftLevel : 0, boostTime: k.boostTime, boostPower: k.boostPower, boostStrength: k.boostStrength,
-    });
-    if (pr.outbox.length >= POSES_PER_FRAME) {
-      this.live.sendPoses(pr.outbox, true);
-      pr.outbox = [];
-    }
-  }
-
   /** A kart in a new colour (a practising friend's). */
   private remodel(r: Racer, color: number) {
     r.spec = { ...r.spec, color };
@@ -1580,71 +1316,6 @@ export class Game {
     const m = new KartModel(KART_COLORS[color]!, false, null);
     this.scene.add(m.root);
     this.models[r.index] = m;
-  }
-
-  // ---------------------------------------------------------------- spectate
-
-  /** Live rivals still on track (not home, not gone): the karts a finished player can watch. */
-  private stillRacing(): LiveRival[] {
-    const lr = this.liveRace;
-    if (!lr) return [];
-    return lr.rivals.filter((rv) => {
-      if (rv.ai) return rv.racer.finishTime === null;
-      const slot = this.live.slotOf(rv.seat);
-      return !!slot && !slot.left && slot.finishMs === null && rv.doneMs === null;
-    });
-  }
-
-  /** Finished a live race with others still out there: follow one of them, the results shrink to a corner. */
-  private startWatching() {
-    const racing = this.stillRacing();
-    if (!racing.length) return;
-    // the kart nearest the line first: it's the next to finish
-    racing.sort((a, b) => this.sim.progress(b.racer) - this.sim.progress(a.racer));
-    this.watch(racing[0]!.seat);
-  }
-
-  private watch(seat: number) {
-    this.watching = seat;
-    this.chase.orbit = 0;
-    this.chase.snap();
-    const rv = this.liveRace?.rivals.find((r) => r.seat === seat);
-    $('#spectate-name').textContent = `Watching ${rv?.name ?? 'Rival'}`;
-    $('#spectate').classList.remove('hidden');
-    $('#results').classList.add('mini');
-  }
-
-  /** ◀ / ▶, ←/→ or a tap: the next kart still racing. */
-  private watchNext(dir: 1 | -1) {
-    const racing = this.stillRacing();
-    if (this.watching === null || !racing.length) return;
-    const i = racing.findIndex((r) => r.seat === this.watching);
-    const next = racing[(i + dir + racing.length) % racing.length]!;
-    if (next.seat !== this.watching) this.watch(next.seat);
-  }
-
-  /** Everyone's home (or we left): the camera back on our kart, the results full size. */
-  private stopWatching() {
-    if (this.watching === null) return;
-    this.watching = null;
-    this.chase.orbit = this.screen === 'finished' ? 0.25 : this.chase.orbit;
-    this.chase.snap();
-    $('#spectate').classList.add('hidden');
-    $('#results').classList.remove('mini');
-  }
-
-  /** While watching: move on when the kart we follow finishes; stop when nobody is left racing. */
-  private updateWatching() {
-    if (this.watching === null) return;
-    const racing = this.stillRacing();
-    if (!racing.length) this.stopWatching();
-    else if (!racing.some((r) => r.seat === this.watching)) this.watch(racing[0]!.seat);
-  }
-
-  /** The kart the camera follows: ours, or the one we watch. */
-  private cameraRacer(): Racer {
-    const rv = this.watching === null ? undefined : this.liveRace?.rivals.find((r) => r.seat === this.watching);
-    return rv?.racer ?? this.player;
   }
 
   // ---------------------------------------------------------------- render
@@ -1668,11 +1339,11 @@ export class Game {
     }
 
     const p = this.player;
-    const v = this.views[this.cameraRacer().index]!;
+    const v = this.views[this.liveGlue.cameraRacer().index]!;
     this.chase.lookBack = this.screen === 'race' && !this.paused && this.input.lookBack;
     this.updateGhost(dt);
     this.chase.update(v, dt, this.time);
-    this.updateRivalTag();
+    this.liveGlue.updateRivalTag();
     this.world.track.update(this.time);
     this.boxView?.update(this.time, dt, this.chase.camera.position);
     this.world.scenery.update(this.time, this.chase.camera.position);
@@ -1745,35 +1416,6 @@ export class Game {
     const gap = (r: Racer | undefined) =>
       r && p.race.phase === 'racing' ? { name: r.spec.name, color: r.spec.color, s: Math.abs(sim.progress(r) - sim.progress(p)) / pace } : null;
     this.ui.setGaps(gap(order[i - 1]), gap(order[i + 1]));
-  }
-
-  /** Live rivals' names float over their karts, so each stands apart from yours even in the same colour. */
-  private updateRivalTag() {
-    const rivals = this.liveRace?.rivals ?? this.practice?.rivals;
-    const show = !!rivals && (this.screen === 'race' || this.screen === 'finished');
-    const me = this.views[this.cameraRacer().index]!;
-    for (const tag of this.rivalTags) {
-      const rv = show ? rivals!.find((r) => r.tag === tag && this.models[r.racer.index]!.root.visible) : undefined;
-      if (!rv) {
-        if (!tag.classList.contains('hidden')) tag.classList.add('hidden');
-        continue;
-      }
-      const v = this.views[rv.racer.index]!;
-      const p = TAG_POS.set(v.x, v.y + 1.7, v.z).project(this.chase.camera);
-      const far = Math.hypot(v.x - me.x, v.z - me.z) > 160;
-      const visible = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 && !far;
-      if (tag.dataset.name !== rv.name) {
-        tag.dataset.name = rv.name;
-        tag.textContent = rv.name;
-        tag.style.setProperty('--kart', cssColor(rv.racer.spec.color));
-      }
-      tag.classList.toggle('hidden', !visible);
-      if (visible) {
-        const x = ((p.x + 1) / 2) * window.innerWidth;
-        const y = ((1 - p.y) / 2) * window.innerHeight;
-        tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
-      }
-    }
   }
 
   /** The whole run a solo race chases: the challenge leader's, the creator's, or your PB. */

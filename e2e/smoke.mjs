@@ -805,7 +805,7 @@ async function liveRace() {
     await Promise.all([bo, di].map((p) => p.waitForFunction(() => window.__game.gameMode === 'practice' && window.__game.world.def.id === 'paddock', null, { timeout: 10000 })))
       .catch(() => fail('practice on the Paddock did not start'));
     if (!(await bo.isVisible('#live-mini'))) fail('no lobby panel while practising');
-    await bo.waitForFunction(() => window.__game.practice?.rivals.some((r) => window.__game.models[r.racer.index].root.visible), null, { timeout: 10000 })
+    await bo.waitForFunction(() => window.__game.liveGlue.practice?.rivals.some((r) => window.__game.models[r.racer.index].root.visible), null, { timeout: 10000 })
       .catch(() => fail('Bo does not see Di practising on the same map'));
     await bo.screenshot({ path: `${out}live-practice-phone.png` });
 
@@ -909,7 +909,7 @@ async function liveRace() {
         await p.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
         // each sees the other cross the line, whoever finished first (the AI must not "take over" a rival who is still there)
         const seen = await p.waitForFunction(() => window.__game.racers[1].finishTime !== null, null, { timeout: 20000 }).then(() => true, () => false);
-        const ai = await p.evaluate(() => window.__game.liveRace?.ai);
+        const ai = await p.evaluate(() => window.__game.liveGlue.race?.ai);
         if (!seen || ai) fail(`${who}: never saw the rival finish (ai: ${ai})`);
         await p.waitForFunction(() => /checked|didn't/.test(document.querySelector('#submit-status').textContent), null, { timeout: 60000 }).catch(() => {});
         const note = await p.textContent('#submit-status');
