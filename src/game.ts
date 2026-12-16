@@ -40,6 +40,7 @@ import type { SetupFlow } from './ui/setupFlow';
 import type { Garage } from './ui/garage';
 import { bindMenus, type MenuMode } from './ui/menuBindings';
 import { LiveRaceGlue } from './liveRace';
+import { DriftTip, driftTipText } from './ui/driftTip';
 import { BoardFlow, type FinishedRun } from './ui/boardFlow';
 import type { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
@@ -161,6 +162,10 @@ export class Game {
   private series: TrialSeries | null = null;
   /** karts on the grid of the current live race (its replay is checked from there) */
   private liveGridSize = 2;
+  /** the live race running (or just finished) is at Easy speed */
+  private liveEasy = false;
+  /** the first-race "Hold DRIFT + steer" tip */
+  private readonly driftTip = new DriftTip();
   private lastResult: FinishedRun | null = null;
   /** input replay of the current time trial, sent with the score */
   private replay: ReplayRecorder | null = null;
@@ -180,6 +185,7 @@ export class Game {
       gameMode: () => this.gameMode,
       gridSlot: () => this.player.spec.gridSlot ?? 0,
       gridSize: () => this.liveGridSize,
+      liveEasy: () => this.liveEasy,
       setupMode: () => this.setup.mode,
       setupKind: () => this.setup.kind,
       lastResult: () => this.lastResult,
@@ -488,6 +494,7 @@ export class Game {
     this.series = null;
     this.screen = 'title';
     this.paused = false;
+    this.ui.setDriftTip(null);
     window.clearTimeout(this.finishTimer);
     if (this.garage.isOpen) this.garage.close();
     this.ui.show('title');
@@ -572,13 +579,16 @@ export class Game {
       laps,
       countdown: practice ? 0.01 : RACE_COUNTDOWN_S,
       rubberBand: mode === 'race' && difficulty === 'easy',
-      easy: mode === 'race' && difficulty === 'easy',
+      easy: (mode === 'race' && difficulty === 'easy') || !!liveStart?.easy,
       gridSize: liveStart?.gridSize ?? (practice ? LIVE_PLAYERS : undefined),
     });
     this.liveGlue.begin(liveStart, practice ? practiceSeats : null, this.world.def.id);
     document.body.classList.toggle('practising', practice);
     document.body.classList.toggle('no-timing', practice && this.world.def.id === PADDOCK.id);
     this.liveGridSize = liveStart?.gridSize ?? 2;
+    this.liveEasy = !!liveStart?.easy;
+    this.driftTip.reset(this.world.path, !this.settings.driftTip && !BOT && !practice);
+    this.ui.setDriftTip(null);
     this.livePauseMenu = false;
     $('#results-gp').classList.add('hidden');
     $('#finish-gap').classList.add('hidden');
@@ -618,6 +628,7 @@ export class Game {
     // a live race can't stop for one player: the menu opens, the kart coasts
     this.paused = p && this.gameMode !== 'live';
     this.livePauseMenu = p && this.gameMode === 'live';
+    if (p) this.ui.setDriftTip(null);
     if (p) $('#pause-info').textContent = this.pauseInfo();
     this.ui.overlay('pause', p);
     this.input.clear();
@@ -711,7 +722,8 @@ export class Game {
       glue.updateWatching();
     }
     if (glue.practice) glue.sendPracticePose(glue.practice);
-    if (recording) this.replay!.record(this.player.lastInput);
+    // as given, before Easy's nudge: the re-run nudges it again
+    if (recording) this.replay!.record(this.player.givenInput);
     if (this.screen !== 'title') {
       for (const e of events) this.onSimEvent(e);
       const p = this.player;
@@ -720,6 +732,7 @@ export class Game {
         this.recorder.record(p.race.raceTime, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir });
       }
       if (this.screen === 'race' && p.race.phase === 'racing') this.checkWrongWay(dt);
+      this.updateDriftTip(dt);
       // keep the results list fresh as rivals cross the line
       if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
         this.showRaceResults();
@@ -729,6 +742,17 @@ export class Game {
       }
     }
     this.time += dt;
+  }
+
+  /** First race only: "Hold DRIFT + steer" as the first hairpin comes up. */
+  private updateDriftTip(dt: number) {
+    const p = this.player;
+    const on = this.screen === 'race' && !this.paused && p.race.phase === 'racing' && p.race.lap === 1;
+    if (on && this.driftTip.update(this.sim.progress(p), p.kart.driftDir !== 0, dt)) {
+      this.settings.driftTip = true;
+      saveSettings(this.settings);
+    }
+    this.ui.setDriftTip(on && this.driftTip.showing ? driftTipText(this.input.touchActive) : null);
   }
 
   private onSimEvent(ev: SimEvent) {

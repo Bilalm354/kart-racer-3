@@ -117,6 +117,8 @@ export interface RunReplayOptions {
   grid?: { size: number; slot: number };
   /** a race against the bots at this difficulty: they are re-simulated too (contact, boxes, Easy's rubber band, speed and soft walls) */
   rivals?: Difficulty;
+  /** an Easy race without bots (a live room on Easy): every kart slower, soft barriers, the nudge */
+  easy?: boolean;
 }
 
 /**
@@ -139,7 +141,7 @@ export function runReplay(
     laps: opts.laps ?? def.laps,
     gridSize: opts.grid?.size,
     rubberBand: opts.rivals === 'easy',
-    easy: opts.rivals === 'easy',
+    easy: opts.rivals === 'easy' || !!opts.easy,
     checkpoints: RACE_CHECKPOINTS,
     countdown,
   });

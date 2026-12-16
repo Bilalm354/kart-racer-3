@@ -9,6 +9,7 @@
  * sockets to every other slot's as they come.
  */
 import {
+  liveRuleset,
   LIVE_LAPS,
   LIVE_PLAYERS,
   MIN_LIVE_PLAYERS,
@@ -20,6 +21,7 @@ import {
   type ClientMsg,
   type CourseTrack,
   type LiveGp,
+  type LiveSpeed,
   type PublicSlot,
   type RoomPhase,
   type ServerMsg,
@@ -40,6 +42,8 @@ export interface RoomState {
   phase: RoomPhase;
   goAt: number | null;
   creator: boolean;
+  /** the speed class every seat races (absent = normal, as in older rooms) */
+  speed?: LiveSpeed;
   /** absent in rooms stored before Grand Prix existed */
   gp?: LiveGp | null;
   /** whose pick the next track is (see pickerOf); absent in rooms stored before picks rotated */
@@ -79,7 +83,8 @@ export function roomView(s: RoomState, you: number): ServerMsg {
     code: s.code,
     you,
     trackId: s.trackId,
-    ruleset: s.ruleset,
+    ruleset: liveRuleset(s.ruleset, s.speed),
+    speed: s.speed ?? 'normal',
     laps: s.laps,
     phase: s.phase,
     goAt: s.goAt,
@@ -346,6 +351,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
       if (!between(s) || ev.slot !== pickerOf(s) || midGp(s)) return out({});
       setTrack(s, msg.tracks[0]!);
       s.gp = msg.tracks.length > 1 ? newGp(msg.tracks) : null;
+      s.speed = msg.speed ?? 'normal';
       s.picked = true;
       cancelStart(s);
       for (const o of s.slots) if (o) o.ready = false;

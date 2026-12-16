@@ -4,7 +4,7 @@
  * reconnect, a clock synced to the room's, and pose frames both ways.
  */
 import {
-  decodeFrame, encodePoses, RECONNECT_GRACE_MS, type LiveError, type LivePose, type ServerMsg,
+  decodeFrame, encodePoses, RECONNECT_GRACE_MS, type LiveError, type LiveSpeed, type LivePose, type ServerMsg,
 } from '../shared/liveProtocol';
 
 export type RoomView = Extract<ServerMsg, { t: 'room' }>;
@@ -182,8 +182,8 @@ export class LiveClient {
   }
 
   /** between races: the next track, or a Grand Prix over several */
-  course(tracks: { trackId: string; ruleset: string }[]) {
-    this.send({ t: 'course', tracks });
+  course(tracks: { trackId: string; ruleset: string }[], speed: LiveSpeed = 'normal') {
+    this.send(speed === 'normal' ? { t: 'course', tracks } : { t: 'course', tracks, speed });
   }
 
   /** the kart colour changed in the Garage */

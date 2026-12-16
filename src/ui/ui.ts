@@ -812,6 +812,15 @@ export class UI {
     }
   }
 
+  /** The first-race drift tip (null hides it); on touch the DRIFT button pulses too. */
+  setDriftTip(text: string | null) {
+    const el = $('#drift-tip');
+    if ((el.textContent || null) === text && el.classList.contains('hidden') === !text) return;
+    el.textContent = text ?? '';
+    el.classList.toggle('hidden', !text);
+    $('[data-touch="drift"]').classList.toggle('drift-cue', !!text);
+  }
+
   /** Pulse the BOOST button during the countdown: press it on GO. */
   startCue(on: boolean) {
     $('[data-touch="item"]').classList.toggle('cue', on);

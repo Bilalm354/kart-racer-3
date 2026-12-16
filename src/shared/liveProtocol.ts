@@ -61,6 +61,26 @@ export interface CourseTrack {
   ruleset: string;
 }
 
+/**
+ * A room's speed class, picked with the track: 'easy' races every kart slower
+ * with soft barriers (sim/easy.ts). A room on a class shows it in its view's
+ * `ruleset` as a suffix (`liveRuleset`), so a game that doesn't know the class
+ * (an older one) sees a ruleset it doesn't have and asks for a reload.
+ */
+export type LiveSpeed = 'normal' | 'easy';
+export const LIVE_SPEEDS: readonly LiveSpeed[] = ['normal', 'easy'];
+
+/** The ruleset a room's view carries: the track's own, plus the class if it isn't normal. */
+export function liveRuleset(ruleset: string, speed: string | undefined): string {
+  return !speed || speed === 'normal' ? ruleset : `${ruleset}_${speed}`;
+}
+
+/** A room's speed class, or null if this game doesn't know it (a newer game made the room: reload). */
+export function roomSpeed(v: { speed?: string }): LiveSpeed | null {
+  const s = v.speed ?? 'normal';
+  return (LIVE_SPEEDS as readonly string[]).includes(s) ? (s as LiveSpeed) : null;
+}
+
 /** most tracks a live Grand Prix can have */
 const MAX_GP_TRACKS = 8;
 /** Grand Prix points for 1st to 4th (nothing for not finishing) */
@@ -83,7 +103,7 @@ export type ClientMsg =
   /** first message on every connection: creates the room (with `create`) or joins / rejoins it */
   | { t: 'hello'; name: string; token: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean; gp?: CourseTrack[] } }
   /** between races, from the seat whose pick it is: race this track next, or (2+ tracks) a Grand Prix over them */
-  | { t: 'course'; tracks: CourseTrack[] }
+  | { t: 'course'; tracks: CourseTrack[]; speed?: LiveSpeed }
   /** the player changed their kart colour (Garage): rivals see it from the next race */
   | { t: 'look'; color: number }
   /** driving practice laps on a map while they wait (null: back in the lobby) */
@@ -113,7 +133,10 @@ export type ServerMsg =
       code: string;
       you: number;
       trackId: string;
+      /** the track's ruleset, with the speed class on the end (liveRuleset) */
       ruleset: string;
+      /** the next race's speed class (absent from older servers: normal); a game that doesn't know it must not race */
+      speed?: string;
       laps: number;
       phase: RoomPhase;
       /** server time of GO for the current race (also its id), null before the first */
@@ -188,7 +211,9 @@ export function parseClientMsg(text: string): ClientMsg | null {
     }
     case 'course': {
       const tracks = parseCourse(o.tracks);
-      return tracks ? { t: 'course', tracks } : null;
+      if (!tracks) return null;
+      if (o.speed === undefined || o.speed === 'normal') return { t: 'course', tracks };
+      return o.speed === 'easy' ? { t: 'course', tracks, speed: 'easy' } : null;
     }
     case 'look':
       return Number.isInteger(o.color) && (o.color as number) >= 0 && (o.color as number) <= MAX_COLOR ? { t: 'look', color: o.color as number } : null;

@@ -534,6 +534,28 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   font-size: 0.95rem;
   white-space: nowrap;
 }
+/* first race: "Hold DRIFT + steer" before the first hairpin (ui/driftTip.ts) */
+#drift-tip {
+  position: absolute;
+  top: 56%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: none;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+  font-weight: 900;
+  font-size: 1.15rem;
+  white-space: nowrap;
+  animation: tip-pop 0.6s ease-in-out infinite alternate;
+}
+@keyframes tip-pop { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -6px); } }
+body.reduce-motion #drift-tip { animation: none; }
+.touch-btn.drift-cue { animation: chain-pulse 0.4s ease-in-out infinite alternate; }
+body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #fff; }
 #toast {
   position: absolute;
   top: 22%;
@@ -971,3 +993,4 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 #results.mini #results-podium, #results.mini #results-laps, #results.mini #results-lb, #results.mini #submit-form,
 #results.mini .board-rename, #results.mini #board-status, #results.mini .results-garage { display: none; }
 #results.mini .menu.row .btn { font-size: 0.85rem; padding: 0.45em 0.8em; }
+.live-speed { margin-top: 8px; }

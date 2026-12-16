@@ -67,6 +67,7 @@
       <div id="ghost-tag" class="hidden" aria-hidden="true"></div>
       <div id="callout" aria-live="assertive"></div>
       <div id="start-hint" class="hidden"></div>
+      <div id="drift-tip" class="hidden" role="status"></div>
       <div id="toast"></div>
       <div id="live-banner" class="live-banner hidden" role="status"><b>Race starting</b> <span id="live-banner-s">5</span></div>
       <div id="live-mini" class="live-mini hidden" aria-label="Online race lobby">
@@ -429,6 +430,10 @@
             <div class="segmented live-kind" role="radiogroup" aria-label="Race type">
               <button role="radio" data-live-kind="single">Single race</button>
               <button role="radio" data-live-kind="gp">Grand Prix</button>
+            </div>
+            <div class="segmented live-speed" role="radiogroup" aria-label="Speed">
+              <button role="radio" data-live-speed="normal">Normal speed</button>
+              <button role="radio" data-live-speed="easy">Easy</button>
             </div>
             <p class="setting-note" id="live-kind-note"></p>
             <div class="live-next-wrap">

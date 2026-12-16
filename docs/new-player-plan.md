@@ -31,4 +31,4 @@ Built: 1 to 3 (Dec 2026). Easy speed is an `easy` option on `RaceSim` (`sim/easy
 7. **First-race drift prompt.** Once per player (`Settings.played`-style flag), at the first hairpin.
 8. **e2e:** a live room on Easy, the drift tip shows once.
 
-Order: 1 → 2 → 3 shipped together; next 6 + 7 + 8 in one PR.
+Order: 1 → 2 → 3 shipped together; 6 + 7 + 8 shipped together (Dec 2026): the class rides on the room's ruleset (`r_easy`) so older games ask for a reload; the tip is `ui/driftTip.ts`.

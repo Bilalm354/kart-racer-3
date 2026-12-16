@@ -6,7 +6,7 @@
  * (GameMode 'live') and asks this class about the room.
  */
 import { normalizeCode, randomCode } from '../shared/challengeRules';
-import { LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, type LiveError, type PublicSlot } from '../shared/liveProtocol';
+import { LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, liveRuleset, roomSpeed, type LiveError, type LiveSpeed, type PublicSlot } from '../shared/liveProtocol';
 import { cleanName } from '../shared/scoreRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { verifyReplay } from '../shared/verifyReplay';
@@ -37,6 +37,8 @@ export interface LiveRaceStart {
   /** when the countdown starts, on this device's clock (Date.now) */
   countdownAt: number;
   rivals: LiveRival[];
+  /** the room races at Easy speed (sim/easy.ts) */
+  easy: boolean;
 }
 
 export interface LiveHost {
@@ -90,6 +92,8 @@ export class LiveFlow {
   private results = new Map<number, RivalResult>();
   /** the seats that started the current race, in grid order */
   private startSeats: number[] = [];
+  /** the race we started is at Easy speed */
+  raceEasy = false;
   private readonly creatorClient = new CreatorClient();
   /** the game's creator's name, once the server said (for "Invite <name>") */
   private creatorShownName: string | null = null;
@@ -101,7 +105,7 @@ export class LiveFlow {
   constructor(private readonly ui: UI, private readonly host: LiveHost) {
     // in the room, before each race: the seat whose turn it is picks the track, or a Grand Prix (its own screen)
     ui.buildTrackPicker(host.tracks, host.currentTrackId(), (id) => {
-      this.client?.course([this.course(id)]);
+      this.client?.course([this.course(id)], this.speed());
       this.pickTrack(false);
     }, $('.live-next-tracks'), 'nextTrack');
     // practice while waiting: the Paddock or any track
@@ -110,6 +114,10 @@ export class LiveFlow {
     kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
       b.addEventListener('click', () => this.setGp(b.dataset.liveKind === 'gp')));
     wireRadioGroup(kind);
+    const speed = $('#live .live-speed');
+    speed.querySelectorAll<HTMLElement>('[data-live-speed]').forEach((b) =>
+      b.addEventListener('click', () => this.setSpeed(b.dataset.liveSpeed === 'easy' ? 'easy' : 'normal')));
+    wireRadioGroup(speed);
     const modes = $('#live .live-modes');
     modes.querySelectorAll<HTMLElement>('[data-live-mode]').forEach((b) =>
       b.addEventListener('click', () => this.setHomeMode(b.dataset.liveMode === 'join' ? 'join' : 'create')));
@@ -341,7 +349,19 @@ export class LiveFlow {
   setGp(on: boolean) {
     const v = this.view;
     if (!v || !this.client || !this.myPick(v) || (!!v.gp === on && v.picked)) return;
-    this.client.course(on ? this.gpCourse() : [this.course(this.nextTrack(v))]);
+    this.client.course(on ? this.gpCourse() : [this.course(this.nextTrack(v))], this.speed());
+  }
+
+  /** The room's speed class (normal if it's one this game doesn't know). */
+  private speed(): LiveSpeed {
+    return (this.view && roomSpeed(this.view)) ?? 'normal';
+  }
+
+  /** Track screen → Normal / Easy: every seat races at that speed. */
+  setSpeed(speed: LiveSpeed) {
+    const v = this.view;
+    if (!v || !this.client || !this.myPick(v) || this.midGp(v) || (this.speed() === speed && v.picked)) return;
+    this.client.course(v.gp ? this.gpCourse() : [this.course(this.nextTrack(v))], speed);
   }
 
   /** Lobby → Invite <creator>: ping the game's creator with this room's link. */
@@ -448,6 +468,7 @@ export class LiveFlow {
       this.startedGoAt = v.goAt;
       this.results.clear();
       this.startSeats = v.slots.flatMap((x, i) => (x ? [i] : []));
+      this.raceEasy = roomSpeed(v) === 'easy';
       this.picking = this.choosingPractice = false;
       $('#live-mini').classList.add('hidden');
       if (this.host.currentTrackId() !== v.trackId) this.host.selectTrack(v.trackId);
@@ -462,6 +483,7 @@ export class LiveFlow {
           name: v.slots[i]?.name ?? 'Rival',
           color: v.slots[i]?.color ?? null,
         })),
+        easy: this.raceEasy,
       });
       return;
     }
@@ -534,7 +556,8 @@ export class LiveFlow {
   }
 
   private needsReload(v: RoomView): boolean {
-    return rulesetOf(v.trackId) !== v.ruleset;
+    const speed = roomSpeed(v);
+    return speed === null || liveRuleset(rulesetOf(v.trackId), speed) !== v.ruleset;
   }
 
   private renderLobby(v: RoomView, setStatus = true) {
@@ -566,7 +589,8 @@ export class LiveFlow {
         : v.picked ? `${picker} picked the track.` : `${picker} is picking the track…`;
     $('#live-pick-note').classList.toggle('mine', mine && !v.picked);
     $('#live-track-name').textContent = v.picked ? track : mine ? 'Pick the track' : 'Not picked yet';
-    $('#live-track-sub').textContent = !v.picked ? `${v.laps} laps` : gp ? `Grand Prix · race ${round} of ${gp.tracks.length} · ${v.laps} laps` : `Single race · ${v.laps} laps`;
+    const easy = roomSpeed(v) === 'easy' ? ' · Easy' : '';
+    $('#live-track-sub').textContent = !v.picked ? `${v.laps} laps` : gp ? `Grand Prix · race ${round} of ${gp.tracks.length} · ${v.laps} laps${easy}` : `Single race · ${v.laps} laps${easy}`;
     map.classList.toggle('hidden', !v.picked);
     // the track screen: Single race on the picked track, or a Grand Prix of every track
     document.querySelectorAll('#live .live-next-tracks .track-card').forEach((c) => {
@@ -580,7 +604,12 @@ export class LiveFlow {
     $('#live-kind-note').textContent = gp
       ? `Every track in turn. Points per race: ${LIVE_GP_POINTS.join(' / ')}.`
       : 'One race of 3 laps. The next pick goes to the next racer.';
+    if (this.speed() === 'easy') $('#live-kind-note').textContent += ' Easy: every kart is slower, for everyone.';
     $('#live .live-next-wrap').classList.toggle('hidden', !!gp);
+    const speedGroup = $('#live .live-speed');
+    speedGroup.querySelectorAll<HTMLElement>('[data-live-speed]').forEach((b) =>
+      b.setAttribute('aria-checked', String(b.dataset.liveSpeed === this.speed())));
+    syncRovingTabindex(speedGroup);
     const standings = $('#live-gp');
     standings.classList.toggle('hidden', !gp || gp.raced === 0);
     standings.innerHTML = '';
@@ -794,12 +823,14 @@ export class LiveFlow {
     const size = this.startSeats.length;
     // after the frame that showed the results: re-simulating takes a moment
     window.setTimeout(() => {
-      const verdict = verifyReplay(v.trackId, r.lapTimes, r.replay, { laps: LIVE_LAPS, grid: { size, slot: grid }, ghost: true });
+      const easy = this.raceEasy;
+      const verdict = verifyReplay(v.trackId, r.lapTimes, r.replay, { laps: LIVE_LAPS, grid: { size, slot: grid }, ghost: true, easy });
       const res = this.result(r.slot);
       this.results.set(r.slot, verdict.ok ? { ms: verdict.totalMs, checked: 'ok' } : { ms: res.ms, checked: 'bad' });
       // their run joins your saved ghosts for this track (Time Trial can race it)
       const name = v.slots[r.slot]?.name;
-      if (verdict.ok && verdict.ghost && name) addSavedGhost(v.trackId, v.ruleset, { name, lap: verdict.ghost, at: Date.now() });
+      // (not an Easy race's: Time Trial runs at normal speed)
+      if (verdict.ok && verdict.ghost && name && !easy) addSavedGhost(v.trackId, v.ruleset, { name, lap: verdict.ghost, at: Date.now() });
       this.host.roomChanged();
     }, 50);
   }
