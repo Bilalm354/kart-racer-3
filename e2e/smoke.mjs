@@ -249,7 +249,7 @@ async function resultsNaming() {
     g.lastResult = { board: { mode: 'bots', difficulty: 'normal' }, lapTimes: [lapMs + 1000, lapMs, lapMs + 2000], totalMs: 3 * lapMs + 3000 };
     g.screen = 'finished';
     g.ui.show('results');
-    g.offerBoard();
+    g.board.offerBoard();
     await new Promise((r) => setTimeout(r, 800));
   }, { name, lapMs });
   const shown = (sel) => page.evaluate((sel) => !document.querySelector(sel).classList.contains('hidden'), sel);
@@ -665,7 +665,7 @@ async function challenge() {
   // a friend's ghost saved from an online race shows under the board and can be raced
   await dee.evaluate(() => {
     const g = window.__game;
-    localStorage.setItem(`kart-racer:ghostruns:${g.world.def.id}:${g.world.ruleset}`, JSON.stringify([{ name: 'Friend', lap: g.rung.lap, at: Date.now() }]));
+    localStorage.setItem(`kart-racer:ghostruns:${g.world.def.id}:${g.world.ruleset}`, JSON.stringify([{ name: 'Friend', lap: g.board.rung.lap, at: Date.now() }]));
     g.toTitle();
   });
   await openSetupTracks(dee, 'timetrial', true);
