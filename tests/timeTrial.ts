@@ -26,6 +26,7 @@ export function recordTimeTrial(
     checkpoints: RACE_CHECKPOINTS,
     countdown: RACE_COUNTDOWN_S,
     rubberBand: rivals === 'easy',
+    easy: rivals === 'easy',
   });
   const you = sim.racers[0]!;
   const rec = new ReplayRecorder(def.id, TRACK_RULES[def.id]!.ruleset);

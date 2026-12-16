@@ -11,6 +11,7 @@ import {
   addBoost, applyResolvedMovement, createKartState, NO_INPUT, stepKart,
   type DriftLevel, type KartEvent, type KartInput, type KartState,
 } from './kartPhysics.js';
+import { EASY_RULES, easySteer } from './easy.js';
 import { Race, type RaceEvent } from './race.js';
 import { StartTimer, type StartResult } from './startBoost.js';
 
@@ -115,6 +116,8 @@ export interface RaceSimOptions {
   rubberBand?: boolean;
   /** karts on the grid, when not every one is in this sim (live races, their replays) */
   gridSize?: number;
+  /** an Easy race (sim/easy.ts): every kart slower, softer barriers, the player's steering nudged off them */
+  easy?: boolean;
 }
 
 /**
@@ -158,7 +161,7 @@ export class RaceSim {
       lastInput: NO_INPUT,
       finishTime: null,
       place: index + 1,
-      speedScale: spec.ai?.speed ?? 1,
+      speedScale: (spec.ai?.speed ?? 1) * this.classSpeed,
       seed: index * 1.7 + 0.3,
       items: 0,
       itemHeld: false,
@@ -166,6 +169,11 @@ export class RaceSim {
       comboTimer: 0,
     }));
     this.placeOnGrid();
+  }
+
+  /** top-speed share every kart gets from the race's class (Easy is slower) */
+  get classSpeed(): number {
+    return this.opts.easy ? EASY_RULES.speed : 1;
   }
 
   get player(): Racer | undefined {
@@ -198,7 +206,7 @@ export class RaceSim {
    */
   takeOver(r: Racer, ai: AiProfile) {
     r.spec = { ...r.spec, ai, remote: false };
-    r.speedScale = ai.speed;
+    r.speedScale = ai.speed * this.classSpeed;
     r.world.teleport(r.kart.x, r.kart.y, r.kart.z);
   }
 
@@ -256,11 +264,14 @@ export class RaceSim {
       if (r.spec.remote) continue;
       this.snapshot(r);
       if (r.spec.ai && countdown) this.aiStartPress(r);
+      const human = !countdown && !r.spec.ai && !!playerInput && r.finishTime === null;
       const input = countdown
         ? NO_INPUT
-        : r.spec.ai || !playerInput || r.finishTime !== null
+        : !human
           ? this.aiInput(r)
-          : playerInput;
+          : this.opts.easy
+            ? easySteer(this.path, r.kart, r.proj, playerInput!)
+            : playerInput!;
       r.lastInput = input;
       const k = r.kart;
       // a fresh press of the item button fires one stored boost; a quick
@@ -284,7 +295,7 @@ export class RaceSim {
       for (const e of kartEvents) events.push({ racer: r.index, kind: 'kart', e });
       const desired = { x: k.vx * dt, y: k.vy * dt, z: k.vz * dt };
       const res = r.world.move(desired);
-      const impact = applyResolvedMovement(k, desired, res.moved, res.grounded, dt, res.wallNormal);
+      const impact = applyResolvedMovement(k, desired, res.moved, res.grounded, dt, res.wallNormal, this.opts.easy ? EASY_RULES.wallKeep : 0);
       if (impact > 6) events.push({ racer: r.index, kind: 'bump', impact, withKart: false });
     }
 
@@ -443,7 +454,7 @@ export class RaceSim {
       if (!r.spec.ai) continue;
       const gap = this.progress(r) - mine; // + = AI ahead
       const adj = Math.max(-0.08, Math.min(0.06, -gap / 600));
-      r.speedScale = Math.min(0.98, r.spec.ai.speed + adj);
+      r.speedScale = Math.min(0.98, r.spec.ai.speed + adj) * this.classSpeed;
     }
   }
 

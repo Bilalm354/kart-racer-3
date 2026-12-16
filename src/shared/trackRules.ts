@@ -6,24 +6,24 @@ export const TRACK_RULES: Record<string, TrackRule> = {
     "laps": 3,
     "minLapMs": 19800,
     "ruleset": "c3a411d9",
-    "ai": "eb8340cc"
+    "ai": "d5a89966"
   },
   "dune-canyon": {
     "laps": 3,
     "minLapMs": 19600,
     "ruleset": "e9fff037",
-    "ai": "fb2ba1a1"
+    "ai": "399add54"
   },
   "jungle-ruins": {
     "laps": 3,
     "minLapMs": 17000,
     "ruleset": "8bd31e77",
-    "ai": "07f435ee"
+    "ai": "c29c49d6"
   },
   "alpine-pass": {
     "laps": 3,
     "minLapMs": 31500,
     "ruleset": "53204ac0",
-    "ai": "c2789d04"
+    "ai": "7fa167fe"
   }
 };
