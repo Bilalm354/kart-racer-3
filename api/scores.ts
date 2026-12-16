@@ -14,43 +14,29 @@ function neonDb(url: string): Db {
   // creates the tables the first time this function instance runs (idempotent)
   const { sql, ensure } = connect(url);
   return {
-    async top(trackId, ruleset, limit) {
+    async top(trackId, ruleset, ai, limit) {
       await ensure();
       const rows = await sql`
-        select id, name, total_ms, best_lap_ms, created_at, has_replay from (
-          select distinct on (lower(name)) id, name, total_ms, best_lap_ms, created_at, replay is not null as has_replay
-          from scores where track_id = ${trackId} and ruleset = ${ruleset} and mode = 'tt'
+        select id, mode, name, total_ms, best_lap_ms, created_at, has_replay from (
+          select distinct on (lower(name)) id, mode, name, total_ms, best_lap_ms, created_at, replay is not null as has_replay
+          from scores
+          where track_id = ${trackId} and ruleset = ${ruleset} and (mode <> 'bots' or ai = ${ai})
           order by lower(name), total_ms, created_at
         ) best
         order by total_ms, created_at
         limit ${limit}`;
-      return rows.map((r) => ({
-        mode: 'tt' as const,
-        ...(r.has_replay ? { id: Number(r.id) } : {}),
-        name: String(r.name),
-        totalMs: Number(r.total_ms),
-        bestLapMs: Number(r.best_lap_ms),
-        createdAt: new Date(r.created_at as string).toISOString(),
-      }));
-    },
-    async laps(trackId, ruleset, ai, limit) {
-      await ensure();
-      const rows = await sql`
-        select mode, name, total_ms, best_lap_ms, created_at from (
-          select distinct on (lower(name)) mode, name, total_ms, best_lap_ms, created_at
-          from scores
-          where track_id = ${trackId} and ruleset = ${ruleset} and (mode <> 'bots' or ai = ${ai})
-          order by lower(name), best_lap_ms, created_at
-        ) best
-        order by best_lap_ms, created_at
-        limit ${limit}`;
-      return rows.map((r) => ({
-        mode: asMode(r.mode),
-        name: String(r.name),
-        totalMs: Number(r.total_ms),
-        bestLapMs: Number(r.best_lap_ms),
-        createdAt: new Date(r.created_at as string).toISOString(),
-      }));
+      return rows.map((r) => {
+        const mode = asMode(r.mode);
+        return {
+          mode,
+          // only a Time Trial run re-runs alone, so only those have a ghost
+          ...(r.has_replay && mode === 'tt' ? { id: Number(r.id) } : {}),
+          name: String(r.name),
+          totalMs: Number(r.total_ms),
+          bestLapMs: Number(r.best_lap_ms),
+          createdAt: new Date(r.created_at as string).toISOString(),
+        };
+      });
     },
     async run(id) {
       await ensure();

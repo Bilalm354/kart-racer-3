@@ -9,9 +9,9 @@ import type { RunReplayOptions } from '../sim/replay.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
 
 export interface ScoreRow {
-  /** the stored run's id, for its ghost (GET ?ghost=id); Time Trial board only */
+  /** the stored run's id, for its ghost (GET ?run=id); Time Trial rows only */
   id?: number;
-  /** where the lap was set (the Best laps board shows it as a tag) */
+  /** where the run was set (the board shows it as a tag) */
   mode: ScoreMode;
   name: string;
   totalMs: number;
@@ -20,13 +20,12 @@ export interface ScoreRow {
 }
 
 export interface Db {
-  /** Time Trial board: best time per name on a track (or All tracks) under one ruleset, fastest first */
-  top(trackId: string, ruleset: string, limit: number): Promise<ScoreRow[]>;
   /**
-   * Best laps board: best lap per name from every mode, fastest first. Bot-race
-   * rows count only if they were set against the current bots (`ai`).
+   * A track's board (or All tracks): best 3-lap total per name from every mode
+   * under one ruleset, fastest first. Bot-race rows count only if they were set
+   * against the current bots (`ai`).
    */
-  laps(trackId: string, ruleset: string, ai: string, limit: number): Promise<ScoreRow[]>;
+  top(trackId: string, ruleset: string, ai: string, limit: number): Promise<ScoreRow[]>;
   /** how many scores this IP hash posted since the given time */
   countSince(ipHash: string, since: Date): Promise<number>;
   /** `ai`: the bots' fingerprint, for a bot race (null otherwise) */
@@ -93,18 +92,14 @@ export async function handleScores(
   try {
     if (req.method === 'GET') {
       const url = new URL(req.url);
+      if (url.searchParams.has('run')) return await ghostOf(db, url.searchParams.get('run'), verify);
       if (url.searchParams.has('ghost')) return await ghostOf(db, url.searchParams.get('ghost'), verify);
       const track = url.searchParams.get('track') ?? '';
       const ruleset = boardRuleset(track);
       if (!ruleset) return json(400, { error: 'Unknown track' });
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
-      if (url.searchParams.get('board') === 'laps') {
-        // best laps from every mode (one track; All tracks has no laps board)
-        if (!Object.hasOwn(TRACK_RULES, track)) return json(400, { error: 'Unknown track' });
-        const entries = await db.laps(track, ruleset, TRACK_RULES[track]!.ai, limit);
-        return json(200, { entries }, { 'cache-control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=60' });
-      }
-      const entries = await db.top(track, ruleset, limit);
+      const ai = Object.hasOwn(TRACK_RULES, track) ? TRACK_RULES[track]!.ai : '';
+      const entries = await db.top(track, ruleset, ai, limit);
       return json(200, { entries }, { 'cache-control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=60' });
     }
     if (req.method === 'POST') {
@@ -154,7 +149,7 @@ export async function handleScores(
 }
 
 /**
- * GET ?ghost=<id>: the best lap of a board time as a ghost, re-simulated here
+ * GET ?run=<id>: a board time's whole run as a ghost, re-simulated here
  * from the stored replay (so it can't be faked). A run never changes, so the
  * answer caches for a long time; runs under older rules are gone.
  */

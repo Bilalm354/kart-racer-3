@@ -104,8 +104,8 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
       if (rows !== 4) errors.push(`${name}: results show ${rows} racers, expected 4`);
       if (!(await page.isVisible('#results-podium'))) errors.push(`${name}: no podium`);
     }
-    // a race's best lap goes on the board too, checked by the same verifier as the server
-    // (?bot waits for the button; real players' laps post by themselves)
+    // a race's total goes on the board too, checked by the same verifier as the server
+    // (?bot waits for the button; real players' runs post by themselves)
     await page.fill('#name-input', 'Bot');
     await page.click('#submit-form button');
     await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 20000 });
@@ -348,12 +348,8 @@ async function keyboardAndA11y() {
   await page.waitForSelector('#lb-list li');
   if ((await focused()) !== 'go') fail(`focus on the board step is on ${await focused()}, expected Play`);
   await axeScan(page, 'setup: time trial');
-  const tab = () => page.evaluate(() => document.querySelector('.lb-tabs [aria-checked="true"]')?.dataset.board);
-  if ((await tab()) !== 'tt') fail(`Time Trial's setup opened on the ${await tab()} board`);
-  // the Best laps board: every mode's best lap, tagged
-  await page.click('.lb-tabs [data-board="laps"]');
-  await page.waitForFunction(() => !document.querySelector('#lb-laps-note').classList.contains('hidden') && !/Loading/.test(document.querySelector('#lb-list').textContent));
-  await axeScan(page, 'setup: best laps');
+  // one board of 3-lap totals: no Best laps tab
+  if (await page.$('.lb-tabs')) fail('the setup board still has tabs');
   for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
   if (await page.isVisible('#setup')) fail('three Escapes did not close the Time Trial setup');
 
@@ -503,9 +499,9 @@ async function phoneControls() {
 }
 
 /**
- * Async challenge end to end: one player creates a challenge and sets a lap,
- * a second (another browser context, on a phone) opens the link, races the
- * leader's ghost, and the board ranks them by best lap. The API is
+ * Async challenge end to end: one player creates a challenge and sets a time
+ * (3 laps), a second (another browser context, on a phone) opens the link,
+ * races the leader's whole-run ghost, and the board ranks them by total. The API is
  * scripts/dev-api.ts (the real handler and replay verifier, in-memory db).
  */
 async function challenge() {
@@ -543,17 +539,17 @@ async function challenge() {
   const finishTry = async (page, who) => {
     await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
     const laps = await page.evaluate(() => window.__game.race.config.laps);
-    if (laps !== 1) fail(`${who}: a try has ${laps} laps, expected 1`);
-    await page.waitForSelector('#results:not(.hidden)', { timeout: 120000 });
+    if (laps !== 3) fail(`${who}: a try has ${laps} laps, expected 3`);
+    await page.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
     await page.waitForFunction(() => /Saved|went wrong|reproduce|not/.test(document.querySelector('#submit-status').textContent), null, { timeout: 20000 });
     const status = await page.textContent('#submit-status');
     console.log(`challenge ${who}:`, status, await page.textContent('#results-total'));
     if (!/^Saved/.test(status)) fail(`${who}: attempt not saved: "${status}"`);
-    return page.evaluate(() => window.__game.lastResult.lapTimes[0]);
+    return page.evaluate(() => window.__game.lastResult.totalMs);
   };
 
-  // Ada creates a challenge on a desktop and sets the first lap (bot uses boost boxes).
-  // Ada is also the creator device (scripts/dev-api.ts's key): that lap becomes the creator's ghost.
+  // Ada creates a challenge on a desktop and sets the first time (bot uses boost boxes).
+  // Ada is also the creator device (scripts/dev-api.ts's key): that run becomes the creator's ghost.
   const ada = await open('ada', { viewport: { width: 1280, height: 720 } }, 'bot&creator=dev-creator-key-0000');
   if (new URL(ada.url()).searchParams.has('creator')) fail('the ?creator= key stays in the address bar');
   await openChallenges(ada);
@@ -571,10 +567,10 @@ async function challenge() {
   await ada.click('[data-action="ch-race"]');
   const adaLap = await finishTry(ada, 'ada');
   if (!(await ada.isVisible('#results-share'))) fail('no Share button on the results');
-  if (!/2 left/.test(await ada.textContent('#results-again'))) fail(`again button says "${await ada.textContent('#results-again')}"`);
+  if ((await ada.textContent('#results-again')) !== 'Try again') fail(`again button says "${await ada.textContent('#results-again')}"`);
   await axeScan(ada, 'challenge results');
 
-  // Bo opens the link on a phone and races Ada's ghost (bot=0: no boost boxes, a different lap)
+  // Bo opens the link on a phone and races Ada's ghost (bot=0: no boost boxes, a different time)
   const bo = await open('bo', { ...devices['iPhone 13 landscape'] }, `bot=0&c=${code.toLowerCase()}`);
   await bo.waitForSelector('#challenge [data-view="lobby"]:not(.hidden)', { timeout: 10000 });
   if (new URL(bo.url()).searchParams.has('c')) fail('the ?c= code stays in the address bar');
@@ -584,17 +580,21 @@ async function challenge() {
   await bo.tap('[data-action="ch-race"]');
   await bo.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
   await bo.waitForTimeout(2000);
-  const ghost = await bo.evaluate(() => ({ lap: window.__game.challenge.ghost?.lapMs, shown: window.__game.ghostModel.root.visible }));
-  if (ghost.lap !== adaLap || !ghost.shown) fail(`Bo is not racing Ada's ghost: ${JSON.stringify(ghost)}`);
+  const ghost = await bo.evaluate(() => ({ total: window.__game.challenge.ghost?.lapMs, laps: window.__game.challenge.ghost?.laps?.length, shown: window.__game.ghostModel.root.visible }));
+  if (ghost.total !== adaLap || ghost.laps !== 3 || !ghost.shown) fail(`Bo is not racing Ada's whole-run ghost: ${JSON.stringify(ghost)}`);
+  // after lap 1 the HUD shows the split against Ada's run
+  await bo.waitForFunction(() => window.__game.race?.lap >= 2, null, { timeout: 90000 });
+  const splitText = await bo.textContent('#hud-split');
+  if (!/^[+−]\d+\.\d\d$/.test(splitText ?? '') || !(await bo.isVisible('#hud-split'))) fail(`no split against Ada's run after lap 1: "${splitText}"`);
   await bo.screenshot({ path: `${out}challenge-ghost.png` });
   const boLap = await finishTry(bo, 'bo');
   await bo.screenshot({ path: `${out}challenge-results.png` });
   // Bo is done: close it so its WebGL page stops competing for CPU (CI renders in software)
   await bo.context().close();
 
-  // Cy (another phone) races the creator, then challenges them: a new challenge with Cy's lap, and a ping
+  // Cy (another phone) races the creator, then challenges them: a new challenge with Cy's run, and a ping
   for (let i = 0; i < 40 && !apiLog.includes('POST /api/creator/ghost 201'); i++) await new Promise((r) => setTimeout(r, 250));
-  if (!apiLog.includes('POST /api/creator/ghost 201')) fail("the creator device's lap was not uploaded");
+  if (!apiLog.includes('POST /api/creator/ghost 201')) fail("the creator device's run was not uploaded");
   const cy = await open('cy', { ...devices['Pixel 7'] }, 'bot=0');
   await openChallenges(cy, true);
   await cy.waitForSelector('#challenge:not(.hidden)');
@@ -606,8 +606,8 @@ async function challenge() {
   });
   await cy.waitForTimeout(2000);
   const crGhost = await cy.evaluate(() => ({ lap: window.__game.creator.ghost?.lapMs, laps: window.__game.race.config.laps, shown: window.__game.ghostModel.root.visible }));
-  if (crGhost.lap !== adaLap || crGhost.laps !== 1 || !crGhost.shown) fail(`Cy is not racing the creator's ghost: ${JSON.stringify(crGhost)}`);
-  await cy.waitForSelector('#results-creator:not(.hidden)', { timeout: 120000 });
+  if (crGhost.lap !== adaLap || crGhost.laps !== 3 || !crGhost.shown) fail(`Cy is not racing the creator's ghost: ${JSON.stringify(crGhost)}`);
+  await cy.waitForSelector('#results-creator:not(.hidden)', { timeout: 240000 });
   console.log('creator cy:', await cy.textContent('#submit-status'));
   await axeScan(cy, 'creator results');
   await cy.screenshot({ path: `${out}creator-results.png` });
@@ -618,8 +618,7 @@ async function challenge() {
   const crBoard = await cy.textContent('#ch-board');
   console.log('creator challenge:', crStatus);
   if (!/has been sent/.test(crStatus)) fail(`challenge the creator: "${crStatus}"`);
-  if (!crBoard.includes('Cy (you)')) fail(`Cy's lap is not on the new challenge: "${crBoard}"`);
-  if (!/try 2 of 3/.test(await cy.textContent('#challenge [data-action="ch-race"]'))) fail('the creator challenge did not count Cy\'s lap as try 1');
+  if (!crBoard.includes('Cy (you)') || !crBoard.includes('×1')) fail(`Cy's run is not try 1 on the new challenge: "${crBoard}"`);
   if (!/PING .*Cy.* challenged you on Meadow Loop/.test(apiLog)) fail('no Discord ping was sent');
   // ...with a live link, and Cy waits in that live room for the owner
   const liveCode = /\?r=([A-Z]{4})/.exec(apiLog)?.[1];
@@ -641,7 +640,7 @@ async function challenge() {
   const expected = adaLap <= boLap ? ['Ada (you)', 'Bo'] : ['Bo', 'Ada (you)'];
   console.log('challenge board', { adaLap, boLap, rows });
   if (JSON.stringify(rows) !== JSON.stringify(expected)) fail(`board order ${JSON.stringify(rows)}, expected ${JSON.stringify(expected)}`);
-  if (!/try 2 of 3/.test(await ada.textContent('#challenge [data-action="ch-race"]'))) fail('lobby race button does not count tries');
+  if ((await ada.textContent('#challenge [data-action="ch-race"]')) !== 'Race again') fail('lobby race button is not Race again after a try');
 
   // Time Trial: the board offers the next time up (dev-api seeds "Rival bot"), and its ghost drives with a name tag
   const dee = await open('dee', { ...devices['iPhone 13'] }, '');
@@ -662,7 +661,7 @@ async function challenge() {
   // a friend's ghost saved from an online race shows under the board and can be raced
   await dee.evaluate(() => {
     const g = window.__game;
-    localStorage.setItem(`kart-racer:ghosts:${g.world.def.id}:${g.world.ruleset}`, JSON.stringify([{ name: 'Friend', lap: g.rung.lap, at: Date.now() }]));
+    localStorage.setItem(`kart-racer:ghostruns:${g.world.def.id}:${g.world.ruleset}`, JSON.stringify([{ name: 'Friend', lap: g.rung.lap, at: Date.now() }]));
     g.toTitle();
   });
   await openSetupTracks(dee, 'timetrial', true);
@@ -880,7 +879,7 @@ async function liveRace() {
       if (gaps.filter(Boolean).length < 2) fail(`finish alerts: ${JSON.stringify(gaps)}`);
       // each rival's checked replay became a saved ghost, and the record against them counts
       const kept = await ada.evaluate(() => ({
-        ghosts: Object.keys(localStorage).filter((k) => k.startsWith('kart-racer:ghosts:')).map((k) => JSON.parse(localStorage.getItem(k)).length),
+        ghosts: Object.keys(localStorage).filter((k) => k.startsWith('kart-racer:ghostruns:')).map((k) => JSON.parse(localStorage.getItem(k)).length),
         h2h: JSON.parse(localStorage.getItem('kart-racer:h2h') ?? '{}'),
       }));
       console.log('live kept', JSON.stringify(kept));

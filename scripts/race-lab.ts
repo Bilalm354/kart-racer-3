@@ -18,7 +18,7 @@ for (const def of TRACKS) {
       const sim = new RaceSim(path, computeWalls(path), placePads(path), [
         { name: 'You', color: 0, ai: null },
         ...rivalSpecs(d, [1, 2, 3]),
-      ], { laps: def.laps, checkpoints: 16, countdown: 3, rubberBand: d === 'easy' });
+      ], { laps: def.laps, checkpoints: 16, countdown: 3, rubberBand: d === 'easy', easy: d === 'easy' });
       const you = sim.racers[0]!;
       let bumps = 0;
       for (let i = 0; i < 60 * 300 && sim.racers.some((r) => r.finishTime === null); i++) {

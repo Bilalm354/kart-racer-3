@@ -4,6 +4,7 @@ import { forwardSpeed, TUNING, type KartInput } from './kartPhysics.js';
 import { RACE_CHECKPOINTS, RaceSim } from './raceSim.js';
 import { REPLAY_VERSION } from './replay.js';
 import { DIFFICULTIES, rivalSpecs } from './rivals.js';
+import { EASY_RULES } from './easy.js';
 import { placePads } from '../track/pads.js';
 import { TrackPath } from '../track/trackPath.js';
 import type { TrackDef } from '../track/tracks.js';
@@ -74,13 +75,14 @@ function probe(def: TrackDef): string {
 /**
  * A second fingerprint for races against the bots: the rivals' settings and
  * how they actually drive (a probe race per difficulty). Bot-race laps on the
- * leaderboard also need this to match, so retuning the AI retires them while
+ * leaderboard also need this to match, so retuning the AI (or Easy's
+ * rules, sim/easy.ts: only bot races use them) retires them while
  * Time Trial and online laps, which never meet an AI, keep showing.
  */
 export function aiRulesetId(def: TrackDef): string {
   const specs = DIFFICULTIES.map((d) => rivalSpecs(d, [1, 2, 3]));
   const probes = DIFFICULTIES.map((d) => aiProbe(def, d));
-  return (hashString(`${rulesetId(def)}|${JSON.stringify(specs)}|${probes.join('/')}`) >>> 0).toString(16).padStart(8, '0');
+  return (hashString(`${rulesetId(def)}|${JSON.stringify(specs)}|${JSON.stringify(EASY_RULES)}|${probes.join('/')}`) >>> 0).toString(16).padStart(8, '0');
 }
 
 /** The bots race for 25 s while a scripted player crawls along; where they end up. */
@@ -91,6 +93,7 @@ function aiProbe(def: TrackDef, difficulty: (typeof DIFFICULTIES)[number]): stri
     checkpoints: RACE_CHECKPOINTS,
     countdown: 1,
     rubberBand: difficulty === 'easy',
+    easy: difficulty === 'easy',
   });
   const dt = 1 / 60;
   for (let i = 0; i < 60 * 26; i++) sim.step(dt, { throttle: i % 120 < 60 ? 1 : 0, brake: 0, steer: 0, drift: false });

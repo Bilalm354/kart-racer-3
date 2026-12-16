@@ -29,7 +29,7 @@ export function cleanName(raw: string): string {
   return raw.replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
 }
 
-/** Where a lap was set: a Time Trial, a race against the bots, or an online race. */
+/** Where a run was set: a Time Trial, a race against the bots, or an online race. */
 export type ScoreMode = 'tt' | 'bots' | 'online';
 export const SCORE_MODES: readonly ScoreMode[] = ['tt', 'bots', 'online'];
 export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;

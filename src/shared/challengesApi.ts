@@ -4,29 +4,30 @@
  * unit tested without a database. api/challenges/*.ts plug in Neon.
  *
  *   POST /api/challenges           create: { trackId, ruleset, name, deviceId }
- *   GET  /api/challenges?c=CODE&d=DEVICE   board, attempts left, leader's ghost
- *   POST /api/challenges/attempt   { code, ruleset, name, deviceId, lapMs, replay }
+ *   GET  /api/challenges?c=CODE&d=DEVICE   board, your totals, leader's ghost
+ *   POST /api/challenges/attempt   { code, ruleset, name, deviceId, lapTimes, replay }
  *
- * An attempt is one lap from a standing start. The server re-simulates its
+ * An attempt is a 3-lap race, ranked by total, as often as you like (the
+ * per-IP rate limit is the only cap). The server re-simulates its
  * replay (verifyReplay.ts) and records the leader's ghost from that itself,
  * so neither the time nor the ghost can be faked. Imports use .js: Node runs
  * this file as an ES module.
  */
 import { rankBoard, type RankAttempt } from './challengeRank.js';
-import { CHALLENGE_DAYS, CHALLENGE_LAPS, MAX_ATTEMPTS, normalizeCode, randomCode } from './challengeRules.js';
-import { cleanName, MAX_TOTAL_MS } from './scoreRules.js';
+import { CHALLENGE_DAYS, CHALLENGE_LAPS, normalizeCode, randomCode } from './challengeRules.js';
+import { cleanName, MAX_REPLAY_BYTES, MAX_TOTAL_MS } from './scoreRules.js';
 import { clientIp, hashIp } from './scoresApi.js';
 import { TRACK_RULES } from './trackRules.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
 
-export { CHALLENGE_DAYS, CODE_LETTERS, MAX_ATTEMPTS, normalizeCode, randomCode } from './challengeRules.js';
+export { CHALLENGE_DAYS, CHALLENGE_LAPS, CODE_LETTERS, normalizeCode, randomCode } from './challengeRules.js';
 const DEVICE_RE = /^[A-Za-z0-9_-]{16,64}$/;
-/** one lap's replay is a third of a time trial's */
-const MAX_ATTEMPT_BYTES = 50_000;
+/** a whole race's replay, as on the board */
+export const MAX_ATTEMPT_BYTES = MAX_REPLAY_BYTES;
 /** creates and attempts together, per IP */
 export const CHALLENGE_RATE_LIMITS = [
   { windowMs: 10 * 60 * 1000, max: 30 },
-  { windowMs: 24 * 60 * 60 * 1000, max: 150 },
+  { windowMs: 24 * 60 * 60 * 1000, max: 200 },
 ];
 
 export interface ChallengeRow {
@@ -36,14 +37,18 @@ export interface ChallengeRow {
   creatorName: string;
   createdAt: string;
   expiresAt: string;
+  /** laps per attempt: CHALLENGE_LAPS; older challenges were 1 and are closed */
+  laps: number;
 }
 
 export interface AttemptRow {
   id: number;
   name: string;
   deviceHash: string;
+  /** this device's 1st, 2nd, ... try */
   attempt: number;
-  lapMs: number;
+  /** the run's total */
+  totalMs: number;
   createdAt: string;
 }
 
@@ -56,7 +61,7 @@ export interface ChallengeDb {
   ghost(attemptId: number): Promise<unknown>;
   /** false if that (code, device, attempt) is already stored */
   insertAttempt(row: {
-    code: string; name: string; deviceHash: string; attempt: number; lapMs: number;
+    code: string; name: string; deviceHash: string; attempt: number; totalMs: number;
     replay: unknown; ghost: unknown; ipHash: string; createdAt: string;
   }): Promise<boolean>;
   /** challenges created plus attempts posted from this IP hash since then */
@@ -79,11 +84,12 @@ export interface ChallengeView {
   /** server clock, so the game can show the time left whatever the phone's clock says */
   now: string;
   status: ChallengeStatus;
-  maxAttempts: number;
-  board: { name: string; laps: number[]; you: boolean }[];
-  /** the asking device's laps, in the order they were set */
+  /** each player's best total and how many runs they've done */
+  board: { name: string; totalMs: number; tries: number; you: boolean }[];
+  /** the asking device's totals, in the order they were set */
   mine: number[];
-  leader: { name: string; lapMs: number; ghost: unknown } | null;
+  /** the leader's best run, with its whole-run ghost */
+  leader: { name: string; totalMs: number; ghost: unknown } | null;
 }
 
 export interface ChallengeOptions {
@@ -112,20 +118,20 @@ function validName(raw: unknown): string | null {
 const deviceHash = (id: string, salt: string) => hashIp(`device:${id}`, salt);
 
 function statusOf(ch: ChallengeRow, now: number): ChallengeStatus {
-  if (TRACK_RULES[ch.trackId]?.ruleset !== ch.ruleset) return 'stale';
+  if (TRACK_RULES[ch.trackId]?.ruleset !== ch.ruleset || ch.laps !== CHALLENGE_LAPS) return 'stale';
   return now >= Date.parse(ch.expiresAt) ? 'expired' : 'open';
 }
 
 async function view(db: ChallengeDb, ch: ChallengeRow, me: string | null, now: number): Promise<ChallengeView> {
   const attempts = await db.attempts(ch.code);
   const ranked = rankBoard(
-    attempts.map((a): RankAttempt => ({ player: a.deviceHash, name: a.name, lapMs: a.lapMs, createdAt: a.createdAt })),
+    attempts.map((a): RankAttempt => ({ player: a.deviceHash, name: a.name, totalMs: a.totalMs, createdAt: a.createdAt })),
   );
   const top = ranked[0];
   let leader: ChallengeView['leader'] = null;
   if (top) {
-    const best = attempts.find((a) => a.deviceHash === top.player && a.lapMs === top.laps[0] && a.createdAt === top.bestAt);
-    leader = { name: top.name, lapMs: top.laps[0]!, ghost: best ? await db.ghost(best.id) : null };
+    const best = attempts.find((a) => a.deviceHash === top.player && a.totalMs === top.totalMs && a.createdAt === top.bestAt);
+    leader = { name: top.name, totalMs: top.totalMs, ghost: best ? await db.ghost(best.id) : null };
   }
   return {
     code: ch.code,
@@ -137,9 +143,8 @@ async function view(db: ChallengeDb, ch: ChallengeRow, me: string | null, now: n
     expiresAt: ch.expiresAt,
     now: new Date(now).toISOString(),
     status: statusOf(ch, now),
-    maxAttempts: MAX_ATTEMPTS,
-    board: ranked.map((r) => ({ name: r.name, laps: r.laps, you: r.player === me })),
-    mine: attempts.filter((a) => a.deviceHash === me).sort((a, b) => a.attempt - b.attempt).map((a) => a.lapMs),
+    board: ranked.map((r) => ({ name: r.name, totalMs: r.totalMs, tries: r.tries, you: r.player === me })),
+    mine: attempts.filter((a) => a.deviceHash === me).sort((a, b) => a.attempt - b.attempt).map((a) => a.totalMs),
     leader,
   };
 }
@@ -165,6 +170,14 @@ async function rateLimited(db: ChallengeDb, ipHash: string, now: number): Promis
     }
   }
   return null;
+}
+
+/** CHALLENGE_LAPS whole-number lap times, none faster than the track allows, or null. */
+export function plausibleLaps(raw: unknown, minLapMs: number): number[] | null {
+  if (!Array.isArray(raw) || raw.length !== CHALLENGE_LAPS) return null;
+  if (!raw.every((l) => Number.isInteger(l) && l >= minLapMs && l <= MAX_TOTAL_MS)) return null;
+  const laps = raw as number[];
+  return laps.reduce((a, l) => a + l, 0) <= MAX_TOTAL_MS ? laps : null;
 }
 
 const RELOAD = 'The game was updated. Reload the page to race this challenge';
@@ -214,6 +227,7 @@ export async function handleChallenges(req: Request, db: ChallengeDb | null, opt
         creatorName: name,
         createdAt: new Date(now).toISOString(),
         expiresAt: new Date(now + CHALLENGE_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+        laps: CHALLENGE_LAPS,
       };
       for (let i = 0; i < 8; i++) {
         row.code = makeCode();
@@ -236,24 +250,22 @@ export async function handleChallenges(req: Request, db: ChallengeDb | null, opt
         : json(422, { error: RELOAD });
     }
     if (b.ruleset !== ch.ruleset) return json(422, { error: RELOAD });
-    const lapMs = b.lapMs;
-    if (!Number.isInteger(lapMs) || (lapMs as number) < rule!.minLapMs || (lapMs as number) > MAX_TOTAL_MS) {
-      return json(422, { error: 'Lap time is not plausible' });
-    }
+    const lapTimes = plausibleLaps(b.lapTimes, rule!.minLapMs);
+    if (!lapTimes) return Array.isArray(b.lapTimes) ? json(422, { error: 'Lap times are not plausible' }) : json(422, { error: RELOAD });
+    const totalMs = lapTimes.reduce((a, l) => a + l, 0);
     if (JSON.stringify(b.replay ?? null).length > MAX_ATTEMPT_BYTES) return json(413, { error: 'Replay too large' });
     const done = (await db.attempts(code)).filter((a) => a.deviceHash === me).length;
-    if (done >= MAX_ATTEMPTS) return json(409, { error: 'No attempts left on this challenge' });
     const limited = await rateLimited(db, ipHash, now);
     if (limited) return limited;
-    // Only after the cheap checks: re-running a lap costs real CPU.
-    const verdict = verify(ch.trackId, [lapMs as number], b.replay, { laps: CHALLENGE_LAPS, ghost: true });
+    // Only after the cheap checks: re-running a race costs real CPU.
+    const verdict = verify(ch.trackId, lapTimes, b.replay, { laps: CHALLENGE_LAPS, ghost: true });
     if (!verdict.ok) return json(422, { error: verdict.error });
     const stored = await db.insertAttempt({
       code,
       name,
       deviceHash: me,
       attempt: done + 1,
-      lapMs: lapMs as number,
+      totalMs,
       replay: b.replay,
       ghost: verdict.ghost ?? null,
       ipHash,

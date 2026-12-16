@@ -3,10 +3,9 @@
  * /api/challenges. No imports, so the game can use them without pulling in
  * the server code.
  */
-export const MAX_ATTEMPTS = 3;
 export const CHALLENGE_DAYS = 7;
-/** an attempt is one lap from a standing start */
-export const CHALLENGE_LAPS = 1;
+/** an attempt is a whole 3-lap race, ranked by total; no cap on tries */
+export const CHALLENGE_LAPS = 3;
 /** Consonants without look-alikes (no I, L, O, U or other vowels: no words either). */
 export const CODE_LETTERS = 'BCDFGHJKMNPQRSTVWXYZ';
 const CODE_RE = new RegExp(`^[${CODE_LETTERS}]{4}$`);

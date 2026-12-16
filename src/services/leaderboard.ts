@@ -6,13 +6,10 @@ import type { GhostLap } from '../sim/ghost';
 export { cleanName } from '../shared/scoreRules';
 export type { ScoreMode } from '../shared/scoreRules';
 
-/** 'tt': the Time Trial board (3-lap totals, ghosts); 'laps': best laps from every mode. */
-export type BoardKind = 'tt' | 'laps';
-
 export interface ScoreEntry {
-  /** where the lap was set; rows saved before modes existed are Time Trial */
+  /** where the run was set; rows saved before modes existed are Time Trial */
   mode?: ScoreMode;
-  /** a global board time with a stored replay: its ghost can be raced */
+  /** a global Time Trial time with a stored replay: its ghost can be raced */
   id?: number;
   name: string;
   totalMs: number;
@@ -48,10 +45,10 @@ export interface LeaderboardService {
   readonly kind: 'local' | 'global';
   /** shown in the UI */
   readonly label: string;
-  /** a board on a track under the given ruleset (sim/ruleset.ts), fastest first */
-  top(trackId: string, ruleset: string, limit?: number, board?: BoardKind): Promise<ScoreEntry[]>;
+  /** a track's board under the given ruleset (sim/ruleset.ts): best 3-lap total per name from every mode, fastest first */
+  top(trackId: string, ruleset: string, limit?: number): Promise<ScoreEntry[]>;
   submit(trackId: string, entry: ScoreSubmit): Promise<void>;
-  /** the best lap of board time `id` as a ghost, if this board keeps them */
+  /** board time `id`'s whole run as a ghost, if this board keeps them */
   ghost(trackId: string, ruleset: string, id: number): Promise<GhostLap | null>;
 }
 
@@ -61,22 +58,21 @@ export class ScoreRejected extends Error {}
 /** Times below this can't be real for any track; a cheap sanity check. */
 const MIN_PLAUSIBLE_MS = 10_000;
 
-const byLap = (a: ScoreEntry, b: ScoreEntry) => a.bestLapMs - b.bestLapMs || a.createdAt.localeCompare(b.createdAt);
+const byTotal = (a: ScoreEntry, b: ScoreEntry) => a.totalMs - b.totalMs || a.createdAt.localeCompare(b.createdAt);
 
 class LocalLeaderboard implements LeaderboardService {
   readonly kind = 'local' as const;
   readonly label = 'This device';
 
-  async top(trackId: string, ruleset: string, limit = 10, board: BoardKind = 'tt'): Promise<ScoreEntry[]> {
+  async top(trackId: string, ruleset: string, limit = 10): Promise<ScoreEntry[]> {
     const all = load<ScoreEntry[]>(`lb:${trackId}:${ruleset}`, []);
-    if (board === 'tt') return all.filter((e) => (e.mode ?? 'tt') === 'tt').sort((a, b) => a.totalMs - b.totalMs).slice(0, limit);
     const best = new Map<string, ScoreEntry>();
     for (const e of all) {
       const key = e.name.toLowerCase();
       const had = best.get(key);
-      if (!had || e.bestLapMs < had.bestLapMs) best.set(key, e);
+      if (!had || byTotal(e, had) < 0) best.set(key, e);
     }
-    return [...best.values()].sort(byLap).slice(0, limit);
+    return [...best.values()].sort(byTotal).slice(0, limit);
   }
 
   async submit(trackId: string, entry: ScoreSubmit): Promise<void> {
@@ -85,13 +81,11 @@ class LocalLeaderboard implements LeaderboardService {
     const key = `lb:${trackId}:${entry.ruleset}`;
     const all = load<ScoreEntry[]>(key, []);
     all.push({ mode: entry.mode, name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, createdAt: new Date().toISOString() });
-    // keep each board's best 50
-    const tt = all.filter((e) => (e.mode ?? 'tt') === 'tt').sort((a, b) => a.totalMs - b.totalMs).slice(0, 50);
-    const rest = all.filter((e) => !tt.includes(e)).sort(byLap).slice(0, 50);
-    save(key, [...tt, ...rest]);
+    // keep the best 50
+    save(key, all.sort(byTotal).slice(0, 50));
   }
 
-  /** this device keeps only your own best lap's ghost (game.ts), not one per board time */
+  /** this device keeps only your own PB run's ghost (game.ts), not one per board time */
   async ghost(): Promise<GhostLap | null> {
     return null;
   }
@@ -105,8 +99,8 @@ class ApiLeaderboard implements LeaderboardService {
   constructor(private readonly base = '/api/scores') {}
 
   // the server lists its own current ruleset, which matches this build's
-  async top(trackId: string, _ruleset: string, limit = 10, board: BoardKind = 'tt'): Promise<ScoreEntry[]> {
-    const res = await fetch(`${this.base}?track=${encodeURIComponent(trackId)}&limit=${limit}${board === 'laps' ? '&board=laps' : ''}`, {
+  async top(trackId: string, _ruleset: string, limit = 10): Promise<ScoreEntry[]> {
+    const res = await fetch(`${this.base}?track=${encodeURIComponent(trackId)}&limit=${limit}`, {
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) throw new Error(`scores ${res.status}`);
@@ -130,7 +124,8 @@ class ApiLeaderboard implements LeaderboardService {
   }
 
   async ghost(trackId: string, ruleset: string, id: number): Promise<GhostLap | null> {
-    const res = await fetch(`${this.base}?ghost=${id}`, { signal: AbortSignal.timeout(8000) });
+    // ?run= is the whole run (?ghost= once meant the best lap, and caches for a week)
+    const res = await fetch(`${this.base}?run=${id}`, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) return null;
     const data = (await res.json()) as { trackId?: string; ruleset?: string; ghost?: unknown };
     // a ghost from other rules would drive a different track
@@ -158,16 +153,16 @@ class FallbackLeaderboard implements LeaderboardService {
     return this.remote && !this.failed ? this.remote.label : this.local.label;
   }
 
-  async top(trackId: string, ruleset: string, limit = 10, board: BoardKind = 'tt'): Promise<ScoreEntry[]> {
+  async top(trackId: string, ruleset: string, limit = 10): Promise<ScoreEntry[]> {
     if (this.remote && !this.failed) {
       try {
-        return await this.remote.top(trackId, ruleset, limit, board);
+        return await this.remote.top(trackId, ruleset, limit);
       } catch (e) {
         console.info('Global leaderboard unavailable, using this device', e);
         this.failed = true;
       }
     }
-    return this.local.top(trackId, ruleset, limit, board);
+    return this.local.top(trackId, ruleset, limit);
   }
 
   async ghost(trackId: string, ruleset: string, id: number): Promise<GhostLap | null> {

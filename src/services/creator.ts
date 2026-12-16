@@ -1,9 +1,9 @@
 /**
  * The game's side of "Race the creator" (src/shared/creatorApi.ts):
  *  - the owner's device: opening the game once with ?creator=<CREATOR_KEY>
- *    stores the key here; from then on its fastest 1-lap runs (and the first
- *    lap of a Time Trial) are uploaded as the ghost visitors race.
- *  - visitors: fetch that ghost, and challenge the owner after a lap.
+ *    stores the key here; from then on its fastest 3-lap runs (Time Trials,
+ *    challenge and creator runs) are uploaded as the ghost visitors race.
+ *  - visitors: fetch that ghost, and challenge the owner after a run.
  */
 import type { ChallengeView } from '../shared/challengesApi';
 import type { CreatorView, PingResult } from '../shared/creatorApi';
@@ -33,9 +33,9 @@ export function takeCreatorParam(params: URLSearchParams): boolean {
   return true;
 }
 
-/** the fastest lap this device has had accepted, per track and rules (skips pointless uploads) */
-const uploadedKey = (trackId: string, ruleset: string) => `creatorLap:${trackId}:${ruleset}`;
-const uploadedLap = (trackId: string, ruleset: string) => load<number | null>(uploadedKey(trackId, ruleset), null);
+/** the fastest total this device has had accepted, per track and rules (skips pointless uploads) */
+const uploadedKey = (trackId: string, ruleset: string) => `creatorRun:${trackId}:${ruleset}`;
+export const uploadedTotal = (trackId: string, ruleset: string) => load<number | null>(uploadedKey(trackId, ruleset), null);
 
 export type CreatorChallenge = ChallengeView & { ping: PingResult; creatorName: string };
 
@@ -46,18 +46,19 @@ export class CreatorClient {
     return this.call(`${this.base}?t=${encodeURIComponent(trackId)}`, undefined);
   }
 
-  /** On the creator device: upload a lap if it beats the last one sent. Resolves the stored best, or null if nothing was sent. */
-  async offer(trackId: string, ruleset: string, lapMs: number, replay: unknown): Promise<{ lapMs: number; stored: boolean } | null> {
+  /** On the creator device: upload a run if it beats the last one sent. Resolves the stored best, or null if nothing was sent. */
+  async offer(trackId: string, ruleset: string, lapTimes: number[], replay: unknown): Promise<{ totalMs: number; stored: boolean } | null> {
     if (!creatorKey()) return null;
-    const prev = uploadedLap(trackId, ruleset);
-    if (prev !== null && prev <= lapMs) return null;
-    const r = await this.call<{ stored: boolean; lapMs: number | null }>(`${this.base}/ghost`, { trackId, ruleset, lapMs, replay });
-    if (r.lapMs !== null) save(uploadedKey(trackId, ruleset), r.lapMs);
-    return r.lapMs === null ? null : { lapMs: r.lapMs, stored: r.stored };
+    const totalMs = lapTimes.reduce((a, l) => a + l, 0);
+    const prev = uploadedTotal(trackId, ruleset);
+    if (prev !== null && prev <= totalMs) return null;
+    const r = await this.call<{ stored: boolean; totalMs: number | null }>(`${this.base}/ghost`, { trackId, ruleset, lapTimes, replay });
+    if (r.totalMs !== null) save(uploadedKey(trackId, ruleset), r.totalMs);
+    return r.totalMs === null ? null : { totalMs: r.totalMs, stored: r.stored };
   }
 
-  challenge(trackId: string, ruleset: string, name: string, lapMs: number, replay: unknown, liveCode?: string): Promise<CreatorChallenge> {
-    return this.call(`${this.base}/challenge`, { trackId, ruleset, name, deviceId: deviceId(), lapMs, replay, liveCode });
+  challenge(trackId: string, ruleset: string, name: string, lapTimes: number[], replay: unknown, liveCode?: string): Promise<CreatorChallenge> {
+    return this.call(`${this.base}/challenge`, { trackId, ruleset, name, deviceId: deviceId(), lapTimes, replay, liveCode });
   }
 
   /** From a live lobby: ping the owner with the room's link. */

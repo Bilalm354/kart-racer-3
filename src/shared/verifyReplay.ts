@@ -18,7 +18,7 @@ export type ReplayVerdict =
 
 /**
  * `opts.laps`: how many laps the race had (default: the track's; a challenge
- * attempt is 1). `opts.ghost`: also return the best lap as a ghost, recorded
+ * attempt is 3 too). `opts.ghost`: also return the whole run as a ghost, recorded
  * by the server itself so it can't be faked.
  */
 export type VerifyReplay = (trackId: string, lapTimes: number[], replay: unknown, opts?: RunReplayOptions) => ReplayVerdict;

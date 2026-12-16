@@ -247,14 +247,14 @@ export class KartModel {
         add(new Mesh(plane, numMat), side * 0.895, 0.42, -0.05).castShadow = false;
       }
     }
-    // Name plate on the back, under the exhausts, like a number plate
+    // Name plate on the back, tucked under the engine and the exhausts, like a number plate
     const plate = look && !ghost ? look.plate?.trim() : '';
     if (plate) {
-      add(new Mesh(new BoxGeometry(0.08, 0.2, 0.5), darkMat), 0, 0.42, -1.3); // bracket
+      add(new Mesh(new BoxGeometry(0.08, 0.16, 0.28), darkMat), 0, 0.38, -1.15); // bracket
       const geo = new PlaneGeometry(1.0, 0.25);
       geo.rotateY(Math.PI); // faces backwards, reads from behind
       const plateMat = new MeshBasicMaterial({ map: plateTexture(plate) });
-      add(new Mesh(geo, plateMat), 0, 0.4, -1.56).castShadow = false;
+      add(new Mesh(geo, plateMat), 0, 0.35, -1.3).castShadow = false;
     }
     // Seat + engine block
     add(new Mesh(new BoxGeometry(0.75, 0.55, 0.3), darkMat), 0, 0.78, -0.55);
