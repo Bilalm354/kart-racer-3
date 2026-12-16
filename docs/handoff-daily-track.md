@@ -1,4 +1,4 @@
-# Handoff: phase 5, daily track
+# Handoff: phase 5, daily track (outdated: being redesigned, see docs/menu-plan.md)
 
 Paste this to a new session:
 
