@@ -119,6 +119,12 @@ export class Input {
   }
 
   /** Steering style from the settings. */
+  /** Show or hide the BRAKE touch button (Settings). */
+  showBrake(on: boolean) {
+    this.root?.querySelector('[data-touch="brake"]')?.classList.toggle('hidden', !on);
+    if (!on) this.touchBrake = false;
+  }
+
   configureTouch(mode: SteerMode) {
     this.steerMode = mode;
     if (this.root) this.root.dataset.steer = mode;

@@ -48,12 +48,9 @@ async function openSetupTracks(page, mode, tap = false) {
   await page.waitForSelector('#setup [data-step="track"]:not(.hidden)');
 }
 
-/** Challenges (codes, my challenges, race the creator) open from the online dialog. */
-async function openChallenges(page, tap = false) {
-  const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
-  await act('#title [data-action="live-open"]');
-  await page.waitForSelector('#live:not(.hidden)');
-  await act('#live [data-action="challenge"]');
+/** The Challenges dialog (create, my challenges, race the creator) has no button any more; open it through ?test. */
+async function openChallenges(page) {
+  await page.evaluate(() => window.__game.openChallenges());
   await page.waitForSelector('#challenge:not(.hidden)');
 }
 
@@ -212,6 +209,7 @@ async function phoneDrive() {
   await page.waitForTimeout(300);
   if (!(await page.evaluate(() => window.__game.kart.boostTime > 0))) errors.push('phone-drive: tapping BOOST on GO did not give a rocket start');
   await page.waitForTimeout(4500);
+  if (await page.isVisible('[data-touch="brake"]')) errors.push('phone-drive: BRAKE button shows by default');
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), yaw: g.kart.yaw, steer: g.kart.steer }; });
   const moving = await k();
   console.log('phone-drive: after countdown', moving);
@@ -391,6 +389,12 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#settings:not(.hidden)');
   await axeScan(page, 'settings');
+  // the BRAKE touch button is off by default; the Settings switch brings it back
+  const brakeShown = () => page.evaluate(() => !document.querySelector('[data-touch="brake"]').classList.contains('hidden'));
+  if (await brakeShown()) fail('the BRAKE button shows by default');
+  await page.click('[data-toggle="brake"]');
+  if (!(await brakeShown())) fail('the Brake button setting did not bring BRAKE back');
+  await page.click('[data-toggle="brake"]');
   await page.focus('#settings [data-action="how"]');
   await page.keyboard.press('Space');
   if (await page.isHidden('#how')) fail('Space on "How to play" did not open it');
@@ -596,7 +600,7 @@ async function challenge() {
   for (let i = 0; i < 40 && !apiLog.includes('POST /api/creator/ghost 201'); i++) await new Promise((r) => setTimeout(r, 250));
   if (!apiLog.includes('POST /api/creator/ghost 201')) fail("the creator device's run was not uploaded");
   const cy = await open('cy', { ...devices['Pixel 7'] }, 'bot=0');
-  await openChallenges(cy, true);
+  await openChallenges(cy);
   await cy.waitForSelector('#challenge:not(.hidden)');
   await cy.fill('#ch-name', 'Cy');
   await cy.tap('[data-action="cr-race"]');

@@ -172,6 +172,11 @@ export class Game {
   private readonly leaderboard = createLeaderboard();
   private readonly touch = isTouchDevice();
   private challenge!: ChallengeFlow;
+
+  /** Opens the Challenges dialog. No button does any more (Time Trial results and ?c= links do); e2e uses this. */
+  openChallenges(): void {
+    this.challenge.open();
+  }
   private creator!: CreatorFlow;
   private live!: LiveFlow;
   private setup!: SetupFlow;
@@ -592,10 +597,6 @@ export class Game {
       toast: (t) => ui.toast(t, 3500),
       tryLive: (code, notFound) => this.live.openCode(code, notFound),
     });
-    on('[data-action="challenge"]', () => {
-      if (!this.live.inRoom) this.live.leave();
-      this.challenge.open();
-    });
     on('[data-action="ch-create"]', () => void this.challenge.create());
     on('[data-action="ch-race"]', () => this.challenge.race());
     on('[data-action="ch-share"]', () => void this.challenge.share());
@@ -661,6 +662,16 @@ export class Game {
       ui.setSteerSettings(this.settings.steerMode);
     };
     applySteer();
+    const applyBrake = () => {
+      this.input.showBrake(this.settings.brakeButton);
+      ui.setToggle('brake', this.settings.brakeButton);
+    };
+    applyBrake();
+    on('[data-toggle="brake"]', () => {
+      this.settings.brakeButton = !this.settings.brakeButton;
+      saveSettings(this.settings);
+      applyBrake();
+    });
     on('[data-steer-mode]', (el) => {
       this.settings.steerMode = el.dataset.steerMode as SteerMode;
       saveSettings(this.settings);

@@ -12,6 +12,10 @@ Owner's decisions (grilled Dec 2026):
 - **Online:** live rooms get the Easy speed class as a room option (picked with the track, everyone in the room races it). Auto-drift is per player and works online.
 - **Boards:** laps with auto-drift or Easy speed are tagged and never on the Time Trial board. Time Trial keeps one speed.
 
+## No BRAKE on phones (built, Dec 2026)
+
+Owner's idea: drop BRAKE so phones have fewer buttons; drifts take the hairpins (a full-lock drift already holds a 16 m hairpin with no brake). Picked: BRAKE hidden by default, a Settings switch (Touch controls, "Brake button") brings it back; keyboard ↓ unchanged. Holding DRIFT while nearly stopped (under 3 m/s, not drifting) reverses, in the sim, so it is in replays (this reset the Time Trial boards once).
+
 ## Tickets
 
 Built: 1 to 3 (Dec 2026). Easy speed is an `easy` option on `RaceSim` (`sim/easy.ts`), set for Quick Race / Grand Prix on Easy and in their replays; its rules are in the bot-race (`ai`) fingerprint, so Time Trial boards were not reset. 80% speed: a clean non-drifter makes every corner with no barrier hit (tested); a laggy on/off steerer still clips a few, and the nudge + soft barriers cut those by ~90%. A stronger Easy rubber band was tried and dropped: the bots bunched round the player and bumped them.
