@@ -519,6 +519,8 @@ export class Game {
     on('[data-action="live-lobby"]', () => this.live.rematch(false));
     on('[data-action="live-ready"]', () => this.live.toggleReady());
     on('[data-action="live-share"]', () => void this.live.share());
+    on('[data-action="live-track"]', () => this.live.pickTrack(true));
+    on('[data-action="live-track-done"]', () => this.live.pickTrack(false));
     on('#live [data-action="close"]', () => this.live.leave());
     this.creator = new CreatorFlow(ui, {
       tracks: this.tracks,
@@ -569,7 +571,7 @@ export class Game {
       if (top === 'setup') this.setup.back();
       else if (top === 'garage') this.garage.close();
       else if (top === 'how' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
-      else if (top === 'live') this.live.leave();
+      else if (top === 'live' && !this.live.back()) this.live.leave();
     });
     document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
 
@@ -1527,7 +1529,6 @@ export class Game {
           this.ui.setRacing(false, this.touch);
           this.ui.boostVignette(false);
           this.resultsShown = true;
-          $('#results-emotes').classList.toggle('hidden', this.gameMode !== 'live');
           const replay = this.lastResult?.replay;
           // the owner's device keeps the creator's ghost up to date (time trials count their first lap)
           if (this.gameMode === 'challenge' || tt) void this.creator.offer(this.world.def.id, e.lapTimes[0]!, replay);

@@ -11,6 +11,8 @@ Agreed with the owner on 2026-12-16. Looks only: nothing in the Garage touches t
 
 ## Phase 2: online screens
 
+- Done so far (2026-12-16): emotes removed; the lobby shows one row for the next race, tap it for a separate track screen (Single race / Grand Prix, track cards). The rotating picker below is not built yet.
+
 - Live home stays: name, Create, Join. Create goes straight to the lobby (code, invite, players, ready).
 - Track pick moves to its own screen. The picker rotates by seat: race 1 the creator, race 2 seat 2, and so on (skipping empty seats). The lobby shows "Your pick!" with a big Pick track button to the picker and "Ada is picking the track" to everyone else. Nobody can ready until a track is picked.
 - The picker's screen: Single race / Grand Prix, then the 4 track cards. During a live GP the order is fixed: no pick until it ends.

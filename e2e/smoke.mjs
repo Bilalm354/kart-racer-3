@@ -767,12 +767,20 @@ async function liveRace() {
     await ada.screenshot({ path: `${out}live-lobby.png` });
     // the home screen has no track picker: the room is where it's picked
     if (await ada.$('#live [data-view="home"] .track-picker')) fail('the live home still has a track picker');
-    // Grand Prix is a toggle in the room: everyone sees it, the track picker hides
+    // the lobby has no track picker: the track row opens its own screen
+    if (await ada.$('#live [data-view="lobby"] .track-picker')) fail('the live lobby still shows the track picker');
+    await bo.tap('#live-track');
+    await bo.waitForSelector('#live [data-view="track"]:not(.hidden)', { timeout: 5000 }).catch(() => fail('the track row did not open the track screen'));
+    await axeScan(bo, 'live track screen');
+    // Grand Prix is a toggle there: everyone sees it, the track picker hides
     await bo.tap('#live .live-kind [data-live-kind="gp"]');
     await Promise.all([ada, bo, di].map((p) => p.waitForFunction(() =>
       document.querySelector('#live .live-kind [data-live-kind="gp"]').getAttribute('aria-checked') === 'true'
       && document.querySelector('#live .live-next-wrap').classList.contains('hidden'), null, { timeout: 10000 })))
       .catch(() => fail('the Grand Prix toggle did not reach every lobby'));
+    if (!/Grand Prix/.test(await ada.textContent('#live-track-sub'))) fail('the lobby track row does not say Grand Prix');
+    await bo.tap('[data-action="live-track-done"]');
+    await ada.click('#live-track');
     await ada.click('#live .live-kind [data-live-kind="single"]');
     await ada.waitForFunction(() => !document.querySelector('#live .live-next-wrap').classList.contains('hidden'), null, { timeout: 10000 });
     // anyone picks the track: every lobby follows
@@ -780,11 +788,8 @@ async function liveRace() {
     await ada.click(`.live-next-tracks [data-next-track="${other}"]`);
     await Promise.all([ada, bo, di].map((p) => p.waitForFunction((id) => window.__game.world.def.id === id, other, { timeout: 10000 })))
       .catch(() => fail('changing track in the live lobby did not reach both phones'));
+    if (await ada.$('#live [data-view="lobby"].hidden')) fail('picking a track did not go back to the lobby');
     await axeScan(ada, 'live lobby with players');
-    // a reaction from Bo pops up on Ada's screen
-    await bo.tap('#live .emote-bar .emote');
-    await ada.waitForFunction(() => [...document.querySelectorAll('#emote-pops .emote-pop')].some((p) => p.textContent.includes('👍')), null, { timeout: 5000 })
-      .catch(() => fail('an emote did not reach the other lobby'));
     await ada.click('[data-action="live-ready"]');
     await bo.tap('[data-action="live-ready"]');
     await di.click('[data-action="live-ready"]');
@@ -865,7 +870,6 @@ async function liveRace() {
       }));
       console.log('live kept', JSON.stringify(kept));
       if (kept.ghosts[0] !== 2 || Object.keys(kept.h2h).length !== 2) fail(`saved ghosts / head-to-head: ${JSON.stringify(kept)}`);
-      if (await ada.$('#results-emotes.hidden')) fail('no reactions under the live results');
     } else {
       // Bo's phone drops out: after the grace time the AI drives Bo's kart on Ada's screen
       await boCtx.close();

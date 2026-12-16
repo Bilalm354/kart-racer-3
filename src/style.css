@@ -803,12 +803,48 @@ body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !
 .lb li .tries { color: var(--ink-2); letter-spacing: 1px; }
 #challenge .menu.row, #results .menu.row { gap: 10px; flex-wrap: wrap; }
 
-/* live race lobby */
-.live-players li { display: flex; justify-content: space-between; gap: 12px; }
+/* live race lobby: code, the next race (tap to change), racers, Ready */
+.live-code-label { margin: 0; font-size: 0.75rem; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
+#live-meta { margin: 2px 0 12px; }
+.live-code { display: inline-block; padding: 2px 0.2em 2px 0.45em; border-radius: 14px; background: rgba(31, 42, 68, 0.07); font-size: 2.2rem; letter-spacing: 0.25em; font-weight: 900; user-select: all; -webkit-user-select: all; }
+.live-track {
+  display: flex; align-items: center; gap: 12px; width: 100%; max-width: 380px; margin: 0 auto;
+  padding: 8px 12px 8px 8px; border-radius: 16px; border: 2px solid #d7dbe5; background: #fff;
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.live-track:hover { border-color: var(--ink-2); }
+.live-track:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.live-track-map { flex: none; width: 52px; height: 52px; border-radius: 12px; background: var(--ground, var(--ink-2)); display: grid; place-items: center; }
+.live-track-map svg { width: 42px; height: 42px; }
+.live-track-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.live-track-text b { font-size: 1.1rem; font-weight: 900; }
+.live-track-text small { font-size: 0.85rem; color: var(--ink-2); font-weight: 700; }
+.live-track-change { flex: none; padding: 6px 12px; border-radius: 999px; background: var(--ink); color: #fff; font-weight: 800; font-size: 0.85rem; }
+.live-players { list-style: none; padding: 0; margin: 14px auto 0; max-width: 380px; display: grid; gap: 6px; text-align: left; }
+.live-players li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; background: rgba(31, 42, 68, 0.06); font-weight: 800; }
+.live-players li[aria-current='true'] { background: rgba(255, 200, 40, 0.3); }
+.live-players li.open { background: none; border: 2px dashed #d7dbe5; padding: 7px 10px; color: var(--ink-2); font-weight: 700; justify-content: center; }
+.live-players .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-players li.open .n { flex: none; }
 .live-players .kart-dot { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border-radius: 50%; border: 2px solid var(--ink); }
-.live-players .state { font-weight: 800; color: var(--ink-2); }
-.live-players .state.ok { color: #12703a; }
-.live-code { font-size: 2rem; letter-spacing: 0.25em; font-weight: 900; display: block; }
+.live-players .h2h { margin-left: 8px; font-size: 0.8rem; color: var(--ink-2); font-weight: 700; }
+.live-players .state { flex: none; font-size: 0.8rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #fff; color: var(--ink-2); }
+.live-players .state:empty { display: none; }
+.live-players .state.ok { background: #d7f5e2; color: #12703a; }
+#live-gp { margin-top: 12px; }
+.live-actions { display: grid; gap: 12px; max-width: 380px; margin: 16px auto 0; }
+.live-secondary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.live-secondary .btn, .live-actions > .btn.small { white-space: nowrap; padding-left: 0.6em; padding-right: 0.6em; }
+#live .live-leave { margin-top: 4px; }
+#live .live-leave .btn { background: none; box-shadow: none; text-decoration: underline; text-underline-offset: 3px; color: var(--ink-2); }
+#live .live-leave .btn:hover, #live .live-leave .btn:active { transform: none; box-shadow: none; color: var(--ink); }
+#live [data-view='track'] .live-next-wrap { margin-top: 12px; }
+#live [data-view='track'] .live-next-tracks { margin-bottom: 4px; grid-template-columns: repeat(2, minmax(0, 150px)); }
+#live [data-view='track'] .track-card { width: auto; transform: none; }
+#live [data-view='track'] .track-card[aria-checked='true'] { box-shadow: 0 0 0 3px var(--sun), 0 4px 0 rgba(0, 0, 0, 0.25); }
+#live:has([data-view='track']:not(.hidden)) #live-status { display: none; }
+#live-status { font-size: 0.85rem; color: var(--ink-2); max-width: 380px; margin: 12px auto 4px; }
+#live [data-view='track'] .menu.row { margin-top: 8px; }
 
 /* TAP! / AGAIN! bubble on the BOOST button (and by the HUD boosts on a keyboard) */
 .item-tip {
@@ -869,14 +905,5 @@ body.is-touch .hud-items .item-tip { display: none; }
 .lb-note { margin: 4px auto 0; max-width: 360px; font-size: 0.82rem; color: var(--ink-2); }
 
 /* online: reactions, finish alert, head-to-head */
-.emote-bar { display: flex; justify-content: center; gap: 6px; margin: 10px 0 0; flex-wrap: wrap; }
-.emote-bar .emote { min-width: 44px; height: 40px; border-radius: 12px; border: 0; background: #e9ecf3; font-size: 1.25rem; font-weight: 900; color: var(--ink); cursor: pointer; }
-.emote-bar .emote:active { transform: scale(0.92); }
-.emote-bar .emote:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-#emote-pops { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-.emote-pop { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(31, 42, 68, 0.9); color: #fff; font-weight: 800; animation: emote-in 2.6s ease forwards; }
-.emote-pop b { font-size: 1.4rem; }
-@keyframes emote-in { 0% { opacity: 0; transform: translateY(-8px) scale(0.9); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
-body.reduce-motion .emote-pop { animation: none; }
 .finish-gap { margin-top: 6px; padding: 4px 10px; border-radius: 10px; background: rgba(255, 210, 63, 0.92); color: var(--ink); font-weight: 900; font-size: 0.9rem; text-align: right; }
 .live-players .h2h { margin-left: 8px; font-weight: 700; opacity: 0.7; font-size: 0.8em; }

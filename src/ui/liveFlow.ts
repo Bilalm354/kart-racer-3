@@ -6,7 +6,7 @@
  * (GameMode 'live') and asks this class about the room.
  */
 import { normalizeCode, randomCode } from '../shared/challengeRules';
-import { EMOTE_GAP_MS, EMOTES, LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, type LiveError, type PublicSlot } from '../shared/liveProtocol';
+import { LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, type LiveError, type PublicSlot } from '../shared/liveProtocol';
 import { cleanName } from '../shared/scoreRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { verifyReplay } from '../shared/verifyReplay';
@@ -16,7 +16,7 @@ import type { LivePose } from '../shared/liveProtocol';
 import { RACE_COUNTDOWN_S } from '../sim/replay';
 import type { TrackDef } from '../track/tracks';
 import { addSavedGhost, formatTime, loadHeadToHead } from '../services/storage';
-import { $, syncRovingTabindex, wireRadioGroup } from './ui';
+import { $, hex, miniMap, syncRovingTabindex, wireRadioGroup } from './ui';
 import type { UI } from './ui';
 
 export interface LiveRival {
@@ -88,23 +88,15 @@ export class LiveFlow {
   private invited = new Set<string>();
 
   constructor(private readonly ui: UI, private readonly host: LiveHost) {
-    // in the room, before each race: anyone picks the track, or a Grand Prix
-    ui.buildTrackPicker(host.tracks, host.currentTrackId(), (id) => this.client?.course([this.course(id)]), $('.live-next-tracks'), 'nextTrack');
+    // in the room, before each race: anyone picks the track, or a Grand Prix (its own screen)
+    ui.buildTrackPicker(host.tracks, host.currentTrackId(), (id) => {
+      this.client?.course([this.course(id)]);
+      this.pickTrack(false);
+    }, $('.live-next-tracks'), 'nextTrack');
     const kind = $('#live .live-kind');
     kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
       b.addEventListener('click', () => this.setGp(b.dataset.liveKind === 'gp')));
     wireRadioGroup(kind);
-    // quick reactions, in the room and under the results
-    document.querySelectorAll<HTMLElement>('.emote-bar').forEach((bar) => {
-      EMOTES.forEach((e, i) => {
-        const b = document.createElement('button');
-        b.className = 'emote';
-        b.textContent = e;
-        b.setAttribute('aria-label', `Send ${e}`);
-        b.addEventListener('click', () => this.emote(i));
-        bar.appendChild(b);
-      });
-    });
     $('#live-join').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = normalizeCode($<HTMLInputElement>('#live-code').value);
@@ -170,10 +162,33 @@ export class LiveFlow {
     });
   }
 
-  private showView(which: 'home' | 'lobby') {
+  /** in the room, on the track screen instead of the lobby */
+  private picking = false;
+
+  private showView(which: 'home' | 'lobby' | 'track') {
+    if (which === 'home') this.picking = false;
     document.querySelectorAll<HTMLElement>('#live .live-view').forEach((s) => s.classList.toggle('hidden', s.dataset.view !== which));
     $<HTMLInputElement>('#live-name').value = this.host.name();
     $('#live [data-action="close"]').textContent = which === 'home' ? 'Close' : 'Leave';
+    $('#live .live-leave').classList.toggle('hidden', which === 'track');
+  }
+
+  /** Lobby → the track screen (Single race / Grand Prix, the track), and back. */
+  pickTrack(on: boolean) {
+    const v = this.view;
+    if (!v) return;
+    this.picking = on;
+    this.renderLobby(v);
+    (on
+      ? $('#live .live-kind [aria-checked="true"]')
+      : $('#live-track')).focus();
+  }
+
+  /** Escape: off the track screen back to the lobby. False if there was nowhere to go back to. */
+  back(): boolean {
+    if (!this.picking) return false;
+    this.pickTrack(false);
+    return true;
   }
 
   private takeName(): string | null {
@@ -280,7 +295,6 @@ export class LiveFlow {
         if (from !== undefined && from !== this.view?.you) this.host.rivalPoses(p, from);
       },
       replay: (r) => this.onReplay(r),
-      emote: (slot, e) => this.showEmote(slot, e),
       status: (s) => this.onStatus(s),
       error: (e) => this.onError(e),
     });
@@ -327,6 +341,7 @@ export class LiveFlow {
       this.startedGoAt = v.goAt;
       this.results.clear();
       this.startSeats = v.slots.flatMap((x, i) => (x ? [i] : []));
+      this.picking = false;
       this.ui.overlay('live', false);
       this.host.startLive({
         slot: this.startSeats.indexOf(v.you),
@@ -357,29 +372,35 @@ export class LiveFlow {
   }
 
   private renderLobby(v: RoomView, setStatus = true) {
-    this.showView('lobby');
-    $('#live-title').textContent = v.gp ? 'Online Grand Prix' : 'Play a friend online';
+    this.showView(this.picking ? 'track' : 'lobby');
+    $('#live-title').textContent = this.picking ? 'Pick the race' : v.gp ? 'Online Grand Prix' : 'Play a friend online';
     const next = this.nextTrack(v);
-    const track = this.host.tracks.find((t) => t.id === next)?.name ?? next;
+    const def = this.host.tracks.find((t) => t.id === next);
+    const track = def?.name ?? next;
     const meta = $('#live-meta');
-    meta.innerHTML = '<span class="live-code"></span><span></span>';
+    meta.innerHTML = '<span class="live-code"></span>';
     meta.querySelector('.live-code')!.textContent = v.code;
+    meta.setAttribute('aria-label', `Room code ${v.code.split('').join(' ')}`);
     const gp = v.gp;
     const round = gp ? (gp.raced > gp.index ? (gp.index + 1 < gp.tracks.length ? gp.index + 2 : 1) : gp.index + 1) : 0;
-    meta.querySelectorAll('span')[1]!.textContent = gp
-      ? `Race ${round} of ${gp.tracks.length}: ${track} · ${v.laps} laps`
-      : `${track} · ${v.laps} laps`;
-    // next race: Single race on the picked track, or a Grand Prix of every track
+    // the next race, one row: tap it to change
+    const map = $('#live .live-track-map');
+    map.innerHTML = def ? miniMap(def) : '';
+    if (def) map.style.setProperty('--ground', hex(def.palette.grass));
+    $('#live-track-name').textContent = track;
+    $('#live-track-sub').textContent = gp ? `Grand Prix · race ${round} of ${gp.tracks.length} · ${v.laps} laps` : `Single race · ${v.laps} laps`;
+    // the track screen: Single race on the picked track, or a Grand Prix of every track
     document.querySelectorAll('#live .live-next-tracks .track-card').forEach((c) => {
       c.setAttribute('aria-checked', String(!gp && (c as HTMLElement).dataset.nextTrack === next));
     });
+    syncRovingTabindex($('#live .live-next-tracks'));
     const kind = $('#live .live-kind');
     kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
       b.setAttribute('aria-checked', String((b.dataset.liveKind === 'gp') === !!gp)));
     syncRovingTabindex(kind);
     $('#live-kind-note').textContent = gp
       ? `Every track in turn. Points per race: ${LIVE_GP_POINTS.join(' / ')}.`
-      : 'Anyone in the room can change the track.';
+      : 'Anyone in the room can change it.';
     $('#live .live-next-wrap').classList.toggle('hidden', !!gp);
     const standings = $('#live-gp');
     standings.classList.toggle('hidden', !gp || gp.raced === 0);
@@ -423,9 +444,11 @@ export class LiveFlow {
         if (!firstEmpty) return;
         firstEmpty = false;
         n.textContent = seated === 1 ? 'Waiting for a friend…' : `Room for ${LIVE_PLAYERS - seated} more`;
+        n.className = 'n';
         li.className = 'open';
         st.textContent = '';
       } else {
+        n.className = 'n';
         n.textContent = i === v.you ? `${s.name} (you)` : s.name;
         const dot = document.createElement('i');
         dot.className = 'kart-dot';
@@ -463,10 +486,10 @@ export class LiveFlow {
     const waiting = others.filter((o) => !o.ready).map((o) => o.name);
     this.status(
       !others.length && this.creatorName ? `Waiting for ${this.creatorName} to join live (up to 10 minutes). Your challenge is saved either way.`
-      : !others.length ? `Send ${v.code} to friends: Invite shares a link. Up to ${LIVE_PLAYERS} can race.`
+      : !others.length ? `Invite friends with the link, or give them the code. Up to ${LIVE_PLAYERS} can race.`
         : away ? `${away.name} is away. Waiting for them to come back…`
           : me?.ready ? (waiting.length ? `Waiting for ${nameList(waiting)}…` : 'Starting…')
-            : `Press Ready when you are. The race starts when everyone is ready${seated < LIVE_PLAYERS ? `; ${LIVE_PLAYERS - seated} more can still join` : ''}.`,
+            : `The race starts when everyone is ready${seated < LIVE_PLAYERS ? `. ${LIVE_PLAYERS - seated} more can still join` : ''}.`,
     );
   }
 
@@ -501,6 +524,7 @@ export class LiveFlow {
       return;
     }
     if (this.host.currentTrackId() !== this.nextTrack(v)) this.host.selectTrack(this.nextTrack(v));
+    this.picking = false;
     this.ui.overlay('live', true);
     this.renderLobby(v);
     if (ready && !v.slots[v.you]?.ready) this.client.ready(true);
@@ -546,6 +570,7 @@ export class LiveFlow {
     this.client?.leave();
     this.client = null;
     this.startedGoAt = null;
+    this.picking = false;
     this.ui.overlay('live', false);
   }
 
@@ -559,35 +584,6 @@ export class LiveFlow {
   finished(totalMs: number, lapTimes: number[], replay: unknown) {
     this.client?.finish(totalMs);
     if (replay) this.client?.sendReplay(lapTimes, replay);
-  }
-
-  private lastEmoteAt = 0;
-
-  /** Send a reaction to everyone in the room (and show it here too). */
-  emote(e: number) {
-    const v = this.view;
-    if (!v || !this.client || Date.now() - this.lastEmoteAt < EMOTE_GAP_MS) return;
-    this.lastEmoteAt = Date.now();
-    this.client.emote(e);
-    this.showEmote(v.you, e);
-  }
-
-  private showEmote(slot: number, e: number) {
-    const v = this.view;
-    const emote = EMOTES[e];
-    if (!v || !emote) return;
-    const name = slot === v.you ? 'You' : v.slots[slot]?.name ?? 'Rival';
-    const pop = document.createElement('div');
-    pop.className = 'emote-pop';
-    const n = document.createElement('span');
-    n.textContent = name;
-    const b = document.createElement('b');
-    b.textContent = emote;
-    pop.append(n, b);
-    const box = $('#emote-pops');
-    box.appendChild(pop);
-    while (box.children.length > 4) box.firstElementChild!.remove();
-    window.setTimeout(() => pop.remove(), 2600);
   }
 
   private onReplay(r: RivalReplay) {
