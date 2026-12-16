@@ -101,3 +101,42 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+/*
+ * Phone push (src/shared/pushApi.ts): "Ada beat your daily time". A tap
+ * opens that day's board in an open game window, or a new one.
+ */
+self.addEventListener('push', (event) => {
+  let msg;
+  try {
+    msg = event.data ? event.data.json() : {};
+  } catch {
+    msg = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(msg.title || 'Kart Racer 3', {
+      body: msg.body || 'Someone beat your daily time.',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: msg.tag || 'daily',
+      renotify: true,
+      data: { url: msg.url || '/' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
+      if (win) {
+        await win.focus();
+        return win.navigate(url);
+      }
+      return self.clients.openWindow(url);
+    })(),
+  );
+});

@@ -6,8 +6,9 @@ import type { GhostLap } from '../sim/ghost';
 import type { Replay } from '../sim/replay';
 import type { TrialSeries } from '../sim/trialSeries';
 import { ALL_TRACKS, allTracksRuleset } from '../shared/scoreRules';
-import { dailyDate, todayUtc } from '../track/daily';
+import { dailyDate, dailyId, todayUtc } from '../track/daily';
 import { aheadOf, namesOf, passed, type BoardRow } from './dailyRivals';
+import { DailyPush } from './dailyPush';
 import type { TrackDef } from '../track/tracks';
 import type { SetupKind, SetupMode } from './setupFlow';
 import { $, type UI } from './ui';
@@ -67,6 +68,9 @@ export class BoardFlow {
   private boardEntries: ScoreEntry[] = [];
   /** on a daily, who the last posted run passed (closest first): the Share message names them */
   passedRows: BoardRow[] = [];
+
+  /** "Tell me if someone beats this" under a daily post's results */
+  readonly push = new DailyPush();
 
   constructor(private readonly ui: UI, private readonly host: BoardHost) {}
 
@@ -443,7 +447,12 @@ export class BoardFlow {
    * compares with it), and cheer whoever this run passed, with a nudge to share.
    */
   private dailyPassed(top: ScoreEntry[], mine: { name: string; totalMs: number }, prevMs: number | null) {
-    save(`dailyahead:${this.host.trackId()}:${this.host.ruleset()}`, aheadOf(top, mine));
+    const trackId = this.host.trackId();
+    save(`dailyahead:${trackId}:${this.host.ruleset()}`, aheadOf(top, mine));
+    // a push when someone passes you: today's board, on the real server only
+    if (this.leaderboard.kind === 'global' && trackId === dailyId(todayUtc())) {
+      void this.push.offer({ trackId, ruleset: this.host.ruleset(), name: mine.name, totalMs: mine.totalMs });
+    }
     this.passedRows = passed(top, mine, prevMs);
     if (!this.passedRows.length) return;
     $('#submit-status').textContent = `You passed ${namesOf(this.passedRows)}! Share it with them.`;
