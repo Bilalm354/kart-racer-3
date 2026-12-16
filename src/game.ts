@@ -1550,27 +1550,16 @@ export class Game {
     if (!gp) return;
     const key = (r: Racer) => (r === this.player ? 'you' : r.spec.name);
     const racers = this.sim.standings();
-    const times: Record<string, number | null> = {};
-    for (const r of racers) times[key(r)] = r.finishTime === null ? null : r.race.lapTimes.reduce((a, b) => a + b, 0);
-    gp.setResult(racers.map(key), times);
+    gp.setResult(racers.map(key));
     const rows = gp.standings().map((row) => {
       const r = racers.find((x) => key(x) === row.key);
-      return { name: row.key, color: r?.spec.color ?? 0, points: row.points, gained: row.gained, you: row.key === 'you', totalMs: row.totalMs };
+      return { name: row.key, color: r?.spec.color ?? 0, points: row.points, gained: row.gained, you: row.key === 'you' };
     });
     const n = gp.trackIds.length;
     const champ = rows[0]?.you;
-    const mine = gp.racesOf('you');
-    const totalMs = gp.totalOf('you');
     this.ui.showGrandPrix({
       title: gp.isLast ? (champ ? 'Grand Prix champion!' : 'Grand Prix final standings') : `Grand Prix · after race ${gp.index + 1} of ${n}`,
       rows,
-      races: gp.trackIds.map((id, i) => ({
-        name: this.tracks.find((t) => t.id === id)?.name ?? id,
-        ms: mine[i] ?? null,
-        current: i === gp.index,
-      })),
-      totalMs,
-      final: gp.isLast,
     });
     this.ui.resultButtons(gp.isLast ? 'New Grand Prix' : 'Next race', false);
   }

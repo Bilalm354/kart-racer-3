@@ -29,29 +29,4 @@ describe('GrandPrix', () => {
       ['Rosa', 8, 3],
     ]);
   });
-
-  it('adds up race times; a racer missing a time has no total', () => {
-    const gp = new GrandPrix(['a', 'b']);
-    gp.setResult(['you', 'Pip'], { you: 60_000, Pip: null });
-    expect(gp.standings().map((r) => [r.key, r.totalMs])).toEqual([['you', 60_000], ['Pip', null]]);
-    // a refreshed preview once Pip finishes
-    gp.setResult(['you', 'Pip'], { you: 60_000, Pip: 62_000 });
-    expect(gp.totalOf('Pip')).toBe(62_000);
-    gp.next();
-    expect(gp.racesOf('you')).toEqual([60_000]);
-    gp.setResult(['Pip', 'you'], { Pip: 50_000, you: 51_000 });
-    expect(gp.racesOf('you')).toEqual([60_000, 51_000]);
-    // 17 points each: Pip won the latest race
-    expect(gp.standings().map((r) => [r.key, r.totalMs])).toEqual([['Pip', 112_000], ['you', 111_000]]);
-  });
-
-  it('keeps a missing time missing once the GP moves on', () => {
-    const gp = new GrandPrix(['a', 'b']);
-    gp.setResult(['you', 'Rosa'], { you: 60_000, Rosa: null });
-    gp.next();
-    gp.setResult(['Rosa', 'you'], { Rosa: 40_000, you: 41_000 });
-    expect(gp.racesOf('Rosa')).toEqual([null, 40_000]);
-    expect(gp.totalOf('Rosa')).toBeNull();
-    expect(gp.totalOf('you')).toBe(101_000);
-  });
 });
