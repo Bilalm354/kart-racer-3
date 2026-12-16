@@ -128,9 +128,9 @@
               <button class="beaten-close" data-action="beaten-close" aria-label="Dismiss">×</button>
             </div>
             <div class="mode-cards">
-              <button class="mode-card primary" data-action="quick"><b>Quick Race</b><span>You vs 3 AI karts. One race or a Grand Prix.</span><em class="start-here hidden">Start here</em></button>
+              <button class="mode-card primary" data-action="daily"><b>Daily track</b><span id="title-daily-note">A new track every day. Set a time, then dare your friends.</span><em class="start-here hidden">Start here</em></button>
+              <button class="mode-card" data-action="quick"><b>Quick Race</b><span>AI karts or Time Trial, one track or all of them.</span></button>
               <button class="mode-card" data-action="live-open"><b>Play a friend online</b><span>Send a link, race live, each on your own device.</span></button>
-              <button class="mode-card" data-action="timetrial"><b>Time Trial</b><span>Beat the clock and race the best players' ghosts.</span></button>
             </div>
             <button class="link-btn" data-action="code">Got a code?</button>
           </div>
@@ -257,6 +257,10 @@
             </div>
           </div>
           <div class="setup-step" data-step="track">
+            <div class="segmented setup-mode" role="radiogroup" aria-label="Mode">
+              <button role="radio" data-setup-mode="race">Race AI karts</button>
+              <button role="radio" data-setup-mode="timetrial">Time Trial</button>
+            </div>
             <div class="setup-race-only">
               <h3 id="setup-diff-label">Difficulty</h3>
               <div class="segmented" role="radiogroup" aria-labelledby="setup-diff-label">
