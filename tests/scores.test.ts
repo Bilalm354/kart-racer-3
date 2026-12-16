@@ -62,13 +62,10 @@ describe('score rules', () => {
 
 class FakeDb implements Db {
   rows: (ScoreRow & { trackId: string; ruleset: string; ai: string | null; ipHash: string; at: number; lapTimes: number[]; replay?: unknown })[] = [];
-  async top(trackId: string, ruleset: string, limit: number) {
-    return this.rows.filter((r) => r.trackId === trackId && r.ruleset === ruleset && r.mode === 'tt').sort((a, b) => a.totalMs - b.totalMs).slice(0, limit);
-  }
-  async laps(trackId: string, ruleset: string, ai: string, limit: number) {
+  async top(trackId: string, ruleset: string, ai: string, limit: number) {
     return this.rows
       .filter((r) => r.trackId === trackId && r.ruleset === ruleset && (r.mode !== 'bots' || r.ai === ai))
-      .sort((a, b) => a.bestLapMs - b.bestLapMs)
+      .sort((a, b) => a.totalMs - b.totalMs)
       .slice(0, limit);
   }
   async countSince(ipHash: string, since: Date) {
@@ -103,24 +100,27 @@ describe('/api/scores re-simulates every replay', () => {
     expect(db.rows[0]!.lapTimes).toEqual(run.lapTimes);
   });
 
-  it('serves a board time\'s best lap as a ghost, rebuilt from its replay', async () => {
+  it('serves a board time\'s whole run as a ghost, rebuilt from its replay', async () => {
     const db = new FakeDb();
     await handleScores(real(run.lapTimes), db);
-    const res = await handleScores(new Request('https://x/api/scores?ghost=1'), db);
+    const res = await handleScores(new Request('https://x/api/scores?run=1'), db);
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toMatch(/immutable/);
-    const { ghost } = (await res.json()) as { ghost: { lapMs: number; data: number[] } };
-    expect(ghost.lapMs).toBe(Math.min(...run.lapTimes));
-    expect(ghost.data.length).toBeGreaterThan(100);
-    expect((await handleScores(new Request('https://x/api/scores?ghost=2'), db)).status).toBe(404);
-    expect((await handleScores(new Request('https://x/api/scores?ghost=abc'), db)).status).toBe(400);
+    const { ghost } = (await res.json()) as { ghost: { lapMs: number; laps: number[]; interval: number; data: number[] } };
+    const total = run.lapTimes.reduce((a, b) => a + b, 0);
+    expect(ghost.lapMs).toBe(total);
+    expect(ghost.laps).toEqual(run.lapTimes);
+    // 20 samples a second for the whole race, 5 numbers each
+    expect(ghost.data.length / 5).toBeGreaterThan((total / 1000) * 20 - 2);
+    expect((await handleScores(new Request('https://x/api/scores?run=2'), db)).status).toBe(404);
+    expect((await handleScores(new Request('https://x/api/scores?run=abc'), db)).status).toBe(400);
     // a time from older rules has no ghost any more
     db.rows[0]!.ruleset = 'old00000';
-    expect((await handleScores(new Request('https://x/api/scores?ghost=1'), db)).status).toBe(404);
+    expect((await handleScores(new Request('https://x/api/scores?run=1'), db)).status).toBe(404);
     // only Time Trial runs have ghosts: a bot or online race doesn't re-run alone
     db.rows[0]!.ruleset = TRACK_RULES[def.id]!.ruleset;
     db.rows[0]!.mode = 'bots';
-    expect((await handleScores(new Request('https://x/api/scores?ghost=1'), db)).status).toBe(404);
+    expect((await handleScores(new Request('https://x/api/scores?run=1'), db)).status).toBe(404);
   });
 
   it('rejects an edited time, and a score with no replay, with a reason', async () => {
@@ -166,21 +166,17 @@ describe('/api/scores handler', () => {
     expect(((await list.json()) as { entries: ScoreRow[] }).entries.map((e) => e.name)).toEqual(['Ada']);
   });
 
-  it('Best laps board: ranks by best lap, tags each row, drops bot laps set against older bots; the Time Trial board keeps only time trials', async () => {
+  it('one board: ranks totals from every mode, tags each row, drops bot races set against older bots', async () => {
     const db = new FakeDb();
-    const row = (name: string, mode: 'tt' | 'bots' | 'online', bestLapMs: number, ai: string | null = null) =>
-      db.rows.push({ mode, ai, trackId: 'meadow-loop', ruleset: RULESET, name, totalMs: 100_000, bestLapMs, lapTimes: [], createdAt: '', ipHash: 'x', at: 0 });
-    row('Slow', 'tt', 33_000);
-    row('Bot', 'bots', 31_000, TRACK_RULES['meadow-loop']!.ai);
-    row('Net', 'online', 32_000);
-    row('Stale', 'bots', 30_000, 'old00000');
-    const list = await handle(new Request('https://x/api/scores?track=meadow-loop&board=laps'), db);
+    const row = (name: string, mode: 'tt' | 'bots' | 'online', totalMs: number, ai: string | null = null) =>
+      db.rows.push({ mode, ai, trackId: 'meadow-loop', ruleset: RULESET, name, totalMs, bestLapMs: 30_000, lapTimes: [], createdAt: '', ipHash: 'x', at: 0 });
+    row('Slow', 'tt', 99_000);
+    row('Bot', 'bots', 93_000, TRACK_RULES['meadow-loop']!.ai);
+    row('Net', 'online', 96_000);
+    row('Stale', 'bots', 90_000, 'old00000');
+    const list = await handle(new Request('https://x/api/scores?track=meadow-loop'), db);
     const { entries } = (await list.json()) as { entries: ScoreRow[] };
     expect(entries.map((e) => [e.name, e.mode])).toEqual([['Bot', 'bots'], ['Net', 'online'], ['Slow', 'tt']]);
-    const tt = await handle(new Request('https://x/api/scores?track=meadow-loop'), db);
-    expect(((await tt.json()) as { entries: ScoreRow[] }).entries.map((e) => e.name)).toEqual(['Slow']);
-    // All tracks has no laps board
-    expect((await handle(new Request('https://x/api/scores?track=all-tracks&board=laps'), db)).status).toBe(400);
   });
 
   it('checks a bot race has a difficulty and an online race a seat and 3 laps', async () => {

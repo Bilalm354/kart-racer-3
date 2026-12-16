@@ -37,7 +37,7 @@
         <div class="hud-top-left">
           <div class="hud-lap"><span class="label">LAP</span> <span id="hud-lap">1</span><span class="of">/<span id="hud-laps">3</span></span></div>
           <div class="hud-time" id="hud-time">0:00.000</div>
-          <div class="hud-laptime">Lap <span id="hud-laptime">0:00.000</span></div>
+          <div class="hud-split hidden" id="hud-split" role="status"></div>
         </div>
         <div class="hud-top-right">
           <div class="hud-buttons">
@@ -48,7 +48,7 @@
           <div class="hud-pos" id="hud-pos-wrap"><span id="hud-pos">1</span><sup id="hud-pos-suffix">st</sup><span class="of">/<span id="hud-count">4</span></span></div>
           <div class="hud-gaps" id="hud-gaps"><div class="gap ahead"></div><div class="gap behind"></div></div>
           <div class="finish-gap hidden" id="finish-gap"></div>
-          <div class="hud-best" id="hud-best-wrap"><span id="hud-best-label">Best lap</span> <span id="hud-best">--:--.---</span></div>
+          <div class="hud-best" id="hud-best-wrap"><span id="hud-best-label">PB</span> <span id="hud-best">--:--.---</span></div>
         </div>
         <div class="hud-bottom">
           <div class="speed"><span id="hud-speed">0</span><small>km/h</small></div>
@@ -144,8 +144,8 @@
           <p>Hairpins are too tight to take flat out: lift, brake, or drift round them. Hit the orange pads for a free boost.</p>
           <h3>Boost boxes</h3>
           <p>Drive through the spinning boxes to store boosts (up to three, grab as many as you can reach). Fire one whenever you like with <b class="touch-only-inline">BOOST</b><b class="desktop-only-inline"><kbd>Shift</kbd></b>. Tap again quickly for a faster <b>X2</b>, then <b>X3</b>.</p>
-          <p><b>Quick Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best lap. Every race posts your best lap to the leaderboard by itself.</p>
-          <p><b>Challenge</b> your friends after a Time Trial (or from Play a friend online): send them a link or a 4-letter code. Everyone gets three tries at one lap from a standing start, racing the leader's ghost. Best lap wins after 7 days.</p>
+          <p><b>Quick Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best run. Every race is 3 laps, and your total goes on the leaderboard by itself.</p>
+          <p><b>Challenge</b> your friends after a Time Trial (or from Play a friend online): send them a link or a 4-letter code. Everyone races 3 laps against the leader's ghost, as often as they like. Best total wins after 7 days.</p>
           <button class="btn primary" data-action="close">Got it</button>
         </div>
       </div>
@@ -260,15 +260,11 @@
           <div class="setup-step" data-step="board">
             <section class="setup-board" aria-labelledby="setup-lb-title">
               <h3 id="setup-lb-title">Leaderboard <small id="lb-source"></small></h3>
-              <div class="segmented lb-tabs" role="radiogroup" aria-label="Board">
-                <button role="radio" data-board="tt">Time Trial</button>
-                <button role="radio" data-board="laps">Best laps</button>
-              </div>
-              <p class="lb-note hidden" id="lb-laps-note">Best lap from every race. TT = Time Trial, Bots = Quick Race, Online = a friend online.</p>
+              <p class="lb-note hidden" id="lb-modes-note">3-lap totals from every race. TT = Time Trial, Bots = Quick Race, Online = a friend online.</p>
               <p class="pb hidden">Your best: <strong id="title-pb">--:--.---</strong></p>
               <ol id="lb-list" class="lb compact"></ol>
               <div id="lb-saved-wrap" class="hidden">
-                <h3 id="lb-saved-title">Friends' ghosts <small>best laps from online races</small></h3>
+                <h3 id="lb-saved-title">Friends' ghosts <small>their runs from online races</small></h3>
                 <ol id="lb-saved" class="lb compact" aria-labelledby="lb-saved-title"></ol>
               </div>
               <p class="setting-note" id="lb-ghost-note"></p>
@@ -336,14 +332,14 @@
           <h2 id="challenge-title">Challenge</h2>
           <label class="field"><span>Your name</span><input id="ch-name" maxlength="16" placeholder="Your name" autocomplete="nickname" /></label>
           <section class="ch-view" data-view="home" aria-label="Start or join a challenge">
-            <p class="setting-note">Three tries each at one lap from a standing start, racing the leader's ghost. Best lap after 7 days wins.</p>
+            <p class="setting-note">3 laps against the leader's ghost, as many tries as you like. Best total after 7 days wins.</p>
             <h3 id="ch-track-label">Pick a track</h3>
             <div class="track-picker ch-tracks" role="radiogroup" aria-labelledby="ch-track-label"></div>
             <div class="menu row">
               <button class="btn primary" data-action="ch-create">Create challenge</button>
               <button class="btn" data-action="cr-race" id="cr-race">Race the creator</button>
             </div>
-            <p class="setting-note">Race the creator: one lap against the best lap of the person who made this game. Then challenge them to beat yours.</p>
+            <p class="setting-note">Race the creator: 3 laps against the best run of the person who made this game. Then challenge them to beat yours.</p>
             <h3>Play a friend online</h3>
             <div class="menu row">
               <button class="btn" data-action="live-open">Play a friend online</button>
@@ -391,7 +387,7 @@
               <button class="btn" type="submit">Join</button>
             </form>
             <h3>Not online at the same time?</h3>
-            <p class="setting-note">Send a challenge: everyone gets 3 tries at one lap, best lap after 7 days wins. Or race the creator's ghost.</p>
+            <p class="setting-note">Send a challenge: 3 laps, unlimited tries, best total after 7 days wins. Or race the creator's ghost.</p>
             <div class="menu row">
               <button class="btn" data-action="challenge">Challenges</button>
             </div>

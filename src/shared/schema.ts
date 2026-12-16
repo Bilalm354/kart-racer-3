@@ -68,4 +68,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `alter table scores add column if not exists mode text not null default 'tt'`,
   `alter table scores add column if not exists ai text`,
   `create index if not exists scores_track_ruleset_lap_idx on scores (track_id, ruleset, best_lap_ms)`,
+  // 0006: challenges and the creator race 3 laps, ranked by total; no cap on tries
+  `alter table challenges add column if not exists laps smallint not null default 1`,
+  `alter table challenge_attempts drop constraint if exists challenge_attempts_attempt_check`,
+  `alter table creator_ghosts add column if not exists laps smallint not null default 1`,
 ];

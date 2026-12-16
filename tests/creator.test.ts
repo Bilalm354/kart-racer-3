@@ -17,11 +17,17 @@ const DEV_B = 'device-bbbbbbbbbbbbbbbb';
 const T0 = Date.UTC(2026, 11, 14, 12);
 const HOUR = 3600 * 1000;
 
+const sum = (laps: number[]) => laps.reduce((x, y) => x + y, 0);
 const trusting: VerifyReplay = (_, lapTimes, _r, opts) => ({
-  ok: true, lapTimes, totalMs: lapTimes[0]!, ghost: opts?.ghost ? { lapMs: lapTimes[0]!, interval: 0.05, data: [] } : undefined,
+  ok: true, lapTimes, totalMs: sum(lapTimes), ghost: opts?.ghost ? { lapMs: sum(lapTimes), interval: 0.05, data: [] } : undefined,
 });
+/** three lap times adding up to `totalMs` */
+const split = (totalMs: number) => {
+  const l = Math.floor(totalMs / 3);
+  return [l, l, totalMs - 2 * l];
+};
 
-type Body = CreatorView & { error?: string; stored?: boolean; ping?: PingResult; code?: string; board?: { name: string; laps: number[] }[] };
+type Body = CreatorView & { error?: string; stored?: boolean; ping?: PingResult; code?: string; board?: { name: string; totalMs: number; tries: number }[] };
 
 function api(opts: Partial<CreatorOptions> = {}) {
   const db = new MemoryCreatorDb();
@@ -47,72 +53,73 @@ function api(opts: Partial<CreatorOptions> = {}) {
     db, chDb, sent, call,
     tick: (ms: number) => (now += ms),
     discordDown: () => (up = false),
-    upload: (lapMs: number, key = KEY, extra: object = {}) =>
-      call('POST', '/api/creator/ghost', { trackId: meadow.id, ruleset: RULESET, lapMs, replay: { v: 3 }, ...extra }, { 'x-creator-key': key }),
+    upload: (totalMs: number, key = KEY, extra: object = {}) =>
+      call('POST', '/api/creator/ghost', { trackId: meadow.id, ruleset: RULESET, lapTimes: split(totalMs), replay: { v: 3 }, ...extra }, { 'x-creator-key': key }),
     get: (key?: string) => call('GET', `/api/creator?t=${meadow.id}`, undefined, key ? { 'x-creator-key': key } : {}),
-    challenge: (lapMs: number, deviceId = DEV_B, ip = '5.6.7.8', extra: object = {}) =>
-      call('POST', '/api/creator/challenge', { trackId: meadow.id, ruleset: RULESET, name: 'Bo', deviceId, lapMs, replay: { v: 3 }, ...extra }, { 'x-forwarded-for': ip }),
+    challenge: (totalMs: number, deviceId = DEV_B, ip = '5.6.7.8', extra: object = {}) =>
+      call('POST', '/api/creator/challenge', { trackId: meadow.id, ruleset: RULESET, name: 'Bo', deviceId, lapTimes: split(totalMs), replay: { v: 3 }, ...extra }, { 'x-forwarded-for': ip }),
   };
 }
 
 describe('creator ghost', () => {
-  it('only the device with the key uploads, and only a faster lap replaces the stored one', async () => {
+  it('only the device with the key uploads, and only a faster run replaces the stored one', async () => {
     const t = api();
-    expect((await t.get()).body).toMatchObject({ name: 'Bilal', lapMs: null, ghost: null, creator: false });
-    expect((await t.upload(30_000, 'wrong-key-wrong-key')).status).toBe(401);
-    expect((await t.upload(30_000, '')).status).toBe(401);
-    expect((await t.upload(30_000)).body).toMatchObject({ stored: true, lapMs: 30_000 });
-    expect((await t.upload(31_000)).body).toMatchObject({ stored: false, lapMs: 30_000 });
-    expect((await t.upload(29_500)).body).toMatchObject({ stored: true, lapMs: 29_500 });
+    expect((await t.get()).body).toMatchObject({ name: 'Bilal', totalMs: null, ghost: null, creator: false });
+    expect((await t.upload(90_000, 'wrong-key-wrong-key')).status).toBe(401);
+    expect((await t.upload(90_000, '')).status).toBe(401);
+    expect((await t.upload(90_000)).body).toMatchObject({ stored: true, totalMs: 90_000 });
+    expect((await t.upload(93_000)).body).toMatchObject({ stored: false, totalMs: 90_000 });
+    expect((await t.upload(88_500)).body).toMatchObject({ stored: true, totalMs: 88_500 });
     const view = (await t.get(KEY)).body;
-    expect(view).toMatchObject({ lapMs: 29_500, creator: true, ruleset: RULESET });
-    expect(view.ghost).toMatchObject({ lapMs: 29_500 });
+    expect(view).toMatchObject({ totalMs: 88_500, creator: true, ruleset: RULESET });
+    expect(view.ghost).toMatchObject({ lapMs: 88_500 });
   });
 
-  it('is off without a (long enough) CREATOR_KEY, and refuses old rules or silly laps', async () => {
-    expect((await api({ key: undefined }).upload(30_000, 'x')).status).toBe(503);
-    expect((await api({ key: 'short' }).upload(30_000, 'short')).status).toBe(503);
+  it('is off without a (long enough) CREATOR_KEY, and refuses old rules, old builds or silly laps', async () => {
+    expect((await api({ key: undefined }).upload(90_000, 'x')).status).toBe(503);
+    expect((await api({ key: 'short' }).upload(90_000, 'short')).status).toBe(503);
     const t = api();
-    expect((await t.upload(30_000, KEY, { ruleset: 'old00000' })).body.error).toMatch(/Reload/);
-    expect((await t.upload(10)).status).toBe(422);
+    expect((await t.upload(90_000, KEY, { ruleset: 'old00000' })).body.error).toMatch(/Reload/);
+    expect((await t.upload(30)).status).toBe(422);
+    // a build from before 3-lap runs sends one lap time
+    expect((await t.upload(90_000, KEY, { lapTimes: undefined, lapMs: 30_000 })).body.error).toMatch(/Reload/);
     expect((await t.call('GET', '/api/creator?t=nope')).status).toBe(404);
   });
 
-  it('a real 1-lap run verifies and the server records the ghost; a time trial counts its first lap', async () => {
+  it('a real Time Trial verifies and the server records its whole-run ghost', async () => {
     const t = api({ verify: verifyReplay });
-    const one = recordTimeTrial(meadow, 1);
-    const res = await t.upload(one.lapTimes[0]!, KEY, { replay: JSON.parse(JSON.stringify(one.replay)) });
-    expect(res.status).toBe(201);
-    expect((await t.get()).body.ghost).toMatchObject({ lapMs: one.lapTimes[0] });
-    expect((await t.upload(one.lapTimes[0]! - 400, KEY, { replay: one.replay })).body.error).toMatch(/reproduce/);
     const tt = recordTimeTrial(meadow);
-    expect(tt.lapTimes.length).toBeGreaterThan(1);
-    expect((await t.upload(tt.lapTimes[0]!, KEY, { replay: tt.replay })).status).toBeLessThan(300);
+    const res = await t.call('POST', '/api/creator/ghost', { trackId: meadow.id, ruleset: RULESET, lapTimes: tt.lapTimes, replay: JSON.parse(JSON.stringify(tt.replay)) }, { 'x-creator-key': KEY });
+    expect(res.status).toBe(201);
+    expect((await t.get()).body.ghost).toMatchObject({ lapMs: sum(tt.lapTimes), laps: tt.lapTimes });
+    const edited = [tt.lapTimes[0]! - 400, ...tt.lapTimes.slice(1)];
+    const bad = await t.call('POST', '/api/creator/ghost', { trackId: meadow.id, ruleset: RULESET, lapTimes: edited, replay: tt.replay }, { 'x-creator-key': KEY });
+    expect(bad.body.error).toMatch(/reproduce/);
   });
 });
 
 describe('challenge the creator', () => {
-  it('needs the creator to have a lap there first', async () => {
+  it('needs the creator to have a time there first', async () => {
     const t = api();
-    const res = await t.challenge(31_000);
+    const res = await t.challenge(93_000);
     expect(res.status).toBe(409);
-    expect(res.body.error).toMatch(/Bilal hasn't set a lap/);
+    expect(res.body.error).toMatch(/Bilal hasn't set a time/);
     expect(t.sent).toHaveLength(0);
   });
 
-  it('makes a normal challenge with the lap as attempt 1, and pings once with the link', async () => {
+  it('makes a normal challenge with the run as attempt 1, and pings once with the link', async () => {
     const t = api();
-    await t.upload(30_000);
-    const res = await t.challenge(31_234);
+    await t.upload(90_000);
+    const res = await t.challenge(93_702);
     expect(res.status).toBe(201);
     expect(res.body.ping).toBe('sent');
     expect(res.body.code).toMatch(/^[A-Z]{4}$/);
-    expect(res.body.board).toEqual([{ name: 'Bo', laps: [31_234], you: true }]);
+    expect(res.body.board).toEqual([{ name: 'Bo', totalMs: 93_702, tries: 1, you: true }]);
     const ch = t.chDb.challenges.get(res.body.code!)!;
     expect(ch).toMatchObject({ trackId: meadow.id, creatorName: 'Bo' });
     expect(t.sent).toHaveLength(1);
     expect(t.sent[0]).toContain(`https://kart.test/?c=${res.body.code}`);
-    expect(t.sent[0]).toContain('**Bo** challenged you on Meadow Loop: 31.234s (1.234s behind you)');
+    expect(t.sent[0]).toContain('**Bo** challenged you on Meadow Loop: 1:33.702 over 3 laps (3.702s behind you)');
     // nothing personal in the stored ping row
     expect(JSON.stringify(t.db.pings)).not.toContain(DEV_B);
     expect(JSON.stringify(t.db.pings)).not.toContain('5.6.7.8');
@@ -120,34 +127,34 @@ describe('challenge the creator', () => {
 
   it('rate limits: one ping per visitor an hour (device or IP), 20 a day from everyone', async () => {
     const t = api();
-    await t.upload(30_000);
-    expect((await t.challenge(31_000)).body.ping).toBe('sent');
+    await t.upload(90_000);
+    expect((await t.challenge(93_000)).body.ping).toBe('sent');
     // same device, new IP; same IP, new device: both limited, but the challenge is still made
-    const again = await t.challenge(31_000, DEV_B, '9.9.9.9');
+    const again = await t.challenge(93_000, DEV_B, '9.9.9.9');
     expect(again.status).toBe(201);
     expect(again.body.ping).toBe('limited');
-    expect((await t.challenge(31_000, DEV_A, '5.6.7.8')).body.ping).toBe('limited');
+    expect((await t.challenge(93_000, DEV_A, '5.6.7.8')).body.ping).toBe('limited');
     t.tick(PING_LIMITS.perVisitorMs + 1);
-    expect((await t.challenge(31_000)).body.ping).toBe('sent');
+    expect((await t.challenge(93_000)).body.ping).toBe('sent');
     expect(t.sent).toHaveLength(2);
 
     const day = api();
-    await day.upload(30_000);
+    await day.upload(90_000);
     for (let i = 0; i < PING_LIMITS.dayMax; i++) {
       const dev = `device-${String(i).padStart(16, '0')}`;
-      expect((await day.challenge(31_000, dev, `10.0.0.${i}`)).body.ping).toBe('sent');
+      expect((await day.challenge(93_000, dev, `10.0.0.${i}`)).body.ping).toBe('sent');
       day.tick(60 * 1000);
     }
-    expect((await day.challenge(31_000, DEV_A, '10.0.1.1')).body.ping).toBe('limited');
+    expect((await day.challenge(93_000, DEV_A, '10.0.1.1')).body.ping).toBe('limited');
     day.tick(24 * HOUR);
-    expect((await day.challenge(31_000, DEV_A, '10.0.1.1')).body.ping).toBe('sent');
+    expect((await day.challenge(93_000, DEV_A, '10.0.1.1')).body.ping).toBe('sent');
   });
 
   it('CREATOR_PINGS=off and a missing webhook stop the ping, not the challenge', async () => {
     for (const opts of [{ pings: 'off' }, { pings: ' OFF ' }, { notify: null }]) {
       const t = api(opts);
-      await t.upload(30_000);
-      const res = await t.challenge(31_000);
+      await t.upload(90_000);
+      const res = await t.challenge(93_000);
       expect(res.status).toBe(201);
       expect(res.body.ping).toBe('off');
       expect(t.sent).toHaveLength(0);
@@ -156,20 +163,20 @@ describe('challenge the creator', () => {
 
   it('a webhook that fails is reported and does not use up the hour', async () => {
     const t = api();
-    await t.upload(30_000);
+    await t.upload(90_000);
     t.discordDown();
-    expect((await t.challenge(31_000)).body.ping).toBe('failed');
+    expect((await t.challenge(93_000)).body.ping).toBe('failed');
     expect(t.db.pings).toHaveLength(0);
   });
 
-  it('no lap, no ping: a replay that does not verify makes nothing', async () => {
+  it('no run, no ping: a replay that does not verify makes nothing', async () => {
     const t = api({ verify: () => ({ ok: false, error: 'Replay does not finish the race' }) });
-    await t.db.putGhost({ trackId: meadow.id, ruleset: RULESET, lapMs: 30_000, replay: {}, ghost: {}, updatedAt: '' });
-    const res = await t.challenge(31_000);
+    await t.db.putGhost({ trackId: meadow.id, ruleset: RULESET, totalMs: 90_000, replay: {}, ghost: {}, updatedAt: '' });
+    const res = await t.challenge(93_000);
     expect(res.status).toBe(422);
     expect(t.chDb.challenges.size).toBe(0);
     expect(t.sent).toHaveLength(0);
-    expect((await t.challenge(31_000, DEV_B, '5.6.7.8', { name: '' })).status).toBe(422);
+    expect((await t.challenge(93_000, DEV_B, '5.6.7.8', { name: '' })).status).toBe(422);
   });
 });
 
@@ -214,13 +221,13 @@ describe('discord webhook', () => {
   });
 
   it('says faster, behind or level', () => {
-    const base = { player: 'Bo', trackId: meadow.id, creatorLapMs: 30_000, url: 'u' };
-    expect(pingText({ ...base, lapMs: 29_000 })).toContain('1.000s faster than you');
-    expect(pingText({ ...base, lapMs: 30_000 })).toContain('dead level');
+    const base = { player: 'Bo', trackId: meadow.id, creatorTotalMs: 90_000, url: 'u' };
+    expect(pingText({ ...base, totalMs: 89_000 })).toContain('1.000s faster than you');
+    expect(pingText({ ...base, totalMs: 90_000 })).toContain('dead level');
   });
 
   it('adds the live race link when the visitor waits in one', () => {
-    const base = { player: 'Bo', trackId: meadow.id, creatorLapMs: 30_000, lapMs: 29_000, url: 'u' };
+    const base = { player: 'Bo', trackId: meadow.id, creatorTotalMs: 90_000, totalMs: 89_000, url: 'u' };
     expect(pingText(base)).not.toContain('live');
     expect(pingText({ ...base, liveUrl: 'https://x/?r=KQXT' })).toContain('live in the next 10 minutes: https://x/?r=KQXT');
   });
