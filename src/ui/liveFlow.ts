@@ -15,6 +15,7 @@ import { LIVE_ERRORS, LiveClient, type LiveStatus, type RivalReplay, type RoomVi
 import type { LivePose } from '../shared/liveProtocol';
 import { RACE_COUNTDOWN_S } from '../sim/replay';
 import type { TrackDef } from '../track/tracks';
+import { PADDOCK } from '../track/paddock';
 import { addSavedGhost, formatTime, loadHeadToHead } from '../services/storage';
 import { $, syncRovingTabindex, wireRadioGroup } from './ui';
 import type { UI } from './ui';
@@ -54,8 +55,16 @@ export interface LiveHost {
   startLive(start: LiveRaceStart): void;
   /** the room changed while racing or on the results (rival dropped, finished, ...) */
   roomChanged(): void;
-  rivalPoses(p: LivePose[], seat: number): void;
+  rivalPoses(p: LivePose[], seat: number, practice: boolean): void;
   toast(text: string): void;
+  /** on the title screen behind the lobby, free to show the room's track */
+  idle(): boolean;
+  /** to the title screen (the room's track behind it), keeping the room */
+  toLobby(): void;
+  /** drive practice laps on a map (a track id or PADDOCK) while waiting */
+  startPractice(map: string): void;
+  /** the map being practised on, null if not practising */
+  practising(): string | null;
 }
 
 /** What we know of the rival's finish. */
@@ -86,14 +95,24 @@ export class LiveFlow {
   private creatorShownName: string | null = null;
   /** room codes the creator was already invited to */
   private invited = new Set<string>();
+  /** the pick screen's choice, sent with Pick */
+  private pickGp = false;
+  private pickTrack = '';
+  /** the "Race starting" banner's ticker */
+  private bannerTimer = 0;
 
   constructor(private readonly ui: UI, private readonly host: LiveHost) {
-    // in the room, before each race: anyone picks the track, or a Grand Prix
-    ui.buildTrackPicker(host.tracks, host.currentTrackId(), (id) => this.client?.course([this.course(id)]), $('.live-next-tracks'), 'nextTrack');
+    // the pick screen: before each race, the seat whose turn it is picks the track, or a Grand Prix
+    ui.buildTrackPicker(host.tracks, host.currentTrackId(), (id) => (this.pickTrack = id), $('.live-next-tracks'), 'nextTrack');
     const kind = $('#live .live-kind');
     kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
-      b.addEventListener('click', () => this.setGp(b.dataset.liveKind === 'gp')));
+      b.addEventListener('click', () => {
+        this.pickGp = b.dataset.liveKind === 'gp';
+        this.renderPick();
+      }));
     wireRadioGroup(kind);
+    // practice while waiting: the Paddock or any track
+    ui.buildTrackPicker([PADDOCK, ...host.tracks], '', (id) => this.practice(id), $('.live-practice-maps'), 'practiceMap');
     // quick reactions, in the room and under the results
     document.querySelectorAll<HTMLElement>('.emote-bar').forEach((bar) => {
       EMOTES.forEach((e, i) => {
@@ -127,6 +146,12 @@ export class LiveFlow {
 
   get inRoom(): boolean {
     return this.client !== null;
+  }
+
+  /** Every seat but this player's, in seat order. */
+  otherSeats(): number[] {
+    const you = this.view?.you ?? 0;
+    return Array.from({ length: LIVE_PLAYERS }, (_, i) => i).filter((i) => i !== you);
   }
 
   /** A seat's player, if anyone's in it. */
@@ -170,7 +195,7 @@ export class LiveFlow {
     });
   }
 
-  private showView(which: 'home' | 'lobby') {
+  private showView(which: 'home' | 'lobby' | 'pick' | 'practice') {
     document.querySelectorAll<HTMLElement>('#live .live-view').forEach((s) => s.classList.toggle('hidden', s.dataset.view !== which));
     $<HTMLInputElement>('#live-name').value = this.host.name();
     $('#live [data-action="close"]').textContent = which === 'home' ? 'Close' : 'Leave';
@@ -220,11 +245,97 @@ export class LiveFlow {
     this.connect(randomCode(), name, { trackId: first, ruleset: rulesetOf(first) });
   }
 
-  /** Room → Single race / Grand Prix (all tracks). */
-  setGp(on: boolean) {
+  /** it's this player's turn to pick the next track (and the room isn't halfway through a Grand Prix) */
+  private myPick(v: RoomView): boolean {
+    return v.picker === v.you && !this.midGp(v) && (v.phase === 'lobby' || v.phase === 'done' || v.phase === 'starting');
+  }
+
+  private midGp(v: RoomView): boolean {
+    return !!v.gp && v.gp.raced > 0 && v.gp.raced < v.gp.tracks.length;
+  }
+
+  /** Lobby → Pick track: the pick screen, on the room's current choice. */
+  openPick() {
     const v = this.view;
-    if (!v || !this.client || !!v.gp === on) return;
-    this.client.course(on ? this.gpCourse() : [this.course(this.nextTrack(v))]);
+    if (!v || !this.myPick(v)) return;
+    this.pickGp = !!v.gp && v.picked;
+    this.pickTrack = this.nextTrack(v);
+    this.showView('pick');
+    $('#live-title').textContent = 'Pick the track';
+    this.renderPick();
+    this.status('');
+    $('#live [data-action="live-pick-done"]').focus();
+  }
+
+  private renderPick() {
+    const kind = $('#live .live-kind');
+    kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
+      b.setAttribute('aria-checked', String((b.dataset.liveKind === 'gp') === this.pickGp)));
+    syncRovingTabindex(kind);
+    $('#live-kind-note').textContent = this.pickGp
+      ? `Every track in turn, ${this.host.tracks.length} races. Points per race: ${LIVE_GP_POINTS.join(' / ')}.`
+      : 'One race of 3 laps. The next pick goes to the next racer.';
+    $('#live .live-next-wrap').classList.toggle('hidden', this.pickGp);
+    const cards = $('#live .live-next-tracks');
+    cards.querySelectorAll<HTMLElement>('.track-card').forEach((c) => c.setAttribute('aria-checked', String(c.dataset.nextTrack === this.pickTrack)));
+    syncRovingTabindex(cards);
+  }
+
+  /** Pick screen → Pick: tell the room, back to the lobby. */
+  pickDone() {
+    const v = this.view;
+    if (!v || !this.client) return;
+    if (this.myPick(v)) this.client.course(this.pickGp ? this.gpCourse() : [this.course(this.pickTrack || this.nextTrack(v))]);
+    this.backToLobby();
+  }
+
+  /** Pick or practice screen → Back. */
+  backToLobby() {
+    const v = this.view;
+    if (!v) {
+      this.open();
+      return;
+    }
+    this.renderLobby(v);
+    $<HTMLElement>(this.myPick(v) && !v.picked ? '#live-pick-btn' : '#live-ready').focus();
+  }
+
+  /** Escape in the dialog: a step back, or out of the room from the lobby. */
+  escape() {
+    const view = document.querySelector<HTMLElement>('#live .live-view:not(.hidden)')?.dataset.view;
+    if (view === 'pick' || view === 'practice') this.backToLobby();
+    else this.leave();
+  }
+
+  /** Lobby → Practice: the map list. */
+  openPractice() {
+    if (!this.view) return;
+    this.showView('practice');
+    $('#live-title').textContent = 'Practice';
+    this.status('');
+    $('#live .live-practice-maps .track-card').focus();
+  }
+
+  private practice(map: string) {
+    if (!this.client || !this.view) return;
+    this.client.practice(map);
+    this.ui.overlay('live', false);
+    this.host.startPractice(map);
+    this.renderMini(this.view);
+  }
+
+  /** Practice → Lobby (the mini panel's button, or the pause menu). */
+  endPractice() {
+    this.client?.practice(null);
+    $('#live-mini').classList.add('hidden');
+    this.host.toLobby();
+    this.ui.overlay('live', true);
+    this.backToLobby();
+  }
+
+  /** The Garage changed the kart's colour: rivals see it. */
+  setColor(color: number) {
+    this.client?.look(color);
   }
 
   /** Lobby → Invite <creator>: ping the game's creator with this room's link. */
@@ -274,10 +385,10 @@ export class LiveFlow {
     this.status('Connecting…');
     this.client = new LiveClient(code, { name, color: this.host.kartColor(), create }, {
       room: (v) => this.onRoom(v),
-      poses: (p, seat) => {
+      poses: (p, seat, practice) => {
         // an older game's frames say no seat: in a 2-player race it's the other one
         const from = seat ?? (this.startSeats.length === 2 ? this.startSeats.find((x) => x !== this.view?.you) : undefined);
-        if (from !== undefined && from !== this.view?.you) this.host.rivalPoses(p, from);
+        if (from !== undefined && from !== this.view?.you) this.host.rivalPoses(p, from, practice);
       },
       replay: (r) => this.onReplay(r),
       emote: (slot, e) => this.showEmote(slot, e),
@@ -305,6 +416,8 @@ export class LiveFlow {
     this.client?.close();
     this.client = null;
     this.creating = 0;
+    this.hideBanner();
+    $('#live-mini').classList.add('hidden');
     const missing = this.onMissing;
     this.onMissing = null;
     if (e === 'missing' && missing) {
@@ -319,12 +432,17 @@ export class LiveFlow {
   private onRoom(v: RoomView) {
     this.creating = 0;
     this.onMissing = null;
-    // keep the world on the room's track, except under the results of the race just run
-    const onResults = this.startedGoAt !== null && v.goAt === this.startedGoAt && v.phase === 'done';
-    if (!onResults && this.host.tracks.some((t) => t.id === v.trackId) && this.host.currentTrackId() !== v.trackId) this.host.selectTrack(v.trackId);
-    // both phones started a race: go!
+    // keep the world on the room's next track while waiting in the lobby (not under results or practice)
+    const next = this.nextTrack(v);
+    if (this.host.idle() && this.host.tracks.some((t) => t.id === next) && this.host.currentTrackId() !== next) this.host.selectTrack(next);
+    // everyone ready: a banner counts down, then the race pulls everyone to the grid
+    if (v.phase === 'starting' && v.startAt !== null && !this.needsReload(v)) this.showBanner(this.client!.toLocal(v.startAt));
+    else this.hideBanner();
+    // every phone started a race: go!
     if (v.phase === 'countdown' && v.goAt !== null && v.goAt !== this.startedGoAt && !this.needsReload(v)) {
       this.startedGoAt = v.goAt;
+      $('#live-mini').classList.add('hidden');
+      if (this.host.currentTrackId() !== v.trackId) this.host.selectTrack(v.trackId);
       this.results.clear();
       this.startSeats = v.slots.flatMap((x, i) => (x ? [i] : []));
       this.ui.overlay('live', false);
@@ -346,10 +464,71 @@ export class LiveFlow {
       const r = seat === v.you ? null : this.result(seat);
       if (r && x?.finishMs != null && r.checked === 'pending') r.ms = x.finishMs;
     }
-    if (this.startedGoAt !== null && v.goAt === this.startedGoAt && (v.phase === 'racing' || v.phase === 'countdown' || v.phase === 'done')) {
-      this.host.roomChanged();
+    if (this.startedGoAt !== null && v.goAt === this.startedGoAt) this.host.roomChanged();
+    const view = document.querySelector<HTMLElement>('#live .live-view:not(.hidden)')?.dataset.view;
+    if (!$('#live').classList.contains('hidden')) {
+      // the pick screen stays up while it's still this player's pick
+      if (view === 'pick' && this.myPick(v)) return;
+      if (view === 'practice') return;
+      this.renderLobby(v);
     }
-    if (!$('#live').classList.contains('hidden')) this.renderLobby(v);
+    this.renderMini(v);
+  }
+
+  /** "Race starting 5": over whatever is on screen (lobby, Garage, practice, results). */
+  private showBanner(at: number) {
+    const el = $('#live-banner');
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((at - Date.now()) / 1000));
+      $('#live-banner-s').textContent = String(s);
+      if (s <= 0) window.clearInterval(this.bannerTimer);
+    };
+    if (el.dataset.at !== String(at)) {
+      window.clearInterval(this.bannerTimer);
+      el.dataset.at = String(at);
+      this.bannerTimer = window.setInterval(tick, 200);
+    }
+    tick();
+    el.classList.remove('hidden');
+  }
+
+  private hideBanner() {
+    window.clearInterval(this.bannerTimer);
+    const el = $('#live-banner');
+    delete el.dataset.at;
+    el.classList.add('hidden');
+  }
+
+  /** While practising: the room in a corner, with Ready. */
+  private renderMini(v: RoomView) {
+    const box = $('#live-mini');
+    const on = this.host.practising() !== null && v.phase !== 'countdown' && v.phase !== 'racing';
+    box.classList.toggle('hidden', !on);
+    if (!on) return;
+    $('#live-mini-code').textContent = v.code;
+    const list = $('#live-mini-players');
+    list.innerHTML = '';
+    v.slots.forEach((s, i) => {
+      if (!s) return;
+      const li = document.createElement('li');
+      const dot = document.createElement('i');
+      dot.className = 'kart-dot';
+      dot.style.background = this.host.colorCss(i === v.you ? this.host.kartColor() : s.color ?? 1);
+      const n = document.createElement('span');
+      n.textContent = i === v.you ? 'You' : s.name;
+      const st = document.createElement('b');
+      st.textContent = !s.connected ? 'away' : s.ready ? '✓' : '…';
+      st.className = s.ready && s.connected ? 'ok' : '';
+      st.setAttribute('aria-label', !s.connected ? 'away' : s.ready ? 'ready' : 'not ready');
+      li.append(dot, n, st);
+      list.appendChild(li);
+    });
+    const ready = $<HTMLButtonElement>('#live-mini-ready');
+    const me = v.slots[v.you];
+    ready.textContent = me?.ready ? 'Not ready' : 'Ready';
+    // nobody can ready before the track is picked
+    ready.disabled = !v.picked;
+    ready.title = v.picked ? '' : 'Waiting for the track pick';
   }
 
   private needsReload(v: RoomView): boolean {
@@ -358,29 +537,30 @@ export class LiveFlow {
 
   private renderLobby(v: RoomView, setStatus = true) {
     this.showView('lobby');
-    $('#live-title').textContent = v.gp ? 'Online Grand Prix' : 'Play a friend online';
+    const gp = v.picked ? v.gp : null;
+    $('#live-title').textContent = gp ? 'Online Grand Prix' : 'Play a friend online';
     const next = this.nextTrack(v);
     const track = this.host.tracks.find((t) => t.id === next)?.name ?? next;
     const meta = $('#live-meta');
     meta.innerHTML = '<span class="live-code"></span><span></span>';
     meta.querySelector('.live-code')!.textContent = v.code;
-    const gp = v.gp;
     const round = gp ? (gp.raced > gp.index ? (gp.index + 1 < gp.tracks.length ? gp.index + 2 : 1) : gp.index + 1) : 0;
-    meta.querySelectorAll('span')[1]!.textContent = gp
-      ? `Race ${round} of ${gp.tracks.length}: ${track} · ${v.laps} laps`
-      : `${track} · ${v.laps} laps`;
-    // next race: Single race on the picked track, or a Grand Prix of every track
-    document.querySelectorAll('#live .live-next-tracks .track-card').forEach((c) => {
-      c.setAttribute('aria-checked', String(!gp && (c as HTMLElement).dataset.nextTrack === next));
-    });
-    const kind = $('#live .live-kind');
-    kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
-      b.setAttribute('aria-checked', String((b.dataset.liveKind === 'gp') === !!gp)));
-    syncRovingTabindex(kind);
-    $('#live-kind-note').textContent = gp
-      ? `Every track in turn. Points per race: ${LIVE_GP_POINTS.join(' / ')}.`
-      : 'Anyone in the room can change the track.';
-    $('#live .live-next-wrap').classList.toggle('hidden', !!gp);
+    meta.querySelectorAll('span')[1]!.textContent = !v.picked ? `Next track: not picked yet · ${v.laps} laps`
+      : gp ? `Race ${round} of ${gp.tracks.length}: ${track} · ${v.laps} laps`
+        : `${track} · ${v.laps} laps`;
+    // whose pick the next track is: theirs gets a big button
+    const mine = this.myPick(v);
+    const pickBtn = $('#live-pick-btn');
+    const picker = v.slots[v.picker]?.name ?? 'Someone';
+    pickBtn.classList.toggle('hidden', !mine);
+    pickBtn.textContent = v.picked ? 'Change track' : 'Pick track';
+    pickBtn.classList.toggle('primary', !v.picked);
+    pickBtn.classList.toggle('big', !v.picked);
+    pickBtn.classList.toggle('small', v.picked);
+    $('#live-pick').classList.toggle('mine', mine && !v.picked);
+    $('#live-pick-note').textContent = this.midGp(v) ? 'Grand Prix: the tracks come in order.'
+      : mine ? (v.picked ? 'Your pick.' : 'Your pick!')
+        : v.picked ? `${picker} picked the track.` : `${picker} is picking the track…`;
     const standings = $('#live-gp');
     standings.classList.toggle('hidden', !gp || gp.raced === 0);
     standings.innerHTML = '';
@@ -449,13 +629,16 @@ export class LiveFlow {
       list.appendChild(li);
     });
     const me = v.slots[v.you];
-    const ready = $('#live [data-action="live-ready"]');
+    const ready = $<HTMLButtonElement>('#live-ready');
+    ready.disabled = false;
+    ready.classList.toggle('primary', !(mine && !v.picked));
     if (this.needsReload(v)) {
       ready.textContent = 'Reload';
       this.status('This race uses a newer (or older) version of the game. Reload to join it.');
       return;
     }
     ready.textContent = me?.ready ? 'Not ready' : 'Ready';
+    ready.disabled = !v.picked;
     const others = v.slots.filter((x, i): x is PublicSlot => !!x && i !== v.you);
     if (!setStatus) return;
     if (!others.length && this.invited.has(v.code)) return;
@@ -465,8 +648,10 @@ export class LiveFlow {
       !others.length && this.creatorName ? `Waiting for ${this.creatorName} to join live (up to 10 minutes). Your challenge is saved either way.`
       : !others.length ? `Send ${v.code} to friends: Invite shares a link. Up to ${LIVE_PLAYERS} can race.`
         : away ? `${away.name} is away. Waiting for them to come back…`
-          : me?.ready ? (waiting.length ? `Waiting for ${nameList(waiting)}…` : 'Starting…')
-            : `Press Ready when you are. The race starts when everyone is ready${seated < LIVE_PLAYERS ? `; ${LIVE_PLAYERS - seated} more can still join` : ''}.`,
+          : v.phase === 'starting' ? 'Everyone is ready: the race is starting!'
+            : !v.picked ? (mine ? 'Pick the track, then press Ready.' : `Ready opens once ${picker} picks the track. Practice while you wait?`)
+              : me?.ready ? (waiting.length ? `Waiting for ${nameList(waiting)}…` : 'Starting…')
+                : `Press Ready when you are. The race starts when everyone is ready${seated < LIVE_PLAYERS ? `; ${LIVE_PLAYERS - seated} more can still join` : ''}.`,
     );
   }
 
@@ -490,20 +675,33 @@ export class LiveFlow {
       location.reload();
       return;
     }
+    if (!v.picked) return;
     this.client.ready(!v.slots[v.you]?.ready);
   }
 
-  /** Results → Rematch (or Next race in a Grand Prix): back to the lobby, ready. */
+  /** The results' main button: back to the lobby (or the pick screen, if it's your pick), ready for a Grand Prix's next race. */
+  againLabel(): string {
+    const v = this.view;
+    if (!v) return 'Lobby';
+    if (this.midGp(v)) return 'Next race';
+    return this.myPick(v) && !v.picked ? 'Pick next track' : 'Lobby';
+  }
+
+  /** Results → back to the room: a Grand Prix's next race readies at once; your pick opens the pick screen. */
   rematch(ready = true) {
     const v = this.view;
     if (!v || !this.client) {
       this.open();
       return;
     }
-    if (this.host.currentTrackId() !== this.nextTrack(v)) this.host.selectTrack(this.nextTrack(v));
+    this.host.toLobby();
     this.ui.overlay('live', true);
+    if (this.myPick(v) && !v.picked) {
+      this.openPick();
+      return;
+    }
     this.renderLobby(v);
-    if (ready && !v.slots[v.you]?.ready) this.client.ready(true);
+    if (ready && v.picked && this.midGp(v) && !v.slots[v.you]?.ready) this.client.ready(true);
   }
 
   /** Grand Prix points for the results screen, null outside a Grand Prix. */
@@ -546,13 +744,20 @@ export class LiveFlow {
     this.client?.leave();
     this.client = null;
     this.startedGoAt = null;
+    this.hideBanner();
+    $('#live-mini').classList.add('hidden');
     this.ui.overlay('live', false);
   }
 
   // ------------------------------------------------------------- racing
 
-  sendPoses(p: LivePose[]) {
-    this.client?.sendPoses(p);
+  sendPoses(p: LivePose[], practice = false) {
+    this.client?.sendPoses(p, practice);
+  }
+
+  /** The room's clock now (practice poses are timed by it). */
+  serverNow(): number {
+    return this.client?.serverNow() ?? Date.now();
   }
 
   /** We crossed the line: tell the room, and send our replay for the rival to check. */

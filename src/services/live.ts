@@ -46,8 +46,8 @@ export interface LiveHandlers {
   room(v: RoomView): void;
   replay(r: RivalReplay): void;
   emote(slot: number, e: number): void;
-  /** `seat`: who sent them (null from an older game, which only plays 2-seat rooms) */
-  poses(p: LivePose[], seat: number | null): void;
+  /** `seat`: who sent them (null from an older game, which only plays 2-seat rooms); `practice`: from practice laps */
+  poses(p: LivePose[], seat: number | null, practice: boolean): void;
   status(s: LiveStatus): void;
   error(e: LiveError | 'busy'): void;
 }
@@ -77,6 +77,11 @@ export class LiveClient {
   /** A server timestamp on this device's clock (Date.now). */
   toLocal(serverMs: number): number {
     return serverMs - this.offset;
+  }
+
+  /** The room's clock now. */
+  serverNow(): number {
+    return Date.now() + this.offset;
   }
 
   get synced(): boolean {
@@ -131,7 +136,7 @@ export class LiveClient {
   private message(data: unknown) {
     if (data instanceof ArrayBuffer) {
       const f = decodeFrame(data);
-      if (f) this.on.poses(f.poses, f.seat);
+      if (f) this.on.poses(f.poses, f.seat, f.practice);
       return;
     }
     if (typeof data !== 'string') return;
@@ -184,6 +189,18 @@ export class LiveClient {
     this.send({ t: 'course', tracks });
   }
 
+  /** the kart colour changed in the Garage */
+  look(color: number) {
+    // a reconnect says hello with it too
+    this.hello.color = color;
+    this.send({ t: 'look', color });
+  }
+
+  /** on practice laps on a map, or (null) back in the lobby */
+  practice(map: string | null) {
+    this.send({ t: 'practice', map });
+  }
+
   finish(ms: number) {
     this.send({ t: 'finish', ms });
   }
@@ -197,8 +214,8 @@ export class LiveClient {
     this.send({ t: 'replay', lapTimes, replay });
   }
 
-  sendPoses(poses: LivePose[]) {
-    this.send(encodePoses(poses, this.view?.you ?? 0));
+  sendPoses(poses: LivePose[], practice = false) {
+    this.send(encodePoses(poses, this.view?.you ?? 0, practice));
   }
 
   /** Give up the seat and close. */

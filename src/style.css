@@ -801,7 +801,7 @@ body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !
 .ch-meta { font-weight: 800; margin: 0 0 4px; }
 .ch-left { font-size: 0.9rem; margin: 0 0 10px; }
 .lb li .tries { color: var(--ink-2); letter-spacing: 1px; }
-#challenge .menu.row, #results .menu.row { gap: 10px; flex-wrap: wrap; }
+#challenge .menu.row, #results .menu.row, #live .menu.row { gap: 10px; flex-wrap: wrap; justify-content: center; }
 
 /* live race lobby */
 .live-players li { display: flex; justify-content: space-between; gap: 12px; }
@@ -880,3 +880,46 @@ body.is-touch .hud-items .item-tip { display: none; }
 body.reduce-motion .emote-pop { animation: none; }
 .finish-gap { margin-top: 6px; padding: 4px 10px; border-radius: 10px; background: rgba(255, 210, 63, 0.92); color: var(--ink); font-weight: 900; font-size: 0.9rem; text-align: right; }
 .live-players .h2h { margin-left: 8px; font-weight: 700; opacity: 0.7; font-size: 0.8em; }
+
+/* ---------- Online lobby: whose pick, the start banner, practice, spectating ---------- */
+.live-pick { margin: 8px 0 4px; }
+.live-pick p { margin: 0 0 6px; font-weight: 800; }
+.live-pick.mine p { font-size: 1.3rem; color: #12703a; }
+.btn.big { font-size: 1.35rem; padding: 0.7em 1.6em; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.live-banner {
+  position: fixed; top: calc(64px + var(--safe-top)); left: 50%; transform: translateX(-50%); z-index: 45;
+  padding: 10px 22px; border-radius: 16px; background: var(--sun); color: var(--ink);
+  font-size: 1.4rem; font-weight: 900; font-style: italic; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2), 0 12px 30px rgba(0, 0, 0, 0.25);
+  pointer-events: none; white-space: nowrap;
+}
+.live-banner span { display: inline-block; min-width: 1.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.live-mini {
+  position: fixed; top: calc(12px + var(--safe-top)); left: 50%; transform: translateX(-50%); z-index: 13;
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 14px;
+  background: rgba(31, 42, 68, 0.82); color: #fff; font-weight: 800; font-size: 0.85rem; max-width: calc(100vw - 24px);
+}
+.live-mini-code { letter-spacing: 0.15em; }
+.live-mini-players { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; overflow: hidden; }
+.live-mini-players li { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.live-mini-players .kart-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; display: inline-block; }
+.live-mini-players b.ok { color: #7dffa8; }
+.live-mini .btn.small { padding: 0.45em 0.8em; font-size: 0.85rem; white-space: nowrap; }
+@media (max-height: 500px) { .live-mini-players span { display: none; } }
+@media (max-width: 600px) {
+  .live-mini { top: calc(150px + var(--safe-top)); }
+  .live-mini-players span { display: none; }
+}
+/* practice: no race to time (the Paddock keeps no lap time either) */
+body.practising .hud-lap, body.practising #hud-time, body.practising .race-strip,
+body.practising #hud-pos-wrap, body.practising #hud-gaps { display: none; }
+body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap { display: none; }
+/* finished first in a live race: the results in a corner while you watch the others */
+.spectate { display: flex; align-items: center; justify-content: center; gap: 10px; margin: -4px 0 8px; font-weight: 800; }
+#results.mini { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; align-items: flex-end; justify-content: flex-end; }
+#results.mini .panel { pointer-events: auto; max-width: min(300px, 80vw); max-height: 46vh; padding: 12px 14px; font-size: 0.85rem; border-radius: 18px; }
+#results.mini .panel h2 { font-size: 1.3rem; margin-bottom: 6px; }
+#results.mini .result-total { font-size: 1.4rem; }
+#results.mini #results-podium, #results.mini #results-laps, #results.mini #results-lb, #results.mini #submit-form,
+#results.mini .board-rename, #results.mini #board-status, #results.mini .results-garage { display: none; }
+#results.mini .menu.row .btn { font-size: 0.85rem; padding: 0.45em 0.8em; }

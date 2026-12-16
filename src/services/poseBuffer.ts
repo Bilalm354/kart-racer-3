@@ -55,6 +55,8 @@ export class PoseBuffer {
         progress: last.progress + last.speed * dt,
       };
     }
+    // before the oldest pose (or only one so far): hold it
+    if (ps.length < 2 || t <= ps[0]!.t) return { ...ps[0]!, t };
     let i = ps.length - 2;
     while (i > 0 && ps[i]!.t > t) i--;
     const a = ps[i]!;
