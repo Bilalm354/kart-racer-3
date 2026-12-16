@@ -1,5 +1,4 @@
 import type { TrackDef } from '../track/tracks';
-import type { BoardKind } from '../services/leaderboard';
 import { UI, syncRovingTabindex, wireRadioGroup, miniMap } from './ui';
 import type { Garage } from './garage';
 
@@ -39,7 +38,7 @@ const TEXT: Record<SetupMode, { title: string; kartNote: string; all: string; al
     all: 'All tracks',
     allNote: 'Every track, one time',
     boardNotes: {
-      single: 'Race your best lap\'s ghost and a time from the board.',
+      single: 'Race the ghost of your best run and a time from the board.',
       all: 'Every track back to back, one total time. Each track still counts for its own best.',
     },
   },
@@ -55,8 +54,6 @@ const TEXT: Record<SetupMode, { title: string; kartNote: string; all: string; al
 export class SetupFlow {
   mode: SetupMode = 'race';
   step: SetupStep = 'kart';
-  /** Which board shows on Time Trial's board step. */
-  board: BoardKind = 'tt';
   /** Selected on the track step. Random isn't remembered between visits. */
   choice: SetupChoice = 'track';
 
@@ -83,27 +80,10 @@ export class SetupFlow {
       }),
     );
     wireRadioGroup($('#setup .setup-course'));
-    const tabs = $('#setup .lb-tabs');
-    tabs.querySelectorAll<HTMLElement>('[data-board]').forEach((b) =>
-      b.addEventListener('click', () => {
-        host.click();
-        this.board = b.dataset.board === 'laps' ? 'laps' : 'tt';
-        this.syncTabs();
-        host.showBoard();
-      }),
-    );
-  }
-
-  private syncTabs() {
-    const tabs = $('#setup .lb-tabs');
-    tabs.querySelectorAll<HTMLElement>('[data-board]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.board === this.board)));
-    syncRovingTabindex(tabs);
-    $('#lb-laps-note').classList.toggle('hidden', this.board !== 'laps');
   }
 
   open(mode: SetupMode) {
     this.mode = mode;
-    this.board = 'tt';
     this.choice = this.kind === 'all' ? 'all' : 'track';
     this.show('kart');
     this.ui.overlay('setup', true);
@@ -201,13 +181,7 @@ export class SetupFlow {
     $('#setup-play').textContent = race ? 'Play' : 'Next';
     this.syncTrack(this.host.currentTrackId());
     this.garage.showInSetup(step === 'kart');
-    if (step === 'board') {
-      // All tracks has its own board of totals only
-      $('#setup .lb-tabs').classList.toggle('hidden', all);
-      if (all) this.board = 'tt';
-      this.syncTabs();
-      this.host.showBoard();
-    }
+    if (step === 'board') this.host.showBoard();
     if (this.isOpen) this.focusStep();
   }
 

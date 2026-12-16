@@ -600,7 +600,7 @@ export class LiveFlow {
       const verdict = verifyReplay(v.trackId, r.lapTimes, r.replay, { laps: LIVE_LAPS, grid: { size, slot: grid }, ghost: true });
       const res = this.result(r.slot);
       this.results.set(r.slot, verdict.ok ? { ms: verdict.totalMs, checked: 'ok' } : { ms: res.ms, checked: 'bad' });
-      // their best lap joins your saved ghosts for this track (Time Trial can race it)
+      // their run joins your saved ghosts for this track (Time Trial can race it)
       const name = v.slots[r.slot]?.name;
       if (verdict.ok && verdict.ghost && name) addSavedGhost(v.trackId, v.ruleset, { name, lap: verdict.ghost, at: Date.now() });
       this.host.roomChanged();
