@@ -158,6 +158,11 @@ export class Game {
   private readonly leaderboard = createLeaderboard();
   private readonly touch = isTouchDevice();
   private challenge!: ChallengeFlow;
+
+  /** Opens the Challenges dialog. No button does any more (Time Trial results and ?c= links do); e2e uses this. */
+  openChallenges(): void {
+    this.challenge.open();
+  }
   private creator!: CreatorFlow;
   private live!: LiveFlow;
   private setup!: SetupFlow;
@@ -551,10 +556,6 @@ export class Game {
       raceCreator: () => this.startRace('creator'),
       toast: (t) => ui.toast(t, 3500),
       tryLive: (code, notFound) => this.live.openCode(code, notFound),
-    });
-    on('[data-action="challenge"]', () => {
-      if (!this.live.inRoom) this.live.leave();
-      this.challenge.open();
     });
     on('[data-action="ch-create"]', () => void this.challenge.create());
     on('[data-action="ch-race"]', () => this.challenge.race());
