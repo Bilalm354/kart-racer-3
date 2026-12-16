@@ -7,6 +7,8 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 export interface GarageHost {
   kartColor(): number;
   kartLook(): KartLook;
+  /** The editor is about to show (Garage or setup step): bring its fields up to date. */
+  editorShown(): void;
 }
 
 /**
@@ -28,6 +30,7 @@ export class Garage {
 
   open() {
     $('#garage .kart-slot').appendChild(this.editor);
+    this.host.editorShown();
     this.ui.overlay('garage', true);
     this.preview.show(this.host.kartColor(), this.host.kartLook());
   }
@@ -41,6 +44,7 @@ export class Garage {
   /** The setup screen's kart step is showing (or not): turn the preview there. */
   showInSetup(visible: boolean) {
     if (this.isOpen) return;
+    if (visible) this.host.editorShown();
     if (visible) this.preview.show(this.host.kartColor(), this.host.kartLook());
     else this.preview.hide();
   }

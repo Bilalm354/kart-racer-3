@@ -12,7 +12,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { normalizeCode } from '../../src/shared/challengeRules.js';
-import { EMOTE_GAP_MS, MAX_FRAME_BYTES, MAX_FRAMES_PER_S, ROOM_IDLE_MS, parseClientMsg, type ServerMsg } from '../../src/shared/liveProtocol.js';
+import { MAX_FRAME_BYTES, MAX_FRAMES_PER_S, ROOM_IDLE_MS, parseClientMsg, type ServerMsg } from '../../src/shared/liveProtocol.js';
 import { handle, isExpired, roomView, type RoomEvent, type RoomState } from '../../src/shared/liveRoom.js';
 
 interface Env {
@@ -47,7 +47,6 @@ const KEY = 'room';
 export class Room extends DurableObject<Env> {
   /** frames per socket in the current second (lost on hibernation, which is fine) */
   private rate = new WeakMap<WebSocket, { second: number; count: number }>();
-  private lastEmote = new WeakMap<WebSocket, number>();
 
   async fetch(req: Request): Promise<Response> {
     const code = req.headers.get('x-room-code') ?? '';
@@ -78,18 +77,6 @@ export class Room extends DurableObject<Env> {
       if (att.slot === null) return;
       const goAt = (await this.ctx.storage.get<RoomState>(KEY))?.goAt ?? null;
       const out = JSON.stringify({ ...msg, slot: att.slot, goAt } satisfies ServerMsg);
-      for (const w of this.ctx.getWebSockets()) {
-        const a = w.deserializeAttachment() as Attachment;
-        if (a.slot !== null && a.slot !== att.slot) safeSend(w, out);
-      }
-      return;
-    }
-    // a reaction: to everyone else, at most one per EMOTE_GAP_MS
-    if (msg.t === 'emote') {
-      const now = Date.now();
-      if (att.slot === null || now - (this.lastEmote.get(ws) ?? 0) < EMOTE_GAP_MS) return;
-      this.lastEmote.set(ws, now);
-      const out = JSON.stringify({ t: 'emote', slot: att.slot, e: msg.e } satisfies ServerMsg);
       for (const w of this.ctx.getWebSockets()) {
         const a = w.deserializeAttachment() as Attachment;
         if (a.slot !== null && a.slot !== att.slot) safeSend(w, out);

@@ -855,6 +855,6 @@ export function miniMap(def: TrackDef): string {
   return `<svg viewBox="0 0 ${vb.toFixed(0)} ${vb.toFixed(0)}" aria-hidden="true"><path d="${d}" fill="none" stroke="#2b2f3a" stroke-width="${(def.width * 1.1).toFixed(0)}" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="${(size / 90).toFixed(1)}" stroke-dasharray="${(size / 30).toFixed(0)} ${(size / 30).toFixed(0)}"/><circle cx="${(-s.x - minX + pad).toFixed(1)}" cy="${(-s.z - minZ + pad).toFixed(1)}" r="${(def.width * 0.7).toFixed(0)}" fill="#ffd23f"/></svg>`;
 }
 
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+export const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 export { $ };

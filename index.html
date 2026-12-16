@@ -68,7 +68,6 @@
       <div id="callout" aria-live="assertive"></div>
       <div id="start-hint" class="hidden"></div>
       <div id="toast"></div>
-      <div id="emote-pops" aria-live="polite"></div>
       <div id="hint" class="hidden" aria-label="Keyboard controls">
         <div>Your kart drives itself</div>
         <div><span class="keys"><kbd>↓</kbd></span> brake</div>
@@ -227,6 +226,8 @@
                   </div>
                   <label class="kart-number">Number <input id="kart-number" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="None" autocomplete="off"></label>
                   <button class="chip" data-toggle="plate" aria-pressed="false">Name plate</button>
+                  <label class="kart-number plate-name hidden">Name <input id="plate-name" type="text" maxlength="16" autocomplete="nickname" enterkeyhint="done"></label>
+                  <p class="setting-note plate-hint hidden" id="plate-hint"></p>
                 </div>
               </div>
             </div>
@@ -303,7 +304,6 @@
           <button class="link-btn board-rename hidden" data-action="rename" id="board-rename">Change name</button>
           <p id="submit-status" class="status"></p>
           <ol id="results-lb" class="lb compact"></ol>
-          <div class="emote-bar hidden" id="results-emotes" role="group" aria-label="Reactions"></div>
           <div class="menu row">
             <button class="btn hidden" data-action="tt-challenge" id="results-challenge">Challenge a friend</button>
             <button class="btn primary hidden" data-action="cr-challenge" id="results-creator">Challenge</button>
@@ -393,28 +393,39 @@
             </div>
           </section>
           <section class="live-view hidden" data-view="lobby" aria-label="Online race lobby">
+            <p class="live-code-label">Room code</p>
             <p id="live-meta" class="ch-meta"></p>
-            <ol id="live-players" class="lb live-players" aria-label="Racers"></ol>
-            <div class="emote-bar" role="group" aria-label="Reactions"></div>
-            <div class="menu row">
-              <button class="btn primary" data-action="live-ready">Ready</button>
-              <button class="btn" data-action="live-share">Invite</button>
-              <button class="btn" data-action="garage">Garage</button>
-              <button class="btn hidden" data-action="live-invite-creator" id="live-invite-creator">Invite creator</button>
-            </div>
+            <button class="live-track" id="live-track" data-action="live-track" aria-describedby="live-track-sub">
+              <span class="live-track-map" aria-hidden="true"></span>
+              <span class="live-track-text"><b id="live-track-name"></b><small id="live-track-sub"></small></span>
+              <span class="live-track-change">Change</span>
+            </button>
+            <ol id="live-players" class="live-players" aria-label="Racers"></ol>
             <ol id="live-gp" class="standings hidden" aria-label="Grand Prix points"></ol>
+            <div class="live-actions">
+              <button class="btn primary" data-action="live-ready">Ready</button>
+              <div class="live-secondary">
+                <button class="btn small" data-action="live-share">Invite friends</button>
+                <button class="btn small" data-action="garage">Garage</button>
+              </div>
+              <button class="btn small hidden" data-action="live-invite-creator" id="live-invite-creator">Invite creator</button>
+            </div>
+          </section>
+          <section class="live-view hidden" data-view="track" aria-label="Pick the next race">
             <div class="segmented live-kind" role="radiogroup" aria-label="Race type">
               <button role="radio" data-live-kind="single">Single race</button>
               <button role="radio" data-live-kind="gp">Grand Prix</button>
             </div>
             <p class="setting-note" id="live-kind-note"></p>
             <div class="live-next-wrap">
-              <h3 id="live-next-label">Track</h3>
-              <div class="track-picker ch-tracks live-next-tracks" role="radiogroup" aria-labelledby="live-next-label"></div>
+              <div class="track-picker ch-tracks live-next-tracks" role="radiogroup" aria-label="Track"></div>
+            </div>
+            <div class="menu row">
+              <button class="btn primary" data-action="live-track-done">Done</button>
             </div>
           </section>
           <p id="live-status" class="status" role="status"></p>
-          <div class="menu row">
+          <div class="menu row live-leave">
             <button class="btn small" data-action="close">Leave</button>
           </div>
         </div>
