@@ -15,6 +15,8 @@ export interface DailyHost {
   toast(text: string, ms?: number): void;
   /** where this player's time ranks on the day's board (1-based), null if unknown */
   rank(trackId: string, totalMs: number): Promise<number | null>;
+  /** "Ada" / "Ada and 2 others": who the last posted run passed, '' for nobody */
+  passed(): string;
 }
 
 /** a corner's name shows this far before it (m) */
@@ -23,11 +25,40 @@ const CALLOUT_LEAD = 35;
 /** The link that opens a day's board. */
 export const dailyLink = (date: string) => `${location.origin}/?daily=${date}`;
 
-/** "I did today's Kart Racer track in 0:41.235 (#3). Think you can beat it? 🏁" */
-export function shareText(date: string, totalMs: number, rank: number | null): string {
-  const day = date === todayUtc() ? "today's Kart Racer track" : `the ${dailyLabel(date)} Kart Racer daily`;
+const dayName = (date: string) => (date === todayUtc() ? "today's Kart Racer track" : `the ${dailyLabel(date)} Kart Racer daily`);
+
+/**
+ * "I did today's Kart Racer track in 0:41.235 (#3). Think you can beat it? 🏁",
+ * or, having just passed someone, "I just beat Ada on today's Kart Racer track: 0:41.235 (#3). ..."
+ */
+export function shareText(date: string, totalMs: number, rank: number | null, passed = ''): string {
   const place = rank ? ` (#${rank})` : '';
-  return `I did ${day} in ${formatTime(totalMs)}${place}. Think you can beat it? 🏁`;
+  return passed
+    ? `I just beat ${passed} on ${dayName(date)}: ${formatTime(totalMs)}${place}. Think you can beat it? 🏁`
+    : `I did ${dayName(date)} in ${formatTime(totalMs)}${place}. Think you can beat it? 🏁`;
+}
+
+/** The title alert's Share: "Ada just beat my 0:28.900 on today's Kart Racer track. Think you can beat us both? 🏁" */
+export function beatenText(date: string, by: string, myMs: number): string {
+  return `${by} just beat my ${formatTime(myMs)} on ${dayName(date)}. Think you can beat us both? 🏁`;
+}
+
+/** The share sheet where there is one, otherwise copy text and link. */
+export async function shareOrCopy(title: string, text: string, url: string, toast: (text: string, ms?: number) => void) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url });
+      return;
+    } catch {
+      // cancelled or refused: copy instead
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${url}`);
+    toast('Copied! Paste it to a friend', 1800);
+  } catch {
+    toast(`${text} ${url}`, 4000);
+  }
 }
 
 export class DailyFlow {
@@ -84,21 +115,6 @@ export class DailyFlow {
     const date = dailyDate(trackId);
     if (!date) return;
     const rank = await this.host.rank(trackId, totalMs).catch(() => null);
-    const text = shareText(date, totalMs, rank);
-    const url = dailyLink(date);
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: 'Kart Racer 3 daily', text, url });
-        return;
-      } catch {
-        // cancelled or refused: copy instead
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(`${text}\n${url}`);
-      this.host.toast('Copied! Paste it to a friend', 1800);
-    } catch {
-      this.host.toast(`${text} ${url}`, 4000);
-    }
+    await shareOrCopy('Kart Racer 3 daily', shareText(date, totalMs, rank, this.host.passed()), dailyLink(date), this.host.toast.bind(this.host));
   }
 }
