@@ -350,14 +350,14 @@ export class BoardFlow {
     });
   }
 
-  /** Time Trial results → Challenge a friend, with this run. */
+  /** Time Trial results → Share, with this run. */
   async challengeFromTrial() {
     const run = this.host.lastResult();
     if (!run) return;
     const input = $<HTMLInputElement>('#name-input');
     const name = cleanName(input.value) || cleanName(this.host.settings().name);
     if (!name) {
-      $('#submit-status').textContent = 'Type your name first, then tap Challenge a friend';
+      $('#submit-status').textContent = 'Type your name first, then tap Share';
       input.focus();
       return;
     }

@@ -1104,8 +1104,8 @@ async function dailyTrackRun() {
     .catch(() => fail('no corner callout while racing'));
   await page.screenshot({ path: `${out}daily-racing.png` });
   await page.waitForSelector('#results:not(.hidden)', { timeout: 150000 });
-  if (!(await page.isVisible('#results-daily-share'))) fail('no Challenge a friend on the daily results');
-  if (await page.isVisible('#results-challenge')) fail('Challenge a friend shows on a daily');
+  if (!(await page.isVisible('#results-daily-share'))) fail('no Share on the daily results');
+  if (await page.isVisible('#results-challenge')) fail('the Time Trial Share shows on a daily');
   await page.fill('#name-input', 'Bot');
   await page.tap('#submit-form button');
   await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 30000 });

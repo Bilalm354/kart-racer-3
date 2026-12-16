@@ -272,7 +272,7 @@ export class ChallengeFlow {
   }
 
   /**
-   * Time Trial results → Challenge a friend: a new challenge on that track
+   * Time Trial results → Share: a new challenge on that track
    * with this run (3 laps, like every challenge run) as try 1, then the
    * lobby to share it.
    */

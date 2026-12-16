@@ -79,7 +79,7 @@ export class DailyFlow {
     if (progress < c.at + 20) this.host.toast(c.name, 1500);
   }
 
-  /** Results → Challenge a friend: the time, the place and a link to the day. */
+  /** Results → Share: the time, the place and a link to the day. */
   async share(trackId: string, totalMs: number) {
     const date = dailyDate(trackId);
     if (!date) return;

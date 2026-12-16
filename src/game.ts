@@ -969,7 +969,7 @@ export class Game {
             const daily = this.daily !== null;
             this.ui.challengeFriend(!daily, newPb);
             $('#results-daily-share').classList.toggle('hidden', !daily);
-            // after a new best, "Challenge a friend" is the yellow button on top
+            // after a new best, Share is the yellow button on top
             $('#results-daily-share').classList.toggle('primary', daily && newPb);
             $('#results-again').classList.toggle('primary', !newPb);
             this.ui.setResultsSub(this.daily ? `Daily · ${dailyLabel(this.daily)}` : `Time Trial · ${this.world.def.name}`);

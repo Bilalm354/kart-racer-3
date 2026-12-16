@@ -578,7 +578,7 @@ export class UI {
     this.show('results');
   }
 
-  /** Time Trial results: "Challenge a friend", highlighted after a personal best. */
+  /** Time Trial results: Share (makes a challenge), highlighted after a personal best. */
   challengeFriend(show: boolean, highlight = false) {
     const b = $('#results-challenge');
     b.classList.toggle('hidden', !show);
