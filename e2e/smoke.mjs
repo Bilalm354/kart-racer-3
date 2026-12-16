@@ -721,6 +721,8 @@ async function liveRace() {
       const body = req.method() === 'POST' ? { ping: 'sent', creatorName: 'Bilal' } : { name: 'Bilal', trackId: 'x', ruleset: null, lapMs: null, ghost: null, creator: false };
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     });
+    // no scores server here (the challenge part checks the real one): the game falls back to this device's board
+    await page.route(/\/api\/scores/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"configured":false}' }));
     await page.goto(`${base}?test&${query}`);
     await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
     return { page, ctx };
@@ -778,31 +780,61 @@ async function liveRace() {
     if (await ada.$('#live [data-view="home"] .track-picker')) fail('the live home still has a track picker');
     // the lobby has no track picker: the track row opens its own screen
     if (await ada.$('#live [data-view="lobby"] .track-picker')) fail('the live lobby still shows the track picker');
-    await bo.tap('#live-track');
-    await bo.waitForSelector('#live [data-view="track"]:not(.hidden)', { timeout: 5000 }).catch(() => fail('the track row did not open the track screen'));
-    await axeScan(bo, 'live track screen');
-    // Grand Prix is a toggle there: everyone sees it, the track picker hides
-    await bo.tap('#live .live-kind [data-live-kind="gp"]');
-    await Promise.all([ada, bo, di].map((p) => p.waitForFunction(() =>
-      document.querySelector('#live .live-kind [data-live-kind="gp"]').getAttribute('aria-checked') === 'true'
-      && document.querySelector('#live .live-next-wrap').classList.contains('hidden'), null, { timeout: 10000 })))
-      .catch(() => fail('the Grand Prix toggle did not reach every lobby'));
-    if (!/Grand Prix/.test(await ada.textContent('#live-track-sub'))) fail('the lobby track row does not say Grand Prix');
-    await bo.tap('[data-action="live-track-done"]');
+    // race 1 is the creator's pick: nobody can ready before it, the others see who is picking
+    if (await ada.isDisabled('#live-track')) fail('Ada (the creator) cannot pick the track');
+    if (!(await bo.isDisabled('#live-track'))) fail('Bo can pick, but it is Ada\'s pick');
+    if (!/Ada is picking/.test(await bo.textContent('#live-pick-note'))) fail(`Bo's lobby: "${await bo.textContent('#live-pick-note')}"`);
+    if (!(await ada.isDisabled('#live-ready')) || !(await bo.isDisabled('#live-ready'))) fail('Ready works before a track is picked');
+
+    // Bo and Di practise on the Paddock while Ada picks: they see each other
+    for (const p of [bo, di]) {
+      await p.click('#live [data-action="live-practice"]');
+      await p.waitForSelector('#live [data-view="practice"]:not(.hidden)');
+    }
+    await axeScan(di, 'live practice maps');
+    for (const p of [bo, di]) await p.click('#live .live-practice-maps [data-practice-map="paddock"]');
+    await Promise.all([bo, di].map((p) => p.waitForFunction(() => window.__game.gameMode === 'practice' && window.__game.world.def.id === 'paddock', null, { timeout: 10000 })))
+      .catch(() => fail('practice on the Paddock did not start'));
+    if (!(await bo.isVisible('#live-mini'))) fail('no lobby panel while practising');
+    await bo.waitForFunction(() => window.__game.practice?.rivals.some((r) => window.__game.models[r.racer.index].root.visible), null, { timeout: 10000 })
+      .catch(() => fail('Bo does not see Di practising on the same map'));
+    await bo.screenshot({ path: `${out}live-practice-phone.png` });
+
+    // Ada's track screen: Grand Prix hides the tracks; then a single race on another track
     await ada.click('#live-track');
+    await ada.waitForSelector('#live [data-view="track"]:not(.hidden)', { timeout: 5000 }).catch(() => fail('the track row did not open the track screen'));
+    await ada.click('#live .live-kind [data-live-kind="gp"]');
+    await ada.waitForFunction(() => document.querySelector('#live .live-next-wrap').classList.contains('hidden'), null, { timeout: 10000 })
+      .catch(() => fail('the track cards show for a Grand Prix'));
+    await axeScan(ada, 'live track screen');
     await ada.click('#live .live-kind [data-live-kind="single"]');
-    await ada.waitForFunction(() => !document.querySelector('#live .live-next-wrap').classList.contains('hidden'), null, { timeout: 10000 });
-    // anyone picks the track: every lobby follows
     const other = await ada.evaluate(() => window.__game.tracks.map((t) => t.id).find((id) => id !== window.__game.world.def.id));
     await ada.click(`.live-next-tracks [data-next-track="${other}"]`);
-    await Promise.all([ada, bo, di].map((p) => p.waitForFunction((id) => window.__game.world.def.id === id, other, { timeout: 10000 })))
-      .catch(() => fail('changing track in the live lobby did not reach both phones'));
+    await Promise.all([ada, bo, di].map((p) => p.waitForFunction((id) => window.__game.live.view?.trackId === id && window.__game.live.view.picked, other, { timeout: 10000 })))
+      .catch(() => fail('the pick did not reach every phone'));
     if (await ada.$('#live [data-view="lobby"].hidden')) fail('picking a track did not go back to the lobby');
+    if ((await ada.evaluate(() => window.__game.world.def.id)) !== other) fail('Ada\'s lobby does not show the picked track');
+    if ((await bo.evaluate(() => window.__game.world.def.id)) !== 'paddock') fail('the pick pulled Bo out of practice');
     await axeScan(ada, 'live lobby with players');
-    await ada.click('[data-action="live-ready"]');
-    await bo.tap('[data-action="live-ready"]');
-    await di.click('[data-action="live-ready"]');
+
+    // Ada readies, then waits in the Garage and changes colour: the room hears it
+    await ada.screenshot({ path: `${out}live-lobby-picked.png` });
+    await ada.click('#live-ready');
+    await ada.click('#live [data-action="garage"]');
+    await ada.waitForSelector('#garage:not(.hidden)');
+    const newColor = await ada.evaluate(() => (window.__game.settings.kartColor + 3) % 10);
+    await ada.click(`#garage .kart-picker .swatch >> nth=${newColor}`);
+    await bo.waitForFunction((c) => window.__game.live.view?.slots[0]?.color === c, newColor, { timeout: 10000 })
+      .catch(() => fail('a colour change in the Garage did not reach the room'));
+    // the others ready from the practice panel: the banner counts down, then everyone is pulled to the grid
+    await bo.tap('#live-mini-ready');
+    await di.click('#live-mini-ready');
+    await Promise.all([ada, bo].map((p) => p.waitForSelector('#live-banner:not(.hidden)', { timeout: 5000 })))
+      .catch(() => fail('no "Race starting" banner'));
+    await bo.screenshot({ path: `${out}live-banner-phone.png` });
     await Promise.all([ada, bo, di].map((p) => p.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 20000 })));
+    if (await ada.isVisible('#garage')) fail('the start did not pull Ada out of the Garage');
+    if ((await bo.evaluate(() => [window.__game.gameMode, window.__game.world.def.id].join())) !== `live,${other}`) fail('the start did not pull Bo from practice to the race');
     // both said GO at (nearly) the same moment: compare the wall-clock time of GO on each
     const goAt = (p) => p.evaluate(() => Date.now() - window.__game.sim.sinceGo * 1000);
     const [ga, gb, gd] = await Promise.all([goAt(ada), goAt(bo), goAt(di)]);
@@ -813,7 +845,7 @@ async function liveRace() {
     // every phone puts every kart on its own grid spot
     const grids = await Promise.all([ada, bo, di].map((p) => p.evaluate(() => window.__game.racers.map((r) => r.spec.gridSlot).sort().join())));
     if (grids.some((g) => g !== '0,1,2')) fail(`grid slots ${JSON.stringify(grids)}`);
-    // both kept the default colour: the rival drives it too, told apart by a name tag
+    // each rival drives the colour they picked (Ada's new one too)
     const colors = await Promise.all([ada, bo].map((p) => p.evaluate(() => window.__game.racers.slice(0, 2).map((r) => r.spec.color))));
     if (colors[0][1] !== colors[1][0] || colors[1][1] !== colors[0][0]) fail(`rival colours don't match their picks: ${JSON.stringify(colors)}`);
     // Ada sees Bo drift and boost (sparks, tyre lines and flames are drawn from these)
@@ -851,15 +883,23 @@ async function liveRace() {
     await bo.screenshot({ path: `${out}live-racing-phone.png` });
 
     if (process.env.FULL === '1') {
-      // whoever is still racing when someone finishes gets the finish alert
+      // Bo opens the pause menu for a few seconds (a live race goes on, the kart coasts):
+      // Ada and Di finish well ahead and watch Bo come home
+      await bo.evaluate(() => window.__game.setPaused(true));
+      await bo.waitForTimeout(6000);
+      await bo.evaluate(() => window.__game.setPaused(false));
+      // whoever is still racing when someone finishes gets the finish alert;
+      // whoever finishes first watches the others, the results in a corner
       await Promise.all([ada, bo, di].map((p) => p.evaluate(() => {
         const el = document.querySelector('#finish-gap');
         new MutationObserver(() => { if (!el.classList.contains('hidden')) window.__sawGap = el.textContent; }).observe(el, { attributes: true, childList: true });
+        const res = document.querySelector('#results');
+        new MutationObserver(() => { if (res.classList.contains('mini')) window.__watched = document.querySelector('#spectate-name').textContent; }).observe(res, { attributes: true });
       })));
       for (const [p, who] of [[ada, 'ada'], [bo, 'bo'], [di, 'di']]) {
         await p.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
         // each sees the other cross the line, whoever finished first (the AI must not "take over" a rival who is still there)
-        const seen = await p.waitForFunction(() => window.__game.racers[1].finishTime !== null, null, { timeout: 8000 }).then(() => true, () => false);
+        const seen = await p.waitForFunction(() => window.__game.racers[1].finishTime !== null, null, { timeout: 20000 }).then(() => true, () => false);
         const ai = await p.evaluate(() => window.__game.liveRace?.ai);
         if (!seen || ai) fail(`${who}: never saw the rival finish (ai: ${ai})`);
         await p.waitForFunction(() => /checked|didn't/.test(document.querySelector('#submit-status').textContent), null, { timeout: 60000 }).catch(() => {});
@@ -871,6 +911,10 @@ async function liveRace() {
       await axeScan(ada, 'live results');
       const gaps = await Promise.all([ada, bo, di].map((p) => p.evaluate(() => window.__sawGap ?? null)));
       console.log('live finish alerts', gaps);
+      const watched = await Promise.all([ada, bo, di].map((p) => p.evaluate(() => window.__watched ?? null)));
+      console.log('live watched', watched);
+      if (!watched.some((w) => /Watching Bo/.test(w ?? ''))) fail('nobody who finished early watched Bo');
+      if (await ada.$('#results.mini')) fail('the results stay small after everyone is home');
       if (gaps.filter(Boolean).length < 2) fail(`finish alerts: ${JSON.stringify(gaps)}`);
       // each rival's checked replay became a saved ghost, and the record against them counts
       const kept = await ada.evaluate(() => ({

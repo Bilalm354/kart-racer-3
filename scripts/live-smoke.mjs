@@ -1,4 +1,5 @@
-// Three fake players against a live race server: create, join, ready, relay a
+// Three fake players against a live race server: create, pick the track, join,
+// ready, the 5 s "Race starting" banner (the room's alarm ends it), relay a
 // pose frame to both others, finish all three. Used on `wrangler dev` (npm run dev in party/) and,
 // after each deploy, the real worker (.github/workflows/live.yml).
 //   node scripts/live-smoke.mjs ws://127.0.0.1:8790 [origin]
@@ -43,6 +44,9 @@ const a = player('A');
 await a.opened;
 a.send({ t: 'hello', name: 'Smoke A', token: token(), create: { trackId: 'meadow-loop', ruleset: 'smoke' } });
 await a.wait((m) => m.t === 'room' && m.you === 0, 'room (A)');
+// the creator picks the first track; nobody can ready before
+a.send({ t: 'course', tracks: [{ trackId: 'meadow-loop', ruleset: 'smoke' }] });
+await a.wait((m) => m.t === 'room' && m.picked === true, 'picked');
 const pong = (a.send({ t: 'ping', c: 1 }), await a.wait((m) => m.t === 'pong', 'pong'));
 if (Math.abs(pong.s - Date.now()) > 60_000) throw new Error('server clock is off');
 
@@ -57,6 +61,7 @@ await c.wait((m) => m.t === 'room' && m.you === 2, 'room (C)');
 a.send({ t: 'ready', ready: true });
 b.send({ t: 'ready', ready: true });
 c.send({ t: 'ready', ready: true });
+await a.wait((m) => m.t === 'room' && m.phase === 'starting', 'starting banner');
 const go = await a.wait((m) => m.t === 'room' && m.phase === 'countdown', 'countdown');
 
 // one pose frame from A arrives at B as is
