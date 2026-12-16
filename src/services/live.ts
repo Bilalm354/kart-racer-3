@@ -45,7 +45,6 @@ export type RivalReplay = Extract<ServerMsg, { t: 'replay' }>;
 export interface LiveHandlers {
   room(v: RoomView): void;
   replay(r: RivalReplay): void;
-  emote(slot: number, e: number): void;
   /** `seat`: who sent them (null from an older game, which only plays 2-seat rooms); `practice`: from practice laps */
   poses(p: LivePose[], seat: number | null, practice: boolean): void;
   status(s: LiveStatus): void;
@@ -158,8 +157,6 @@ export class LiveClient {
       this.on.room(m);
     } else if (m.t === 'replay') {
       this.on.replay(m);
-    } else if (m.t === 'emote') {
-      this.on.emote(m.slot, m.e);
     } else if (m.t === 'error') {
       this.closed = true;
       this.on.error(m.error);
@@ -206,9 +203,6 @@ export class LiveClient {
   }
 
   /** After the finish: for the rival's phone to check our time. */
-  emote(e: number) {
-    this.send({ t: 'emote', e });
-  }
 
   sendReplay(lapTimes: number[], replay: unknown) {
     this.send({ t: 'replay', lapTimes, replay });

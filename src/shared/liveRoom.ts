@@ -330,7 +330,6 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
   switch (msg.t) {
     // relayed by the host, never kept
     case 'replay':
-    case 'emote':
       return out({});
     case 'ready': {
       if (!between(s)) return out({});

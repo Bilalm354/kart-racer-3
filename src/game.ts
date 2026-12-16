@@ -417,7 +417,11 @@ export class Game {
       );
 
     // one kart editor: the setup screen's kart step and the Garage share it
-    this.garage = new Garage(ui, { kartColor: () => this.settings.kartColor, kartLook: () => this.kartLook() });
+    this.garage = new Garage(ui, {
+      kartColor: () => this.settings.kartColor,
+      kartLook: () => this.kartLook(),
+      editorShown: () => this.syncPlateName(),
+    });
     on('[data-action="garage"]', () => this.garage.open());
     on('#garage [data-action="close"]', () => this.garage.close());
     this.syncGarageButton();
@@ -478,11 +482,7 @@ export class Game {
         box.value = this.settings.name;
         return;
       }
-      this.settings.name = name;
-      saveSettings(this.settings);
-      if (this.screen === 'finished' && !$('#board-rename').classList.contains('hidden')) {
-        this.ui.setBoardStatus(`Your next better lap posts as ${name}.`);
-      }
+      this.rename(name);
     });
     on('#settings [data-action="close"]', () => ui.overlay('settings', false));
     on('[data-action="resume"]', () => this.setPaused(false));
@@ -544,10 +544,10 @@ export class Game {
     on('[data-action="live-lobby"]', () => this.live.rematch(false));
     on('[data-action="live-ready"]', () => this.live.toggleReady());
     on('[data-action="live-share"]', () => void this.live.share());
-    on('[data-action="live-pick"]', () => this.live.openPick());
-    on('[data-action="live-pick-done"]', () => this.live.pickDone());
-    on('[data-action="live-back"]', () => this.live.backToLobby());
-    on('[data-action="live-practice"]', () => this.live.openPractice());
+    on('[data-action="live-track"]', () => this.live.pickTrack(true));
+    on('[data-action="live-track-done"]', () => this.live.pickTrack(false));
+    on('[data-action="live-practice"]', () => this.live.choosePractice(true));
+    on('[data-action="live-practice-back"]', () => this.live.choosePractice(false));
     on('[data-action="live-practice-end"]', () => this.live.endPractice());
     on('[data-action="spectate-prev"]', () => this.watchNext(-1));
     on('[data-action="spectate-next"]', () => this.watchNext(1));
@@ -611,7 +611,7 @@ export class Game {
       if (top === 'setup') this.setup.back();
       else if (top === 'garage') this.garage.close();
       else if (top === 'how' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
-      else if (top === 'live') this.live.escape();
+      else if (top === 'live' && !this.live.back()) this.live.leave();
     });
     document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
 
@@ -746,8 +746,27 @@ export class Game {
       this.settings.kartPlate = !this.settings.kartPlate;
       saveSettings(this.settings);
       plateBtn.setAttribute('aria-pressed', String(this.settings.kartPlate));
+      this.syncPlateName();
       this.garage.refresh();
       if (this.screen === 'title') this.setupAttract();
+      // unnamed: the plate would read "Racer 1234", so offer the name box straight away
+      if (this.settings.kartPlate && !this.settings.name) $('#plate-name').focus();
+    });
+    // the plate's name box is the board name, same as Settings
+    const plateName = $<HTMLInputElement>('#plate-name');
+    plateName.addEventListener('change', () => {
+      const name = cleanName(plateName.value);
+      if (!name || name === this.settings.name) {
+        plateName.value = this.settings.name;
+        return;
+      }
+      this.rename(name);
+      this.syncPlateName();
+      this.garage.refresh();
+      if (this.screen === 'title') this.setupAttract();
+    });
+    plateName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') plateName.blur();
     });
 
     $('#submit-form').addEventListener('submit', (e) => {
@@ -1089,6 +1108,29 @@ export class Game {
     if (this.gameMode === 'race') return { mode: 'bots', difficulty: this.settings.difficulty };
     if (this.gameMode === 'live') return { mode: 'online', slot: this.player.spec.gridSlot ?? 0, gridSize: this.liveGridSize };
     return null;
+  }
+
+  /** A new board name, from Settings or the plate's name box. Never reposts: the next better time goes up under it. */
+  private rename(name: string) {
+    this.settings.name = name;
+    saveSettings(this.settings);
+    $<HTMLInputElement>('#settings-name').value = name;
+    if (this.screen === 'finished' && !$('#board-rename').classList.contains('hidden')) {
+      this.ui.setBoardStatus(`Your next better lap posts as ${name}.`);
+    }
+  }
+
+  /** Name plate on: show the name box under it, with a nudge while the player is still "Racer 1234". */
+  private syncPlateName() {
+    const on = this.settings.kartPlate;
+    const box = $<HTMLInputElement>('#plate-name');
+    $('.plate-name').classList.toggle('hidden', !on);
+    const hint = $('#plate-hint');
+    hint.classList.toggle('hidden', !on || !!this.settings.name);
+    if (!on) return;
+    if (document.activeElement !== box) box.value = this.settings.name;
+    box.placeholder = this.boardName();
+    hint.textContent = `Your plate says ${this.boardName()}. Pick a name: it's your board name too.`;
   }
 
   /**
@@ -1631,7 +1673,6 @@ export class Game {
           this.ui.setRacing(false, this.touch);
           this.ui.boostVignette(false);
           this.resultsShown = true;
-          $('#results-emotes').classList.toggle('hidden', this.gameMode !== 'live');
           const replay = this.lastResult?.replay;
           // the owner's device keeps the creator's ghost up to date (time trials count their first lap)
           if (this.gameMode === 'challenge' || tt) void this.creator.offer(this.world.def.id, e.lapTimes[0]!, replay);

@@ -34,10 +34,6 @@ export const MAX_REPLAY_FRAME_BYTES = 100_000;
 export const MAX_NAME = 16;
 /** kart colours a player can pick (render/kartModel.ts KART_COLORS) */
 export const MAX_COLOR = 15;
-/** quick reactions in the lobby and on the results; a message carries the index */
-export const EMOTES = ['👍', '😂', '😮', '🔥', 'GG', '😭'] as const;
-/** one emote per this long per player; faster ones are dropped */
-export const EMOTE_GAP_MS = 600;
 
 /** 'starting': everyone is ready and the race begins at `startAt` (a banner counts down, nobody is on the grid yet) */
 export type RoomPhase = 'lobby' | 'starting' | 'countdown' | 'racing' | 'done';
@@ -100,8 +96,6 @@ export type ClientMsg =
    * phone re-simulates it (src/shared/verifyReplay.ts) to check the time
    */
   | { t: 'replay'; lapTimes: number[]; replay: unknown }
-  /** a reaction (index into EMOTES), relayed to everyone else, never kept */
-  | { t: 'emote'; e: number }
   | { t: 'leave' };
 
 export type LiveError =
@@ -139,7 +133,6 @@ export type ServerMsg =
   | { t: 'pong'; c: number; s: number }
   /** the rival's replay (see ClientMsg 'replay'); `goAt` says which race it was */
   | { t: 'replay'; slot: number; goAt: number | null; lapTimes: number[]; replay: unknown }
-  | { t: 'emote'; slot: number; e: number }
   | { t: 'error'; error: LiveError };
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
@@ -214,8 +207,6 @@ export function parseClientMsg(text: string): ClientMsg | null {
       if (!o.replay || typeof o.replay !== 'object') return null;
       return { t: 'replay', lapTimes: laps as number[], replay: o.replay };
     }
-    case 'emote':
-      return Number.isInteger(o.e) && (o.e as number) >= 0 && (o.e as number) < EMOTES.length ? { t: 'emote', e: o.e as number } : null;
     case 'leave':
       return { t: 'leave' };
     default:
