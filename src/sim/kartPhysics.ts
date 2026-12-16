@@ -44,6 +44,11 @@ export interface KartState {
   driftDir: -1 | 0 | 1;
   driftCharge: number;
   driftLevel: DriftLevel;
+  /**
+   * Slide-in at the start of a drift, 0..1 (1 = caught). Until it catches, the
+   * nose swings out while the kart keeps sliding the way it was going.
+   */
+  driftSlide: number;
   boostTime: number;
   /** 0..1, eases in when a boost starts and tapers out after it ends */
   boostPower: number;
@@ -106,6 +111,17 @@ export const TUNING = {
   /** holding DRIFT below this forward speed (m/s) reverses, so phones need no BRAKE button to back off a wall */
   driftReverseBelow: 3,
   driftKeepSpeed: 7,
+  /**
+   * Slide-in: a new drift skids straight on for driftSlideSlow s (at
+   * driftMinSpeed) up to driftSlideFast s (at top speed) while the nose swings
+   * out driftSlideAngle rad, with almost no sideways grip, then it catches and
+   * follows the drift circle. Steering into the drift catches it sooner.
+   */
+  driftSlideSlow: 0.1,
+  driftSlideFast: 0.3,
+  driftSlideAngle: 0.21,
+  driftSlideGrip: 0.6,
+  driftSlideSteerCatch: 0.6,
   /** drift circle radius (m) when steering into the drift, neutral, and out of it */
   driftRadiusIn: 13.5,
   driftRadius: 33,
@@ -144,6 +160,7 @@ export function createKartState(x = 0, z = 0, yaw = 0): KartState {
     driftDir: 0,
     driftCharge: 0,
     driftLevel: 0,
+    driftSlide: 1,
     boostTime: 0,
     boostPower: 0,
     boostStrength: 1,
@@ -161,6 +178,13 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export function gripYawRate(speed: number): number {
   const v = Math.abs(speed);
   return TUNING.turnRate * clamp(v / TUNING.minTurnSpeed, 0, 1) * (1 - TUNING.highSpeedTurnLoss * clamp(v / TUNING.maxSpeed, 0, 1));
+}
+
+/** How long a drift started at this forward speed slides before it catches, s (steering into it shortens it). */
+export function driftSlideTime(speed: number): number {
+  const T = TUNING;
+  const k = clamp((speed - T.driftMinSpeed) / (T.maxSpeed - T.driftMinSpeed), 0, 1);
+  return T.driftSlideSlow + (T.driftSlideFast - T.driftSlideSlow) * k;
 }
 
 /** Drift circle radius for how hard you steer into (+1) or out of (-1) the drift. */
@@ -228,6 +252,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
       s.driftDir = targetSteer > 0 ? 1 : -1;
       s.driftCharge = 0;
       s.driftLevel = 0;
+      s.driftSlide = 0;
       events.push({ type: 'drift-start', dir: s.driftDir });
     }
   } else if (!input.drift || vF0 < T.driftKeepSpeed) {
@@ -242,6 +267,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
     s.driftDir = 0;
     s.driftCharge = 0;
     s.driftLevel = 0;
+    s.driftSlide = 1;
   } else {
     // Steering into the drift tightens it and charges faster: the skill part.
     const into = targetSteer * s.driftDir; // -1..1
@@ -255,7 +281,16 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
 
   // --- Yaw
   let yawRate: number;
-  if (s.driftDir !== 0) {
+  const sliding = s.driftDir !== 0 && s.driftSlide < 1;
+  if (sliding) {
+    // Slide-in: swing the nose out at a pace that lands on driftSlideAngle as
+    // the drift catches. The path barely bends (see grip below).
+    const into = clamp(s.steer * s.driftDir, 0, 1);
+    const rate = (1 + T.driftSlideSteerCatch * into) / driftSlideTime(vF0);
+    const step = Math.min(1 - s.driftSlide, rate * dt);
+    s.driftSlide += step;
+    yawRate = (-s.driftDir * T.driftSlideAngle * step) / dt;
+  } else if (s.driftDir !== 0) {
     // A drift follows a circle whose size you set with the stick: the same
     // feel at any speed, wide enough for sweepers, tight enough for hairpins.
     const into = clamp(s.steer * s.driftDir, -1, 1);
@@ -316,7 +351,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
 
   // --- Lateral grip. Most of the sideways momentum is turned into forward
   // speed instead of being thrown away, so cornering doesn't feel sluggish.
-  const grip = s.driftDir !== 0 ? T.driftGrip : T.grip;
+  const grip = sliding ? T.driftSlideGrip : s.driftDir !== 0 ? T.driftGrip : T.grip;
   const newR = vR * exp(-grip * dt);
   if (vF > 0) vF = Math.sqrt(vF * vF + 0.9 * (vR * vR - newR * newR));
   vR = newR;
