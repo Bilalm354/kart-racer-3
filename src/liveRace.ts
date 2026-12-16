@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { KART_COLORS, kartCss, type KartModel } from './render/kartModel';
+import { KART_COLORS, kartCss, lookFrom, type KartLook, type KartModel } from './render/kartModel';
 import type { ChaseCamera } from './render/chaseCamera';
 import { forwardSpeed, type KartState } from './sim/kartPhysics';
 import type { RaceSim, Racer } from './sim/raceSim';
@@ -24,6 +24,8 @@ export interface LiveRival {
   buffer: PoseBuffer;
   /** Date.now() of the last pose from them */
   lastPoseAt: number;
+  /** practice: the look their kart was built with (JSON), to rebuild it when it changes */
+  lookKey?: string;
   /** the AI took over their kart */
   ai: boolean;
   tag: HTMLElement;
@@ -73,8 +75,8 @@ export interface LiveRaceHost {
   resultsShown(): boolean;
   /** the name our own row shows in the results */
   playerName(): string;
-  /** swap a kart's model for one in a new colour */
-  remodel(r: Racer, color: number): void;
+  /** swap a kart's model for one in a new colour or look */
+  remodel(r: Racer, color: number, look: KartLook | null): void;
 }
 
 /**
@@ -109,6 +111,7 @@ export class LiveRaceGlue {
             seat,
             racer: sim.racers[1 + i]!,
             name: live.slotOf(seat)?.name ?? '',
+            lookKey: JSON.stringify(live.slotOf(seat)?.look ?? null),
             buffer: new PoseBuffer(),
             lastPoseAt: 0,
             ai: false,
@@ -311,8 +314,12 @@ export class LiveRaceGlue {
       const slot = this.host.live().slotOf(rv.seat);
       const here = !!slot && slot.connected && slot.practice === pr.map && Date.now() - rv.lastPoseAt < 2000;
       if (here && slot.name !== rv.name) rv.name = slot.name;
-      // someone new in the seat, or a colour changed in their Garage
-      if (here && slot.color !== null && slot.color !== rv.racer.spec.color && KART_COLORS[slot.color]) this.host.remodel(rv.racer, slot.color);
+      // someone new in the seat, or a colour or look changed in their Garage
+      const lookKey = JSON.stringify(slot?.look ?? null);
+      if (here && slot.color !== null && KART_COLORS[slot.color] && (slot.color !== rv.racer.spec.color || lookKey !== (rv.lookKey ?? 'null'))) {
+        rv.lookKey = lookKey;
+        this.host.remodel(rv.racer, slot.color, lookFrom(slot.look));
+      }
       const p = here ? rv.buffer.sample(now - RIVAL_DELAY_S) : null;
       const model = this.host.models()[rv.racer.index]!;
       if (model.root.visible !== !!p) model.setVisible(!!p);

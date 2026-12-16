@@ -6,7 +6,7 @@
  * (GameMode 'live') and asks this class about the room.
  */
 import { normalizeCode, randomCode } from '../shared/challengeRules';
-import { LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, liveRuleset, roomSpeed, type LiveError, type LiveSpeed, type PublicSlot } from '../shared/liveProtocol';
+import { LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, liveRuleset, roomSpeed, type LiveError, type LiveLook, type LiveSpeed, type PublicSlot } from '../shared/liveProtocol';
 import { cleanName } from '../shared/scoreRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { verifyReplay } from '../shared/verifyReplay';
@@ -28,6 +28,8 @@ export interface LiveRival {
   name: string;
   /** the colour they picked, null if their game is older and didn't say */
   color: number | null;
+  /** livery, number and name plate, null if their game didn't say */
+  look: LiveLook | null;
 }
 
 export interface LiveRaceStart {
@@ -49,6 +51,8 @@ export interface LiveHost {
   setName(name: string): void;
   /** the player's kart colour (index into KART_COLORS) */
   kartColor(): number;
+  /** the player's livery, number and name plate (for the other phones) */
+  kartLook(): LiveLook;
   /** CSS colour of a kart colour index, for the lobby */
   colorCss(i: number): string;
   /** no live race has this code: try it as a challenge. False if there's none either */
@@ -296,9 +300,9 @@ export class LiveFlow {
     if (this.view) this.renderLobby(this.view);
   }
 
-  /** The Garage changed the kart's colour: rivals see it. */
-  setColor(color: number) {
-    this.client?.look(color);
+  /** The Garage changed the kart's colour or looks: rivals see it. */
+  sendLook() {
+    this.client?.look(this.host.kartColor(), this.host.kartLook());
   }
 
   private takeName(): string | null {
@@ -409,7 +413,7 @@ export class LiveFlow {
     this.startedGoAt = null;
     this.lastCode = code;
     this.status('Connecting…');
-    this.client = new LiveClient(code, { name, color: this.host.kartColor(), create }, {
+    this.client = new LiveClient(code, { name, color: this.host.kartColor(), look: this.host.kartLook(), create }, {
       room: (v) => this.onRoom(v),
       poses: (p, seat, practice) => {
         // an older game's frames say no seat: in a 2-player race it's the other one
@@ -482,6 +486,7 @@ export class LiveFlow {
           gridSlot: this.startSeats.indexOf(i),
           name: v.slots[i]?.name ?? 'Rival',
           color: v.slots[i]?.color ?? null,
+          look: v.slots[i]?.look ?? null,
         })),
         easy: this.raceEasy,
       });

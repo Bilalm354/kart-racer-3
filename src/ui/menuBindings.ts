@@ -194,6 +194,10 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
       saveSettings(settings);
     },
     kartColor: () => settings.kartColor,
+    kartLook: () => {
+      const l = host.kartLook();
+      return { livery: l.livery, number: l.number, plate: l.plate ?? null };
+    },
     colorCss: (i) => kartCss(i),
     tryChallenge: (code) => f.challenge.find(code),
     startLive: (start) => host.startRace('live', start),
@@ -389,7 +393,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     f.garage.refresh();
     syncGarageButton();
     // rivals in an online room see the new colour from the next race
-    f.live.setColor(i);
+    f.live.sendLook();
     if (host.screen() === 'title') host.setupAttract();
   });
   const liveries = $('.livery-picker');
@@ -404,6 +408,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
       saveSettings(settings);
       syncLivery();
       f.garage.refresh();
+      f.live.sendLook();
     }),
   );
   const numberBox = $<HTMLInputElement>('#kart-number');
@@ -414,6 +419,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     settings.kartNumber = n >= 1 && n <= 99 ? n : null;
     saveSettings(settings);
     f.garage.refresh();
+    f.live.sendLook();
   });
 
   const plateBtn = $('[data-toggle="plate"]');
@@ -426,6 +432,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     plateBtn.setAttribute('aria-pressed', String(settings.kartPlate));
     board.syncPlateName();
     f.garage.refresh();
+    f.live.sendLook();
     if (host.screen() === 'title') host.setupAttract();
     // unnamed: the plate would read "Racer 1234", so offer the name box straight away
     if (settings.kartPlate && !settings.name) $('#plate-name').focus();
@@ -441,6 +448,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     board.rename(name);
     board.syncPlateName();
     f.garage.refresh();
+    f.live.sendLook();
     if (host.screen() === 'title') host.setupAttract();
   });
   plateName.addEventListener('keydown', (e) => {

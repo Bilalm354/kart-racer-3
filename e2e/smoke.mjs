@@ -856,6 +856,11 @@ async function liveRace() {
     await ada.click(`#garage .kart-picker .swatch >> nth=${newColor}`);
     await bo.waitForFunction((c) => window.__game.live.view?.slots[0]?.color === c, newColor, { timeout: 10000 })
       .catch(() => fail('a colour change in the Garage did not reach the room'));
+    // and her livery and number: Bo's phone draws them on her kart
+    await ada.click('#garage .livery-picker [data-livery="flames"]');
+    await ada.fill('#garage #kart-number', '7');
+    await bo.waitForFunction(() => { const l = window.__game.live.view?.slots[0]?.look; return l?.livery === 'flames' && l.number === 7; }, null, { timeout: 10000 })
+      .catch(() => fail('a livery and number change in the Garage did not reach the room'));
     // the others ready from the practice panel: the banner counts down, then everyone is pulled to the grid
     await bo.tap('#live-mini-ready');
     await di.click('#live-mini-ready');
@@ -881,6 +886,9 @@ async function liveRace() {
     // each rival drives the colour they picked (Ada's new one too)
     const colors = await Promise.all([ada, bo].map((p) => p.evaluate(() => window.__game.racers.slice(0, 2).map((r) => r.spec.color))));
     if (colors[0][1] !== colors[1][0] || colors[1][1] !== colors[0][0]) fail(`rival colours don't match their picks: ${JSON.stringify(colors)}`);
+    // Bo sees Ada's livery and number on her kart; Ada's own plain-looking rivals stay plain
+    const adaOnBo = await bo.evaluate(() => { const g = window.__game; const r = g.racers.find((x) => x.spec.name === 'Ada'); return r && g.models[r.index].look; });
+    if (adaOnBo?.livery !== 'flames' || adaOnBo?.number !== 7) fail(`Bo sees Ada's kart as ${JSON.stringify(adaOnBo)}`);
     // Ada sees Bo drift and boost (sparks, tyre lines and flames are drawn from these)
     const seenFx = await ada.evaluate(() => new Promise((done) => {
       const fx = { drift: false, boost: false };

@@ -21,6 +21,7 @@ import {
   type ClientMsg,
   type CourseTrack,
   type LiveGp,
+  type LiveLook,
   type LiveSpeed,
   type PublicSlot,
   type RoomPhase,
@@ -94,7 +95,7 @@ export function roomView(s: RoomState, you: number): ServerMsg {
     picked: isPicked(s),
     startAt: s.phase === 'starting' ? s.startAt ?? null : null,
     slots: s.slots.map((x) => (x ? {
-      name: x.name, color: x.color ?? null, ready: x.ready, connected: x.connected, finishMs: x.finishMs, left: x.left, practice: x.practice ?? null,
+      name: x.name, color: x.color ?? null, look: x.look ?? null, ready: x.ready, connected: x.connected, finishMs: x.finishMs, left: x.left, practice: x.practice ?? null,
     } : null)),
   };
 }
@@ -146,8 +147,8 @@ export function isExpired(s: RoomState, now: number): boolean {
   return now - s.touchedAt > ROOM_IDLE_MS;
 }
 
-const seat = (name: string, token: string, color: number | undefined): Slot => ({
-  name, color: color ?? null, token, ready: false, connected: true, finishMs: null, left: false, droppedAt: null,
+const seat = (name: string, token: string, color: number | undefined, look: LiveLook | undefined): Slot => ({
+  name, color: color ?? null, look: look ?? null, token, ready: false, connected: true, finishMs: null, left: false, droppedAt: null,
 });
 
 function raceOver(s: RoomState): boolean {
@@ -293,7 +294,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
         // a room made for a creator race or a Grand Prix comes with its course; otherwise the creator picks first
         picked: !!msg.create.creator || !!msg.create.gp,
         startAt: null,
-        slots: [seat(msg.name, msg.token, msg.color), ...Array.from({ length: LIVE_PLAYERS - 1 }, () => null)],
+        slots: [seat(msg.name, msg.token, msg.color, msg.look), ...Array.from({ length: LIVE_PLAYERS - 1 }, () => null)],
         touchedAt: now,
       };
       if (fresh.gp) setTrack(fresh, fresh.gp.tracks[0]!);
@@ -307,6 +308,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
       x.droppedAt = null;
       x.name = msg.name;
       x.color = msg.color ?? x.color ?? null;
+      x.look = msg.look ?? x.look ?? null;
       return out({ state: s, bind: mine, broadcast: true, persist: true });
     }
     if (msg.create) return out({ reply: { t: 'error', error: 'taken' }, drop: true });
@@ -316,7 +318,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
         (x) => !x || x.left || (!x.connected && x.droppedAt !== null && now - x.droppedAt > RECONNECT_GRACE_MS),
       );
       if (free >= 0) {
-        s.slots[free] = seat(msg.name, msg.token, msg.color);
+        s.slots[free] = seat(msg.name, msg.token, msg.color, msg.look);
         // a new racer doesn't inherit the Grand Prix points of whoever sat here
         if (s.gp) s.gp.points[free] = 0;
         // a newcomer isn't ready yet: a start counting down waits for them
@@ -358,8 +360,11 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
       return out({ state: s, broadcast: true, persist: true });
     }
     case 'look': {
-      if (x.color === msg.color) return out({});
+      // an older game says only the colour: its look stays as it was
+      const look = msg.look ?? x.look ?? null;
+      if (x.color === msg.color && JSON.stringify(x.look ?? null) === JSON.stringify(look)) return out({});
       x.color = msg.color;
+      x.look = look;
       return out({ state: s, broadcast: true, persist: true });
     }
     case 'practice': {

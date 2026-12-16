@@ -4,6 +4,8 @@ import {
   decodePoses,
   encodePoses,
   liveRuleset,
+  LIVE_LIVERIES,
+  parseLook,
   roomSpeed,
   parseClientMsg,
   RECONNECT_GRACE_MS,
@@ -13,6 +15,7 @@ import {
   type ClientMsg,
   type LivePose,
 } from '../src/shared/liveProtocol';
+import { LIVERIES } from '../src/render/kartModel';
 import { handle, isExpired, nextWake, pickerOf, roomView, type RoomState } from '../src/shared/liveRoom';
 
 const TOK_A = 'aaaaaaaaaaaaaaaa';
@@ -499,5 +502,49 @@ describe('Easy rooms', () => {
     expect(liveRuleset('r1', 'easy')).not.toBe('r1');
     expect(liveRuleset('r1', 'normal')).toBe('r1');
     expect(liveRuleset('r1', undefined)).toBe('r1');
+  });
+});
+
+describe('kart looks in the room', () => {
+  const LOOK = { livery: 'flames' as const, number: 7, plate: 'ADA' };
+  const view = (h: ReturnType<typeof host>, you = 0) => roomView(h.state!, you) as Extract<ReturnType<typeof roomView>, { t: 'room' }>;
+
+  it('hello and look carry the livery, number and plate to every seat', () => {
+    const h = host();
+    h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, color: 2, look: LOOK, create: CREATE });
+    h.send('b', { t: 'hello', name: 'Bo', token: TOK_B });
+    expect(view(h, 1).slots[0]).toMatchObject({ color: 2, look: LOOK });
+    // an older game: no look
+    expect(view(h, 0).slots[1]?.look).toBeNull();
+    const r = h.send('a', { t: 'look', color: 2, look: { livery: 'stripes', number: null, plate: null } });
+    expect(r.broadcast).toBe(true);
+    expect(view(h, 1).slots[0]?.look).toEqual({ livery: 'stripes', number: null, plate: null });
+    // the same again changes nothing
+    expect(h.send('a', { t: 'look', color: 2, look: { livery: 'stripes', number: null, plate: null } }).broadcast).toBe(false);
+    // an older game's look message (colour only) keeps the look
+    h.send('a', { t: 'look', color: 4 });
+    expect(view(h, 1).slots[0]).toMatchObject({ color: 4, look: { livery: 'stripes' } });
+    // back after a drop with a new look
+    h.close('a');
+    h.send('a2', { t: 'hello', name: 'Ann', token: TOK_A, look: LOOK });
+    expect(view(h, 1).slots[0]?.look).toEqual(LOOK);
+  });
+
+  it('checks looks like colours: unknown liveries, numbers out of range and odd plates are dropped', () => {
+    const hello = (look: unknown) => parseClientMsg(JSON.stringify({ t: 'hello', name: 'X', token: TOK_C, look }));
+    expect(hello(LOOK)).toMatchObject({ look: LOOK });
+    expect(hello({ ...LOOK, livery: 'chequers' })).not.toHaveProperty('look');
+    expect(hello({ ...LOOK, number: 100 })).not.toHaveProperty('look');
+    expect(hello({ ...LOOK, number: 2.5 })).not.toHaveProperty('look');
+    expect(hello({ ...LOOK, plate: 42 })).not.toHaveProperty('look');
+    expect(hello('flames')).not.toHaveProperty('look');
+    expect(parseLook({ ...LOOK, plate: '<b>A very long name indeed</b>' })).toEqual({ ...LOOK, plate: 'bA very long nam' });
+    expect(parseLook({ livery: 'none', number: null })).toEqual({ livery: 'none', number: null, plate: null });
+    expect(parseClientMsg(JSON.stringify({ t: 'look', color: 1, look: { livery: 'x' } }))).toEqual({ t: 'look', color: 1 });
+    expect(parseClientMsg(JSON.stringify({ t: 'look', color: 1, look: LOOK }))).toEqual({ t: 'look', color: 1, look: LOOK });
+  });
+
+  it("the room's liveries are the game's", () => {
+    expect([...LIVE_LIVERIES]).toEqual([...LIVERIES]);
   });
 });

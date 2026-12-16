@@ -7,7 +7,7 @@ import { ChaseCamera } from './render/chaseCamera';
 import { ItemBoxView } from './render/itemBoxes';
 import { ParticleSystem, SkidMarks } from './render/effects';
 import { RaceEffects } from './render/raceEffects';
-import { KART_COLORS, KartModel, type KartLook } from './render/kartModel';
+import { KART_COLORS, KartModel, lookFrom, type KartLook } from './render/kartModel';
 import { buildScenery, type Scenery } from './render/scenery';
 import { GhostRecorder, ghostSplits, type GhostLap } from './sim/ghost';
 import {
@@ -206,7 +206,7 @@ export class Game {
       gameMode: () => this.gameMode,
       resultsShown: () => this.resultsShown,
       playerName: () => this.settings.name || 'You',
-      remodel: (r, color) => this.remodel(r, color),
+      remodel: (r, color, look) => this.remodel(r, color, look),
     });
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -382,17 +382,18 @@ export class Game {
     return [mine, ...KART_COLORS.map((_, i) => i).filter((i) => i !== mine)];
   }
 
-  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; easy?: boolean; gridSize?: number }) {
+  /** `looks`: live rivals' livery, number and plate, by racer (the player's own comes from Settings) */
+  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; easy?: boolean; gridSize?: number }, looks: (KartLook | null)[] = []) {
     const w = this.world;
     this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, ...opts });
     for (const m of this.models) {
       this.scene.remove(m.root);
       m.dispose();
     }
-    this.models = specs.map((s) => {
-      // the player's own kart wears their livery and number; rivals stay plain
+    this.models = specs.map((s, i) => {
+      // the player's own kart wears their livery and number; live rivals wear theirs; AI rivals stay plain
       const mine = s.ai === null && !s.remote;
-      const m = new KartModel(KART_COLORS[s.color] ?? KART_COLORS[0]!, false, mine ? this.kartLook() : null);
+      const m = new KartModel(KART_COLORS[s.color] ?? KART_COLORS[0]!, false, mine ? this.kartLook() : looks[i] ?? null);
       this.scene.add(m.root);
       return m;
     });
@@ -552,6 +553,7 @@ export class Game {
     const you: RacerSpec = { name: this.settings.name || 'You', color: colors[0]!, ai: null };
     const difficulty = this.settings.difficulty;
     let specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
+    let looks: (KartLook | null)[] = [];
     if (liveStart) {
       // racer 0 is always this phone; the grid slots match the room's seats on every phone
       you.gridSlot = liveStart.slot;
@@ -563,6 +565,8 @@ export class Game {
         remote: true,
         gridSlot: r.gridSlot,
       }))];
+      // and wear their livery, number and plate
+      looks = [null, ...liveStart.rivals.map((r) => lookFrom(r.look))];
     }
     // practice: a kart for every other seat of the room, shown while they practise on this map
     const practiceSeats = mode === 'practice' ? this.live.otherSeats() : [];
@@ -572,6 +576,7 @@ export class Game {
         const c = this.live.slotOf(seat)?.color;
         return { name: this.live.slotOf(seat)?.name ?? '', color: c != null && KART_COLORS[c] ? c : colors[1 + i]!, ai: null, remote: true, gridSlot: 1 + i };
       })];
+      looks = [null, ...practiceSeats.map((seat) => lookFrom(this.live.slotOf(seat)?.look))];
     }
     const practice = mode === 'practice';
     const laps = liveStart ? LIVE_LAPS : practice ? 999 : VERSUS.includes(mode) ? CHALLENGE_LAPS : this.world.def.laps;
@@ -581,7 +586,7 @@ export class Game {
       rubberBand: mode === 'race' && difficulty === 'easy',
       easy: (mode === 'race' && difficulty === 'easy') || !!liveStart?.easy,
       gridSize: liveStart?.gridSize ?? (practice ? LIVE_PLAYERS : undefined),
-    });
+    }, looks);
     this.liveGlue.begin(liveStart, practice ? practiceSeats : null, this.world.def.id);
     document.body.classList.toggle('practising', practice);
     document.body.classList.toggle('no-timing', practice && this.world.def.id === PADDOCK.id);
@@ -974,13 +979,13 @@ export class Game {
     this.ui.resultButtons(gp.isLast ? 'New Grand Prix' : 'Next race', false);
   }
 
-  /** A kart in a new colour (a practising friend's). */
-  private remodel(r: Racer, color: number) {
+  /** A kart in a new colour or look (a practising friend's). */
+  private remodel(r: Racer, color: number, look: KartLook | null) {
     r.spec = { ...r.spec, color };
     const old = this.models[r.index]!;
     this.scene.remove(old.root);
     old.dispose();
-    const m = new KartModel(KART_COLORS[color]!, false, null);
+    const m = new KartModel(KART_COLORS[color]!, false, look);
     this.scene.add(m.root);
     this.models[r.index] = m;
   }

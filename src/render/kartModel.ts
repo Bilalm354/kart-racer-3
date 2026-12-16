@@ -42,6 +42,14 @@ export interface KartLook {
   plate?: string | null;
 }
 
+/** Another phone's look as the room sent it, made safe to draw (an unknown livery draws plain). */
+export function lookFrom(l: { livery: string; number: number | null; plate: string | null } | null | undefined): KartLook | null {
+  if (!l) return null;
+  const livery = (LIVERIES as readonly string[]).includes(l.livery) ? (l.livery as Livery) : 'none';
+  const number = Number.isInteger(l.number) && l.number! >= 1 && l.number! <= 99 ? l.number : null;
+  return { livery, number, plate: l.plate || null };
+}
+
 /** The name plate: a number-plate style board, the name shrunk to fit. */
 function plateTexture(name: string): CanvasTexture {
   return canvasTex(256, 64, (g) => {
@@ -197,7 +205,7 @@ export class KartModel {
   private visualDrift = 0;
   private lean = 0;
 
-  constructor(colors: KartColors, ghost = false, look: KartLook | null = null) {
+  constructor(colors: KartColors, ghost = false, readonly look: KartLook | null = null) {
     const mat = (color: number) =>
       new MeshStandardMaterial({
         color,
