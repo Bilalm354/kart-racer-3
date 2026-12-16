@@ -28,9 +28,9 @@ node scripts/pwa-icons.mjs     # app icons + favicon in public/ from scripts/ico
 node scripts/icon-frame.mjs [track] [moment] [angle]   # re-capture that frame from a real AI race (needs npx vite --port 5199)
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on pushes to main and on PRs, and the browser smoke test (quick run, not `FULL=1`) as a parallel `e2e` job (~10 min; screenshots uploaded on failure). Run the first four before committing.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and build on pushes to main and on PRs. Run all four before committing. The browser smoke test is **not** in CI on purpose: GitHub's runners render WebGL in software and miss its timing checks (live start skew, key presses), so it failed there while passing locally. Run it yourself before pushing (below).
 
-**Browser smoke test** (`e2e/smoke.mjs`, CI job `e2e`). Run it when touching input, UI flow, rendering or anything phone-specific:
+**Browser smoke test** (`e2e/smoke.mjs`, local only, ~10 min in a cloud session). **Run it before pushing any change to input, UI flow, rendering, live races, challenges or anything phone-specific**, and say in the PR that it passed:
 - In cloud sessions Playwright and Chromium are installed globally, but ESM `import 'playwright'` won't find them. Once per session: `ln -sf "$(npm root -g)/playwright" node_modules/playwright`.
 - Build, then start `npx vite preview --port 4173 --strictPort` as a background task (a plain `&` gets killed with the shell; background tasks also time out, so restart it if e2e reports `ERR_CONNECTION_REFUSED`).
 - `npm run e2e`, or `FULL=1 npm run e2e` to also race 3 laps with the autopilot (about 2 minutes).

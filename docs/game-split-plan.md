@@ -24,7 +24,7 @@ Do the low-risk ones first (1, 2), then 3 and 4, and `bindUi` last: it touches t
 
 - `game.ts` ≤ ~1,000 lines; no new module over ~450.
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` pass after every commit.
-- `npm run e2e` passes (CI job `e2e` too); run `FULL=1 npm run e2e` once at the end (replay verify, live 3 laps).
+- `npm run e2e` passes locally (it is not in CI); run `FULL=1 npm run e2e` once at the end (replay verify, live 3 laps).
 - `scripts/gen-track-rules.ts` produces no diff.
 - Bundle size about the same (~197 KB gzipped).
 - AGENTS.md "Map of `src/game.ts`" section rewritten to list the new modules; the "If it grows much more, extract..." line updated.
