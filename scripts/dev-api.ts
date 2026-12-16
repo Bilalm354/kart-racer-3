@@ -5,7 +5,7 @@
  * `npm run dev`, run it and Vite proxies them to it (vite.config.ts).
  *   npx tsx scripts/dev-api.ts [port]     (default 8787)
  * Creator key: DEV_CREATOR_KEY below (open the game with ?creator=<it>).
- * Discord pings are printed here as "PING ..." instead of being sent.
+ * Discord pings are printed here as "PING ..." instead of being sent, phone pushes as "PUSH ...".
  */
 import { createServer } from 'node:http';
 import { handleChallenges } from '../src/shared/challengesApi';
@@ -14,6 +14,9 @@ import { handleCreator } from '../src/shared/creatorApi';
 import { MemoryCreatorDb } from '../src/shared/creatorMemoryDb';
 import { handleScores, type Db, type ScoreRow } from '../src/shared/scoresApi';
 import { TRACK_RULES } from '../src/shared/trackRules';
+import { handlePush, pusher } from '../src/shared/pushApi';
+import { MemoryPushDb } from '../src/shared/pushMemoryDb';
+import { b64url } from '../src/shared/webPush';
 import { TRACKS } from '../src/track/tracks';
 import { recordTimeTrial } from '../tests/timeTrial';
 
@@ -40,6 +43,10 @@ class MemoryScoreDb implements Db {
   async run(id: number) {
     return this.rows.find((r) => r.id === id) ?? null;
   }
+  async bestOf(trackId: string, ruleset: string, name: string) {
+    const mine = this.rows.filter((r) => r.trackId === trackId && r.ruleset === ruleset && r.name.toLowerCase() === name.toLowerCase());
+    return mine.length ? Math.min(...mine.map((r) => r.totalMs)) : null;
+  }
 }
 
 const DEV_CREATOR_KEY = 'dev-creator-key-0000';
@@ -47,6 +54,18 @@ const port = Number(process.argv[2] ?? 8787);
 const db = new MemoryChallengeDb();
 const creatorDb = new MemoryCreatorDb();
 const scoreDb = new MemoryScoreDb();
+// push: throwaway VAPID keys; messages are printed as "PUSH ..." instead of sent
+const pushDb = new MemoryPushDb();
+const vapidPair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign'])) as CryptoKeyPair;
+const vapid = {
+  publicKey: b64url(new Uint8Array(await crypto.subtle.exportKey('raw', vapidPair.publicKey))),
+  privateKey: (await crypto.subtle.exportKey('jwk', vapidPair.privateKey)).d!,
+  subject: 'https://localhost',
+};
+const push = pusher(pushDb, vapid, async (t, msg) => {
+  console.log(`PUSH ${t.endpoint} ${JSON.stringify(msg)}`);
+  return 'sent';
+});
 {
   const def = TRACKS.find((t) => t.id === 'meadow-loop')!;
   // item skill 0: a beatable time, so the board has a rung above a good run
@@ -64,7 +83,9 @@ createServer(async (req, res) => {
   const t0 = performance.now();
   const request = new Request(`http://localhost:${port}${req.url}`, { method: req.method, headers, body: req.method === 'GET' ? undefined : body });
   const out = req.url?.startsWith('/api/scores')
-    ? await handleScores(request, scoreDb)
+    ? await handleScores(request, scoreDb, undefined, undefined, push)
+    : req.url?.startsWith('/api/push')
+    ? await handlePush(request, pushDb, vapid, async () => 'dev')
     : req.url?.startsWith('/api/creator')
     ? await handleCreator(request, creatorDb, db, {
       key: DEV_CREATOR_KEY,

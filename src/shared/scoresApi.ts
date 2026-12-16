@@ -9,6 +9,7 @@ import type { RunReplayOptions } from '../sim/replay.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
 import { rulesWith } from './dailyRules.js';
 import { isOpenDaily } from '../track/daily.js';
+import type { Pusher } from './pushApi.js';
 
 export interface ScoreRow {
   /** the stored run's id, for its ghost (GET ?run=id); Time Trial rows only */
@@ -33,6 +34,8 @@ export interface Db {
   /** `ai`: the bots' fingerprint, for a bot race (null otherwise) */
   insert(row: ScoreSubmission & { bestLapMs: number; ipHash: string; ai: string | null }): Promise<void>;
   /** one stored run, with its replay, to rebuild its ghost */
+  /** `name`'s best total on a board (any case), null if none; only needed with push */
+  bestOf?(trackId: string, ruleset: string, name: string): Promise<number | null>;
   run(id: number): Promise<{ trackId: string; ruleset: string; mode: ScoreMode; lapTimes: number[]; replay: unknown } | null>;
 }
 
@@ -83,6 +86,7 @@ export async function handleScores(
   db: Db | null,
   salt = 'kart-racer-3',
   verify: VerifyReplay = realVerify,
+  push: Pusher | null = null,
 ): Promise<Response> {
   // No database yet: listing answers quietly (no red console error for players)
   // and the game keeps scores on the device.
@@ -144,7 +148,17 @@ export async function handleScores(
         if (!verdict.ok) return json(422, { error: verdict.error });
       }
       const v = check.value;
+      // a daily post can pass people who asked to be told (pushApi.ts)
+      const daily = push && db.bestOf && isOpenDaily(v.trackId) ? push : null;
+      const prevMs = daily ? await db.bestOf!(v.trackId, v.ruleset, v.name) : null;
       await db.insert({ ...v, ipHash, ai: v.mode === 'bots' ? (TRACK_RULES[v.trackId]?.ai ?? null) : null });
+      if (daily && (prevMs === null || v.totalMs < prevMs)) {
+        try {
+          await daily.passed(v.trackId, v.ruleset, v.name, v.totalMs, prevMs);
+        } catch (e) {
+          console.error('push', e); // the time is saved either way
+        }
+      }
       return json(201, { ok: true });
     }
     return json(405, { error: 'Method not allowed' }, { allow: 'GET, POST' });

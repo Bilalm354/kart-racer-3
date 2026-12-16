@@ -6,7 +6,9 @@ import type { GhostLap } from '../sim/ghost';
 import type { Replay } from '../sim/replay';
 import type { TrialSeries } from '../sim/trialSeries';
 import { ALL_TRACKS, allTracksRuleset } from '../shared/scoreRules';
-import { dailyDate, todayUtc } from '../track/daily';
+import { dailyDate, dailyId, todayUtc } from '../track/daily';
+import { aheadOf, namesOf, passed, type BoardRow } from './dailyRivals';
+import { DailyPush } from './dailyPush';
 import type { TrackDef } from '../track/tracks';
 import type { SetupKind, SetupMode } from './setupFlow';
 import { $, type UI } from './ui';
@@ -64,6 +66,11 @@ export class BoardFlow {
   /** 'auto' = the next rung up; null = none; or the board id picked */
   rungPick: 'auto' | number | null = 'auto';
   private boardEntries: ScoreEntry[] = [];
+  /** on a daily, who the last posted run passed (closest first): the Share message names them */
+  passedRows: BoardRow[] = [];
+
+  /** "Tell me if someone beats this" under a daily post's results */
+  readonly push = new DailyPush();
 
   constructor(private readonly ui: UI, private readonly host: BoardHost) {}
 
@@ -173,6 +180,7 @@ export class BoardFlow {
    * waits for the button, so it never fills the real boards. The name box renames.
    */
   offerBoard() {
+    this.passedRows = [];
     const run = this.host.lastResult();
     if (!run?.board) return;
     const name = this.boardName();
@@ -426,11 +434,29 @@ export class BoardFlow {
     const top = await this.showResultsBoard(run, mine);
     const place = mine && entry.totalMs <= mine.totalMs ? this.place(top, name, entry.totalMs) : null;
     if (place && this.host.lastResult() === run) this.ui.setBoardStatus(`${this.saved(name)} · ${place}`);
+    if (top && mine && dailyDate(id)) this.dailyPassed(top, mine, same?.totalMs ?? null);
     // the board may already hold a better time under this name (another device, an older post)
     const row = top?.find((e) => e.name === name);
     if (row && this.host.lastResult() === run && mine?.name === name && row.totalMs < entry.totalMs) {
       this.ui.setBoardStatus(`Your best here stays ${formatTime(row.totalMs)} (${name}).`);
     }
+  }
+
+  /**
+   * A daily post: remember who is ahead (the title's "beat your time" alert
+   * compares with it), and cheer whoever this run passed, with a nudge to share.
+   */
+  private dailyPassed(top: ScoreEntry[], mine: { name: string; totalMs: number }, prevMs: number | null) {
+    const trackId = this.host.trackId();
+    save(`dailyahead:${trackId}:${this.host.ruleset()}`, aheadOf(top, mine));
+    // a push when someone passes you: today's board, on the real server only
+    if (this.leaderboard.kind === 'global' && trackId === dailyId(todayUtc())) {
+      void this.push.offer({ trackId, ruleset: this.host.ruleset(), name: mine.name, totalMs: mine.totalMs });
+    }
+    this.passedRows = passed(top, mine, prevMs);
+    if (!this.passedRows.length) return;
+    $('#submit-status').textContent = `You passed ${namesOf(this.passedRows)}! Share it with them.`;
+    $('#results-daily-share').classList.add('primary');
   }
 
   /** "Saved as Bilal" (global) or "Saved on this device as Bilal". */

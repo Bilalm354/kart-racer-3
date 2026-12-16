@@ -26,11 +26,11 @@ export const DAILY_PREFIX = 'daily-';
 const WIDTH = 20;
 const VERGE = 4;
 /** the start straight is at least this long: room to boost */
-const MIN_START_STRAIGHT = 160;
-/** a lap of about 40 s */
-const MIN_LENGTH = 1150;
-const MAX_LENGTH = 1550;
-/** a corner tighter than this (radius, m) is a hairpin; a daily has at most one */
+const MIN_START_STRAIGHT = 120;
+/** a lap of about 40-50 s */
+const MIN_LENGTH = 1450;
+const MAX_LENGTH = 1950;
+/** a corner tighter than this (radius, m) is a hairpin; a daily has one or two */
 const HAIRPIN_RADIUS = 25;
 /** two bits of road further apart along the lap than this must be this far apart in space */
 const SELF_GAP_ALONG = 80;
@@ -58,6 +58,10 @@ const CORNERS: CornerDef[] = [
   { name: 'Stowe-style corner', pieces: [{ turn: 80, r: 45 }] },
   { name: 'Lesmo-style corner', pieces: [{ turn: 90, r: 36 }] },
   { name: 'Becketts-style chicane', pieces: [{ turn: -40, r: 40 }, { straight: 6 }, { turn: 70, r: 38 }] },
+  { name: 'Bus Stop-style chicane', pieces: [{ turn: -55, r: 28 }, { straight: 5 }, { turn: 55, r: 28 }] },
+  { name: 'Corkscrew-style S', pieces: [{ turn: 60, r: 30 }, { straight: 4 }, { turn: -75, r: 28 }] },
+  { name: 'Variante-style chicane', pieces: [{ turn: -45, r: 32 }, { straight: 4 }, { turn: 80, r: 30 }, { straight: 4 }, { turn: -35, r: 40 }] },
+  { name: 'Adelaide-style hairpin', hairpin: true, pieces: [{ turn: 160, r: 18 }] },
 ];
 
 const THEMES = ['meadow', 'canyon', 'jungle', 'alpine'] as const;
@@ -168,32 +172,29 @@ function attempt(seed: number): { layout: TrackPiece[]; corners: { name: string;
   const between = (lo: number, hi: number) => Math.round(lo + rand() * (hi - lo));
   const dir = rand() < 0.5 ? 1 : -1;
   const theme = pick(THEMES);
-  // named corners, no repeats, at most one hairpin, until the loop has nearly come round;
-  // now and then a corner turns against the loop (a right on a left-handed lap)
-  const hairpinAt = rand() < 0.7 ? between(0, 2) : 99;
-  let hairpinDone = false;
+  // 6-9 named corners, no repeats, one or two hairpins, short straights between;
+  // a corner turns against the loop when the turning left can't take it, and now and then anyway
+  const count = between(6, 9);
+  const hairpinSlots = new Set([between(0, count - 2)]);
+  if (rand() < 0.5) hairpinSlots.add(between(0, count - 2));
   const layout: TrackPiece[] = [{ straight: 0 }];
   const corners: { name: string; piece: number }[] = [];
   const used = new Set<CornerDef>();
   const turnOf = (c: CornerDef) => c.pieces.reduce((t, p) => t + ('turn' in p ? p.turn : 0), 0);
   let turned = 0;
-  for (let i = 0; i < 7; i++) {
-    const left = 360 - turned;
-    if (corners.length >= 4 && left < 150) break;
-    const hairpins = i >= hairpinAt && !hairpinDone ? CORNERS.filter((c) => c.hairpin && turnOf(c) < left - 20) : [];
-    const options = hairpins.length ? hairpins : CORNERS.filter((c) => !c.hairpin && !used.has(c));
+  for (let i = 0; i < count; i++) {
+    const options = CORNERS.filter((c) => !!c.hairpin === hairpinSlots.has(i) && !used.has(c));
     if (!options.length) return null;
     const c = pick(options);
     used.add(c);
-    if (c.hairpin) hairpinDone = true;
-    const against = !c.hairpin && turnOf(c) <= 60 && rand() < 0.3 ? -1 : 1;
-    if (turned + against * turnOf(c) > 340) continue;
-    turned += against * turnOf(c);
+    const t = turnOf(c);
+    const room = 340 - turned - (count - 1 - i) * 10;
+    const against = t > room || (Math.abs(t) <= 90 && rand() < 0.3) ? -1 : 1;
+    turned += against * t;
     corners.push({ name: c.name, piece: layout.length });
     layout.push(...c.pieces.map((p) => mirror(p, dir * against)));
-    layout.push({ straight: between(25, 90) });
+    layout.push({ straight: between(12, 45) });
   }
-  if (corners.length < 4) return null;
   // the last corner turns whatever is left to come round to the start heading
   const rest = (dir * 2 * Math.PI - walk(layout).h) * (180 / Math.PI);
   if (rest * dir < 20 || rest * dir > 200) return null;
@@ -235,7 +236,7 @@ export function dailyProblem(def: TrackDef, path = new TrackPath(def)): string |
   tight.forEach((t, i) => {
     if (t && !tight[(i - 1 + tight.length) % tight.length]) hairpins++;
   });
-  if (hairpins > 1) return 'more than one hairpin';
+  if (hairpins < 1 || hairpins > 2) return 'not one or two hairpins';
   // the road never comes near another part of itself
   const n = path.samples.length;
   const along = path.length / n;

@@ -10,7 +10,6 @@ import { LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, liveRuleset, roomSpeed, type L
 import { cleanName } from '../shared/scoreRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { verifyReplay } from '../shared/verifyReplay';
-import { CreatorClient, creatorKey } from '../services/creator';
 import { LIVE_ERRORS, LiveClient, type LiveStatus, type RivalReplay, type RoomView } from '../services/live';
 import type { LivePose } from '../shared/liveProtocol';
 import { RACE_COUNTDOWN_S } from '../sim/replay';
@@ -98,11 +97,6 @@ export class LiveFlow {
   private startSeats: number[] = [];
   /** the race we started is at Easy speed */
   raceEasy = false;
-  private readonly creatorClient = new CreatorClient();
-  /** the game's creator's name, once the server said (for "Invite <name>") */
-  private creatorShownName: string | null = null;
-  /** room codes the creator was already invited to */
-  private invited = new Set<string>();
   /** the "Race starting" banner's ticker */
   private bannerTimer = 0;
 
@@ -370,29 +364,6 @@ export class LiveFlow {
     this.client.course(v.gp ? this.gpCourse() : [this.course(this.nextTrack(v))], speed);
   }
 
-  /** Lobby → Invite <creator>: ping the game's creator with this room's link. */
-  async inviteCreator() {
-    const v = this.view;
-    if (!v || this.invited.has(v.code)) return;
-    this.invited.add(v.code);
-    this.renderLobby(v);
-    this.status('Inviting…');
-    try {
-      const r = await this.creatorClient.invite(v.trackId, v.code, this.host.name() || 'Player');
-      this.creatorShownName = r.creatorName;
-      const who = r.creatorName;
-      this.status(
-        r.ping === 'sent' ? `${who} has been invited! Wait here for up to 10 minutes.`
-        : r.ping === 'limited' ? `${who} was invited recently. Try again in an hour, or share the link with a friend.`
-          : `Couldn't reach ${who} right now. Share the link with a friend instead.`,
-      );
-      if (r.ping !== 'sent') this.invited.delete(v.code);
-    } catch (e) {
-      this.invited.delete(v.code);
-      this.status((e as Error).message || 'Something went wrong');
-    }
-    if (this.view) this.renderLobby(this.view, false);
-  }
 
   /** the track the next race in this room is on (a Grand Prix moves on once a race has points) */
   nextTrack(v: RoomView): string {
@@ -638,14 +609,7 @@ export class LiveFlow {
           standings.appendChild(li);
         });
     }
-    // invite the game's creator while there's a free seat (not from the creator's own device)
-    const inviteBtn = $('#live-invite-creator');
     const seated = v.slots.filter(Boolean).length;
-    const canInvite = seated < LIVE_PLAYERS && !v.creator && creatorKey() === null;
-    inviteBtn.classList.toggle('hidden', !canInvite);
-    inviteBtn.textContent = this.invited.has(v.code) ? 'Invited ✓' : `Invite ${this.creatorShownName ?? 'the creator'}`;
-    inviteBtn.toggleAttribute('disabled', this.invited.has(v.code));
-    if (canInvite && this.creatorShownName === null) void this.loadCreatorName(v.trackId);
     const list = $('#live-players');
     list.innerHTML = '';
     let firstEmpty = true;
@@ -699,7 +663,6 @@ export class LiveFlow {
     ready.disabled = !v.picked;
     const others = v.slots.filter((x, i): x is PublicSlot => !!x && i !== v.you);
     if (!setStatus) return;
-    if (!others.length && this.invited.has(v.code)) return;
     const away = others.find((o) => !o.connected);
     const waiting = others.filter((o) => !o.ready).map((o) => o.name);
     this.status(
@@ -713,18 +676,6 @@ export class LiveFlow {
     );
   }
 
-  private loadingName = false;
-
-  private async loadCreatorName(trackId: string) {
-    if (this.loadingName) return;
-    this.loadingName = true;
-    try {
-      this.creatorShownName = (await this.creatorClient.get(trackId)).name;
-      if (this.view) this.renderLobby(this.view, false);
-    } catch {
-      // no server here: keep "the creator"
-    }
-  }
 
   toggleReady() {
     const v = this.view;

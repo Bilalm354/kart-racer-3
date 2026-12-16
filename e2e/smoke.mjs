@@ -42,10 +42,12 @@ async function startMode(page, mode, { tap = false, track, kind } = {}) {
 /** Title card → kart step → Next: the 2x2 track grid is showing. */
 async function openSetupTracks(page, mode, tap = false) {
   const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
-  await act(`#title [data-action="${mode === 'race' ? 'quick' : 'timetrial'}"]`);
+  // Time Trial lives in Quick Race's setup, behind the track step's mode toggle
+  await act('#title [data-action="quick"]');
   await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
   await act('#setup [data-action="next"]');
   await page.waitForSelector('#setup [data-step="track"]:not(.hidden)');
+  await act(`#setup [data-setup-mode="${mode === 'race' ? 'race' : 'timetrial'}"]`);
 }
 
 /** The Challenges dialog (create, my challenges, race the creator) has no button any more; open it through ?test. */
@@ -423,15 +425,13 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Escape');
   if (await page.isVisible('#settings')) fail('Escape did not close Settings');
 
-  // start a time trial from the keyboard and pause it
-  await page.focus('#title [data-action="timetrial"]');
+  // the title's Daily card goes straight to today's board: start it from the keyboard and pause it
+  await page.focus('#title [data-action="daily"]');
   await page.keyboard.press('Space');
-  await page.waitForSelector('#setup:not(.hidden)');
-  await page.keyboard.press('Enter'); // Next
-  await page.keyboard.press('Enter'); // Next (the remembered track)
   await page.waitForSelector('#setup [data-step="board"]:not(.hidden)');
+  if (!/^daily-/.test(await page.evaluate(() => window.__game.world.def.id))) fail('the Daily card did not load the daily track');
   await page.keyboard.press('Enter'); // Play
-  await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 10000 }).catch(() => fail('Space on Time Trial did not start a race'));
+  await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 10000 }).catch(() => fail('Space on the Daily card did not start a race'));
   await page.waitForTimeout(800);
   const speed = await page.evaluate(() => Math.hypot(window.__game.kart.vx, window.__game.kart.vz));
   if (speed < 3) fail(`the kart did not drive itself after starting from the keyboard (speed ${speed.toFixed(1)})`);
@@ -763,13 +763,7 @@ async function liveRace() {
     const code = (await ada.textContent('#live-meta .live-code')).trim();
     if (!/^[A-Z]{4}$/.test(code)) fail(`no room code in the lobby: "${code}"`);
     await axeScan(ada, 'live lobby');
-    // alone in the lobby: invite the game's creator (dev-api prints the ping)
-    await ada.waitForSelector('#live-invite-creator:not(.hidden)', { timeout: 5000 }).catch(() => fail('no Invite creator button in the live lobby'));
-    await ada.click('#live-invite-creator');
-    await ada.waitForFunction(() => /invited/i.test(document.querySelector('#live-status').textContent), null, { timeout: 10000 })
-      .catch(async () => fail(`invite creator: "${await ada.textContent('#live-status')}"`));
-    if (invites[0]?.liveCode !== code) fail(`the invite didn't carry the room code: ${JSON.stringify(invites)}`);
-    if (!/Invite Bilal|Invited/.test(await ada.textContent('#live-invite-creator'))) fail('the invite button does not name the creator');
+    if (await ada.isVisible('#live-invite-creator')) fail('the Invite creator button is back');
 
     // a live code typed in the Challenge dialog's code box still joins the race
     {
@@ -1060,7 +1054,41 @@ async function allTracksTrial() {
   await browser.close();
 }
 
-// The daily track: the Daily tile → its board (corners, day picker) → a 1-lap race → the share card,
+// Someone beat your posted daily time: the title shows who, Race back opens the day's board and marks it seen.
+async function rivalAlertRun() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await ctx.newPage();
+  const fail = (msg) => errors.push(`rival alert: ${msg}`);
+  page.on('pageerror', (e) => fail(e.message));
+  const row = (name, ms, id) => ({ id, name, totalMs: ms, bestLapMs: ms, createdAt: '2026-12-16T10:00:00Z', mode: 'tt' });
+  await page.route('**/api/creator**', (route) => route.fulfill({ json: { ruleset: 'none', lapMs: null } }));
+  await page.route('**/api/scores**', (route) => route.fulfill({ json: { configured: true, entries: [row('Cy', 27000, 1), row('Ada', 28412, 2), row('Me', 28900, 3)] } }));
+  const today = new Date().toISOString().slice(0, 10);
+  await page.goto(`${base}?test&daily=${today}`);
+  await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 20000 });
+  const key = await page.evaluate(() => `${window.__game.world.def.id}:${window.__game.world.ruleset}`);
+  await page.evaluate((k) => {
+    localStorage.setItem(`kart-racer:posted:${k}`, JSON.stringify({ name: 'Me', totalMs: 28900 }));
+    localStorage.setItem(`kart-racer:dailyahead:${k}`, JSON.stringify(['cy|27000']));
+  }, key);
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#beaten:not(.hidden)', { timeout: 20000 }).catch(() => fail('no alert on the title'));
+  const text = await page.textContent('#beaten-text');
+  if (!/^Ada beat your 0:28\.900 on today's daily\. You're #3 now\.$/.test(text ?? '')) fail(`alert said "${text}"`);
+  await axeScan(page, 'title: rival alert');
+  await page.screenshot({ path: `${out}rival-alert.png` });
+  await page.tap('#beaten [data-action="beaten-race"]');
+  await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 10000 }).catch(() => fail('Race back did not open the board'));
+  const seen = await page.evaluate((k) => localStorage.getItem(`kart-racer:dailyahead:${k}`), key);
+  if (!seen?.includes('ada|28412')) fail(`not marked seen: ${seen}`);
+  await page.evaluate(() => window.__game.toTitle());
+  await page.waitForTimeout(1500);
+  if (await page.isVisible('#beaten')) fail('the alert came back after Race back');
+  await browser.close();
+}
+
+// The daily track: the Daily tile → its board (day picker) → a 1-lap race → the share card,
 // its run verified like the server does; then an archive day from a ?daily= link.
 async function dailyTrackRun() {
   const browser = await chromium.launch({ args: GL_ARGS });
@@ -1073,14 +1101,20 @@ async function dailyTrackRun() {
     // eslint-disable-next-line no-global-assign
     Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [now()])); } static now() { return now(); } };
     Object.defineProperty(navigator, 'share', { value: undefined });
+    // headless answers "denied"; a phone that was never asked says "default"
+    Object.defineProperty(Notification, 'permission', { get: () => 'default' });
   });
   const page = await ctx.newPage();
   const fail = (msg) => errors.push(`daily: ${msg}`);
   page.on('pageerror', (e) => fail(e.message));
   page.on('console', (m) => { if (m.type() === 'error') fail(m.text()); });
   await serveScores(page, 'daily');
+  // push is set up on the server (the browser's own subscribe isn't tried: headless has no push service)
+  await page.route('**/api/push', (route) => route.fulfill({ json: { configured: true, key: 'BPushKeyForTheTest' } }));
   await page.goto(`${base}?test&bot`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+  // the Daily card shows today's track outline
+  await page.waitForSelector('#title-daily-map svg path', { timeout: 10000 }).catch(() => fail('no track map on the Daily card'));
   await openSetupTracks(page, 'timetrial', true);
   if (!(await page.isVisible('#setup [data-choice="daily"]'))) fail('no Daily tile on the Time Trial track step');
   await page.tap('#setup [data-choice="daily"]');
@@ -1090,8 +1124,6 @@ async function dailyTrackRun() {
   const id = await page.evaluate(() => window.__game.world.def.id);
   if (id !== 'daily-2026-12-19') fail(`the Daily tile loaded ${id}`);
   if (!/Daily · 19 Dec/.test(await page.textContent('#setup-title'))) fail(`board title "${await page.textContent('#setup-title')}"`);
-  const corners = await page.textContent('#daily-corners');
-  if (!/^Today: .+-style .+One lap\.$/.test(corners)) fail(`corners "${corners}"`);
   const days = await page.$$eval('#daily-day option', (o) => o.map((x) => x.value));
   if (days.join() !== '2026-12-19,2026-12-18,2026-12-17,2026-12-16') fail(`archive days ${days}`);
   await axeScan(page, 'setup: daily board');
@@ -1099,9 +1131,9 @@ async function dailyTrackRun() {
   await page.tap('#setup [data-action="go"]');
   const st = await page.evaluate(() => ({ mode: window.__game.gameMode, laps: window.__game.race.config.laps }));
   if (st.mode !== 'timetrial' || st.laps !== 1) fail(`race ${JSON.stringify(st)}`);
-  // a corner's name pops up as the kart comes to it
-  await page.waitForFunction(() => /-style/.test(document.querySelector('#toast').textContent) && document.querySelector('#toast').classList.contains('show'), null, { timeout: 30000 })
-    .catch(() => fail('no corner callout while racing'));
+  // no corner names pop up while racing (removed on request)
+  await page.waitForTimeout(8000);
+  if (/-style/.test(await page.textContent('#toast'))) fail('a corner callout showed while racing');
   await page.screenshot({ path: `${out}daily-racing.png` });
   await page.waitForSelector('#results:not(.hidden)', { timeout: 150000 });
   if (!(await page.isVisible('#results-daily-share'))) fail('no Share on the daily results');
@@ -1110,6 +1142,8 @@ async function dailyTrackRun() {
   await page.tap('#submit-form button');
   await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 30000 });
   if (!/^Saved as /.test(await page.textContent('#board-status'))) fail(`submit said "${await page.textContent('#board-status')}"`);
+  // a post on today's daily offers a phone ping when someone beats it
+  await page.waitForSelector('#results-push:not(.hidden)', { timeout: 5000 }).catch(() => fail('no "Tell me if someone beats this" after a daily post'));
   await page.tap('#results-daily-share');
   await page.waitForFunction(() => /Copied/.test(document.querySelector('#toast').textContent), null, { timeout: 5000 }).catch(() => fail('Share did not copy'));
   const card = await page.evaluate(() => navigator.clipboard.readText());
@@ -1123,7 +1157,6 @@ async function dailyTrackRun() {
   await page.goto(`${base}?test&daily=2026-12-17`);
   await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 20000 }).catch(() => fail('?daily= did not open the board'));
   if ((await page.evaluate(() => window.__game.world.def.id)) !== 'daily-2026-12-17') fail('?daily= loaded the wrong day');
-  if (!/^17 Dec: /.test(await page.textContent('#daily-corners'))) fail(`archive corners "${await page.textContent('#daily-corners')}"`);
   // and the day picker switches days
   await page.selectOption('#daily-day', '2026-12-18');
   await page.waitForFunction(() => window.__game.world.def.id === 'daily-2026-12-18', null, { timeout: 5000 }).catch(() => fail('the day picker did not switch'));
@@ -1144,6 +1177,7 @@ async function dailyTrackRun() {
 // ONLY=live (or challenge, or gp, or daily) runs just that part
 const only = process.env.ONLY;
 if (!only || only === 'daily') await dailyTrackRun();
+if (!only || only === 'daily') await rivalAlertRun();
 if (!only) {
   await keyboardAndA11y();
   await resultsNaming();

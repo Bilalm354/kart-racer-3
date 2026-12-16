@@ -26,13 +26,14 @@ describe('daily track generator', () => {
       expect(def.laps).toBe(1);
       expect(layoutPoints(def.layout!).gap, date).toBeLessThan(1);
       expect(dailyProblem(def, path), date).toBeNull();
-      expect(path.length).toBeGreaterThan(1100);
-      expect(path.length).toBeLessThan(1600);
-      expect(t.corners.length).toBeGreaterThanOrEqual(4);
+      expect(path.length).toBeGreaterThan(1400);
+      expect(path.length).toBeLessThan(2000);
+      // busy, never boring: 6-9 named corners (plus the closing one)
+      expect(t.corners.length).toBeGreaterThanOrEqual(6);
       const at = t.corners.map((c) => c.at);
       expect([...at].sort((a, b) => a - b), date).toEqual(at);
       // a long straight to boost on: the start straight
-      expect((def.layout![0] as { straight: number }).straight).toBeGreaterThanOrEqual(160);
+      expect((def.layout![0] as { straight: number }).straight).toBeGreaterThanOrEqual(120);
     }
     // a phone is a few times slower than this; once per day per device
     expect(slowest).toBeLessThan(400);
@@ -57,4 +58,5 @@ describe('daily track generator', () => {
   });
 });
 
-const FROZEN = ['b6741f83', 'dc98797c', '1b46333b'];
+// v2 (busier: 6-9 corners, 1-2 hairpins) replaced v1 on launch day, 2026-12-16, before any older board existed
+const FROZEN = ['50035332', '270c1145', 'ee1b0ae7'];

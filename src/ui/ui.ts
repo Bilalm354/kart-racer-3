@@ -688,6 +688,8 @@ export class UI {
     $('#results-share').classList.toggle('hidden', !share);
     $('#results-daily-share').classList.add('hidden');
     $('#results-daily-share').classList.remove('primary');
+    $('#results-push').classList.add('hidden');
+    $('#push-note').classList.add('hidden');
     const cr = $('#results-creator');
     cr.classList.toggle('hidden', challengeCreator === null);
     if (challengeCreator !== null) cr.textContent = challengeCreator;
@@ -903,8 +905,8 @@ export class UI {
   }
 }
 
-/** A small SVG outline of a track (top-down, start marked). */
-export function miniMap(def: TrackDef): string {
+/** A small SVG outline of a track (top-down, start marked). `bold`: a thicker road, for a long track drawn small. */
+export function miniMap(def: TrackDef, bold = false): string {
   const path = new TrackPath(def, 6);
   const xs = path.samples.map((p) => -p.x);
   const zs = path.samples.map((p) => -p.z);
@@ -915,7 +917,7 @@ export function miniMap(def: TrackDef): string {
   const d = xs.map((x, i) => `${i ? 'L' : 'M'}${(x - minX + pad).toFixed(1)},${(zs[i]! - minZ + pad).toFixed(1)}`).join('') + 'Z';
   const s = path.frameAt(def.startAt * path.length);
   const vb = size + pad * 2;
-  return `<svg viewBox="0 0 ${vb.toFixed(0)} ${vb.toFixed(0)}" aria-hidden="true"><path d="${d}" fill="none" stroke="#2b2f3a" stroke-width="${(def.width * 1.1).toFixed(0)}" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="${(size / 90).toFixed(1)}" stroke-dasharray="${(size / 30).toFixed(0)} ${(size / 30).toFixed(0)}"/><circle cx="${(-s.x - minX + pad).toFixed(1)}" cy="${(-s.z - minZ + pad).toFixed(1)}" r="${(def.width * 0.7).toFixed(0)}" fill="#ffd23f"/></svg>`;
+  return `<svg viewBox="0 0 ${vb.toFixed(0)} ${vb.toFixed(0)}" aria-hidden="true"><path d="${d}" fill="none" stroke="#2b2f3a" stroke-width="${(bold ? size / 11 : def.width * 1.1).toFixed(0)}" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="${(size / 90).toFixed(1)}" stroke-dasharray="${(size / 30).toFixed(0)} ${(size / 30).toFixed(0)}"/><circle cx="${(-s.x - minX + pad).toFixed(1)}" cy="${(-s.z - minZ + pad).toFixed(1)}" r="${(bold ? size / 14 : def.width * 0.7).toFixed(0)}" fill="#ffd23f"${bold ? ` stroke="#2b2f3a" stroke-width="${(size / 60).toFixed(1)}"` : ''}/></svg>`;
 }
 
 export const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
