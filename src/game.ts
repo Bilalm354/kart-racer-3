@@ -5,7 +5,8 @@ import { Sound } from './audio/sound';
 import { Input, isTouchDevice } from './core/input';
 import { ChaseCamera } from './render/chaseCamera';
 import { ItemBoxView } from './render/itemBoxes';
-import { COMBO_PINK, COMBO_PURPLE, DRIFT_COLORS, ParticleSystem, SkidMarks } from './render/effects';
+import { ParticleSystem, SkidMarks } from './render/effects';
+import { RaceEffects } from './render/raceEffects';
 import { KART_COLORS, KartModel, type KartLook, type Livery } from './render/kartModel';
 import { buildScenery, type Scenery } from './render/scenery';
 import { GhostRecorder, ghostSplits, type GhostLap } from './sim/ghost';
@@ -166,6 +167,11 @@ export class Game {
   private readonly sparks = new ParticleSystem(700, true);
   private readonly smoke = new ParticleSystem(400, false);
   private readonly skids = new SkidMarks(1200);
+  private readonly effects = new RaceEffects(this.sparks, this.smoke, this.skids, {
+    cameraPosition: () => this.chase.camera.position,
+    trackDef: () => this.world.def,
+    boxes: () => this.sim.boxes,
+  });
   private readonly input = new Input();
   private readonly sound = new Sound();
   private readonly ui = new UI();
@@ -1518,7 +1524,7 @@ export class Game {
         if (mine) this.onStart(ev.e);
         break;
       case 'item':
-        if (ev.e === 'pickup' && ev.box !== undefined) this.boxBurst(ev.box);
+        if (ev.e === 'pickup' && ev.box !== undefined) this.effects.boxBurst(ev.box);
         if (mine && this.screen === 'race' && ev.e === 'pickup') {
           this.sound.pickup();
           this.boostPrompt(this.sim.player!.items);
@@ -1991,7 +1997,7 @@ export class Game {
       const model = this.models[r.index]!;
       model.update(v, dt, this.time);
       // a practice kart for a seat that isn't on this map stays hidden, effects too
-      if (dt > 0 && model.root.visible) this.emitEffects(r, v, model, dt);
+      if (dt > 0 && model.root.visible) this.effects.emitEffects(r, v, model, dt);
     }
 
     const p = this.player;
@@ -2003,7 +2009,10 @@ export class Game {
     this.world.track.update(this.time);
     this.boxView?.update(this.time, dt, this.chase.camera.position);
     this.world.scenery.update(this.time, this.chase.camera.position);
-    if (dt > 0 && this.celebrate > 0) this.confetti(v, dt);
+    if (dt > 0 && this.celebrate > 0) {
+      this.celebrate = Math.max(0, this.celebrate - dt);
+      this.effects.confetti(v, dt);
+    }
     this.sparks.update(dt, 9);
     this.smoke.update(dt, -1.5);
 
@@ -2119,105 +2128,6 @@ export class Game {
     this.boardGhost.placeTag(on && rung ? rung.name : null, this.chase.camera, this.views[this.player.index]!);
   }
 
-  private emitEffects(racer: Racer, v: KartState, model: KartModel, dt: number) {
-    // Skip particles for karts far from the camera; they'd be a few pixels.
-    const cam = this.chase.camera.position;
-    const far = Math.hypot(v.x - cam.x, v.z - cam.z) > 90;
-    const angle = v.yaw - model.driftAngle;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const toWorld = (lx: number, ly: number, lz: number) => ({
-      x: v.x + lx * cos + lz * sin,
-      y: v.y + ly,
-      z: v.z - lx * sin + lz * cos,
-    });
-    const speed = Math.hypot(v.vx, v.vz);
-    const back = { x: -Math.sin(v.yaw), z: -Math.cos(v.yaw) };
-    const r = Math.random;
-
-    // Drift sparks + tyre marks
-    const drifting = v.driftDir !== 0 && v.grounded;
-    model.rearWheels.forEach((w, i) => {
-      const p = toWorld(w.x, 0.1, w.z);
-      this.skids.add(racer.index * 2 + i, drifting ? p : null);
-      if (!drifting || far) return;
-      const count = Math.round((v.driftLevel > 0 ? 70 : 35) * dt + r() * 0.6);
-      for (let n = 0; n < count; n++) {
-        const vx = back.x * (2 + r() * 3) + (r() - 0.5) * 3;
-        const vz = back.z * (2 + r() * 3) + (r() - 0.5) * 3;
-        if (v.driftLevel > 0) {
-          this.sparks.emit(p.x, p.y + 0.1, p.z, vx, 2 + r() * 3, vz, DRIFT_COLORS[v.driftLevel], 0.22 + r() * 0.12, 0.25 + r() * 0.2);
-        } else {
-          this.smoke.emit(p.x, p.y + 0.2, p.z, vx * 0.4, 0.6 + r(), vz * 0.4, DRIFT_COLORS[0], 0.7 + r() * 0.5, 0.5 + r() * 0.3);
-        }
-      }
-    });
-    if (far) return;
-
-    // Stalled engine: puffs of dark smoke
-    if (v.stallTime > 0) {
-      for (const e of model.exhausts) {
-        if (r() > dt * 14) continue;
-        const p = toWorld(e.x, e.y, e.z - 0.3);
-        this.smoke.emit(p.x, p.y, p.z, back.x * 1.5 + (r() - 0.5), 1 + r(), back.z * 1.5 + (r() - 0.5), STALL_SMOKE, 0.6 + r() * 0.4, 0.7);
-      }
-    }
-
-    // Boost exhaust
-    if (v.boostPower > 0.1) {
-      // x2 / x3 item combos burn pink / purple
-      const color = v.boostStrength > 1.3 ? COMBO_PURPLE : v.boostStrength > 1.1 ? COMBO_PINK : v.boostTime > 0.8 ? DRIFT_COLORS[1] : DRIFT_COLORS[2];
-      for (const e of model.exhausts) {
-        const p = toWorld(e.x, e.y, e.z - 0.6);
-        for (let n = 0; n < 2; n++) {
-          this.sparks.emit(
-            p.x, p.y, p.z,
-            back.x * 6 + (r() - 0.5), (r() - 0.2) * 1.5, back.z * 6 + (r() - 0.5),
-            color, 0.35 + r() * 0.2, 0.18 + r() * 0.1,
-          );
-        }
-      }
-    }
-
-    // Dust off the road
-    if (Math.abs(racer.proj.lateral) > this.world.def.width / 2 + 0.6 && speed > 4) {
-      const dust = this.dust.setHex(this.world.def.palette.dust ?? 0xb9a77a);
-      for (const w of model.rearWheels) {
-        if (r() > speed * dt * 1.2) continue;
-        const p = toWorld(w.x, 0.15, w.z);
-        this.smoke.emit(p.x, p.y, p.z, back.x * 2 + (r() - 0.5), 0.8 + r(), back.z * 2 + (r() - 0.5), dust, 0.9 + r() * 0.5, 0.6);
-      }
-    }
-  }
-
-  private readonly dust = new Color();
-
-  /** A pop of colour where a boost box was taken. */
-  private boxBurst(i: number) {
-    const b = this.sim.boxes[i];
-    if (!b) return;
-    const cam = this.chase.camera.position;
-    if (Math.hypot(b.x - cam.x, b.z - cam.z) > 120) return;
-    const r = Math.random;
-    for (let n = 0; n < 40; n++) {
-      const a = r() * Math.PI * 2;
-      const c = CONFETTI[n % CONFETTI.length]!;
-      this.sparks.emit(b.x, 1.3, b.z, Math.cos(a) * (3 + r() * 5), 2 + r() * 5, Math.sin(a) * (3 + r() * 5), c, 0.3 + r() * 0.2, 0.4 + r() * 0.3);
-    }
-  }
-
-  /** Confetti fountain over the kart for a podium finish. */
-  private confetti(v: KartState, dt: number) {
-    this.celebrate = Math.max(0, this.celebrate - dt);
-    const r = Math.random;
-    const count = Math.round(140 * dt + r());
-    for (let i = 0; i < count; i++) {
-      const c = CONFETTI[Math.floor(r() * CONFETTI.length)]!;
-      const a = r() * Math.PI * 2;
-      this.sparks.emit(v.x, v.y + 2, v.z, Math.cos(a) * (2 + r() * 4), 7 + r() * 6, Math.sin(a) * (2 + r() * 4), c, 0.35 + r() * 0.2, 1.2 + r() * 0.6);
-    }
-  }
-
   private watchPerformance(dt: number) {
     if (this.settings.quality !== 'auto' || dt <= 0) return;
     this.frameTimes.push(dt);
@@ -2235,9 +2145,6 @@ export class Game {
     }
   }
 }
-
-const STALL_SMOKE = new Color(0x55585f);
-const CONFETTI = [0xffd23f, 0xff4d4d, 0x46b4ff, 0x36c275, 0xd36bff, 0xffffff].map((c) => new Color(c));
 
 type FsDoc = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
 type FsEl = HTMLElement & { webkitRequestFullscreen?: () => void };
