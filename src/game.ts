@@ -41,6 +41,8 @@ import { bindMenus, type MenuMode } from './ui/menuBindings';
 import { LiveRaceGlue } from './liveRace';
 import { DriftTip, driftTipText } from './ui/driftTip';
 import { DailyFlow } from './ui/dailyFlow';
+import { namesOf } from './ui/dailyRivals';
+import { RivalAlert } from './ui/rivalAlert';
 import { rulesWith } from './shared/dailyRules';
 import { dailyDate, dailyId, dailyLabel, dailyTrack, isOpenDaily } from './track/daily';
 import { BoardFlow, type FinishedRun } from './ui/boardFlow';
@@ -131,6 +133,7 @@ export class Game {
   private creator!: CreatorFlow;
   private live!: LiveFlow;
   private setup!: SetupFlow;
+  private rivalAlert!: RivalAlert;
   private garage!: Garage;
   /** live races and practice: rivals' poses, results, name tags, spectating */
   private readonly liveGlue: LiveRaceGlue;
@@ -240,6 +243,7 @@ export class Game {
         const top = await this.board.leaderboard.top(trackId, this.world.ruleset, 50);
         return top.length ? top.filter((e) => e.totalMs < totalMs).length + 1 : null;
       },
+      passed: () => namesOf(this.board.passedRows),
     });
     this.loadTrack(this.currentTrackDef());
     const flows = bindMenus(this.ui, {
@@ -284,6 +288,12 @@ export class Game {
     });
     this.garage = flows.garage;
     this.setup = flows.setup;
+    this.rivalAlert = new RivalAlert({
+      top: (id, ruleset, limit) => this.board.leaderboard.top(id, ruleset, limit),
+      openDaily: (date) => this.setup.openDaily(date),
+      toast: (text, ms) => this.ui.toast(text, ms),
+      onTitle: () => this.screen === 'title',
+    });
     this.live = flows.live;
     this.creator = flows.creator;
     this.challenge = flows.challenge;
@@ -533,6 +543,7 @@ export class Game {
     if (this.garage.isOpen) this.garage.close();
     this.ui.show('title');
     $('#title .start-here').classList.toggle('hidden', this.settings.played);
+    if (!BOT) void this.rivalAlert.check();
     this.ui.setRacing(false, this.touch);
     this.ui.showHint(false);
     this.ui.startHint(null);
@@ -626,7 +637,6 @@ export class Game {
     this.liveGridSize = liveStart?.gridSize ?? 2;
     this.liveEasy = !!liveStart?.easy;
     this.driftTip.reset(this.world.path, !this.settings.driftTip && !BOT && !practice);
-    this.dailyFlow.begin(this.world.def.id);
     this.ui.setDriftTip(null);
     this.livePauseMenu = false;
     $('#results-gp').classList.add('hidden');
@@ -772,7 +782,6 @@ export class Game {
       }
       if (this.screen === 'race' && p.race.phase === 'racing') this.checkWrongWay(dt);
       this.updateDriftTip(dt);
-      if (this.screen === 'race' && p.race.phase === 'racing') this.dailyFlow.update(this.sim.progress(p));
       // keep the results list fresh as rivals cross the line
       if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
         this.showRaceResults();
