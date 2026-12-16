@@ -170,13 +170,13 @@ Every finished race posts its 3-lap total (Time Trial, against the bots, or onli
 
 ## Challenges
 
-**Challenge a friend** on a Time Trial's results (or Challenges in the online dialog) creates a 4-letter code on a track (shared with the phone's share sheet as a `?c=CODE` link, or typed in). Everyone who opens it races 3 laps against the leader's whole-run ghost, as often as they like (a per-IP rate limit is the only cap). Best total wins; a tie goes to whoever set it first (`src/shared/challengeRank.ts`, shared by game and server). A challenge is open for 7 days and locked to the ruleset it was made under.
+**Challenge a friend** on a Time Trial's results creates a 4-letter code on a track (shared with the phone's share sheet as a `?c=CODE` link, or typed in). Everyone who opens it races 3 laps against the leader's whole-run ghost, as often as they like (a per-IP rate limit is the only cap). Best total wins; a tie goes to whoever set it first (`src/shared/challengeRank.ts`, shared by game and server). A challenge is open for 7 days and locked to the ruleset it was made under.
 
 Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), and the leader's ghost is recorded by the server from that replay, so neither the time nor the ghost can be faked. Players are a name plus a random device id in localStorage (stored only as a salted hash), no accounts. Locally, `npx tsx scripts/dev-api.ts` serves challenges from memory and `npm run dev` proxies to it.
 
 ## Race the creator
 
-**Challenges → Race the creator** puts you on a track against the best run of the person who made the game: 3 laps, their ghost alongside. Afterwards, **Challenge Bilal** turns your run into a normal challenge (it counts as your first try) and sends the owner a phone push with the link.
+**Race the creator** (in a challenge's All challenges list) puts you on a track against the best run of the person who made the game: 3 laps, their ghost alongside. Afterwards, **Challenge Bilal** turns your run into a normal challenge (it counts as your first try) and sends the owner a phone push with the link.
 
 - The owner's runs come from their own device: opening the game once with `?creator=<CREATOR_KEY>` marks it, and from then on its fastest 3-lap runs (Time Trials, challenge tries, races against itself) are re-simulated by the server and kept per track (`POST /api/creator/ghost`).
 - Pings (`POST /api/creator/challenge`, `src/shared/creatorApi.ts`) need a finished, verified run against the owner's ghost, are limited to one per visitor an hour and 20 a day in total, and stop with `CREATOR_PINGS=off`. The message carries only the name the player typed.

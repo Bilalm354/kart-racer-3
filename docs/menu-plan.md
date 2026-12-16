@@ -14,7 +14,7 @@ Goal: a first-time visitor knows what to play the moment the game opens. Decisio
   - Time Trial: Single track / All tracks, track picker, kart colour, PB, that track's top 10 inline, GO.
   - Remembers last choices, so a returning player just taps GO.
 - Settings (gear) holds everything else: sound, touch steering, ghost, quality, reduce motion, full screen, install, How to play.
-- Challenge button removed from the title. Challenges are offered on Time Trial results ("Challenge a friend", highlighted on a PB) and stay reachable from the online dialog (codes, my challenges, race the creator). `?c=` links still work.
+- Challenge button removed from the title. Challenges are offered on Time Trial results ("Challenge a friend", highlighted on a PB) `?c=` links still work. The online dialog's Challenges section was removed later (too much text); the dialog has no menu entry now.
 - First-run guide: on a first visit the Quick Race card carries a "Start here" badge, Easy is the default.
 
 ## Phase 2: Time Trial leaderboard ghosts
