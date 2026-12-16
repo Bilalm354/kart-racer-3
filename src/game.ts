@@ -41,6 +41,7 @@ import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
 import { ChallengeFlow } from './ui/challengeFlow';
 import { SetupFlow } from './ui/setupFlow';
 import { Garage } from './ui/garage';
+import { fullscreenSupported, isFullscreen, toggleFullscreen } from './ui/fullscreen';
 import { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
 import { LiveFlow, type LiveRaceStart } from './ui/liveFlow';
@@ -2143,31 +2144,5 @@ export class Game {
         this.renderer.shadowMap.enabled = false;
       }
     }
-  }
-}
-
-type FsDoc = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
-type FsEl = HTMLElement & { webkitRequestFullscreen?: () => void };
-
-function fullscreenSupported(): boolean {
-  const d = document as FsDoc;
-  return !!(d.fullscreenEnabled || d.webkitFullscreenEnabled);
-}
-
-function isFullscreen(): boolean {
-  const d = document as FsDoc;
-  return !!(d.fullscreenElement || d.webkitFullscreenElement);
-}
-
-function toggleFullscreen() {
-  const d = document as FsDoc;
-  const el = document.documentElement as FsEl;
-  if (isFullscreen()) {
-    if (d.exitFullscreen) void d.exitFullscreen();
-    else d.webkitExitFullscreen?.();
-  } else if (el.requestFullscreen) {
-    el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-  } else {
-    el.webkitRequestFullscreen?.();
   }
 }
