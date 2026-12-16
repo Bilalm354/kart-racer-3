@@ -7,10 +7,10 @@
 import type { ScoreEntry } from '../services/leaderboard';
 import { formatTime, load, save } from '../services/storage';
 import { dailyRule } from '../shared/dailyRules';
-import { dailyId, todayUtc } from '../track/daily';
+import { dailyId, dailyTrack, todayUtc } from '../track/daily';
 import { beatenText, dailyLink, shareOrCopy } from './dailyFlow';
 import { aheadOf, namesOf, newlyAhead } from './dailyRivals';
-import { $ } from './ui';
+import { $, miniMap } from './ui';
 
 export interface RivalAlertHost {
   top(trackId: string, ruleset: string, limit: number): Promise<ScoreEntry[]>;
@@ -26,6 +26,7 @@ const MIN_GAP = 60_000;
 
 export class RivalAlert {
   private lastCheck = -Infinity;
+  private mapDate = '';
   private shown: { date: string; key: string; ahead: string[]; by: string; myMs: number } | null = null;
 
   constructor(private readonly host: RivalAlertHost) {
@@ -46,6 +47,18 @@ export class RivalAlert {
     $('#title-daily-note').textContent = mine
       ? `Your best today: ${formatTime(mine.totalMs)}. Beat it, then dare your friends.`
       : 'A new track every day. Set a time, then dare your friends.';
+  }
+
+  /** The title's Daily card: today's track outline, so a friend sees it before tapping. */
+  showMap(now = Date.now()) {
+    const date = todayUtc(now);
+    if (date === this.mapDate) return;
+    this.mapDate = date;
+    try {
+      $('#title-daily-map').innerHTML = miniMap(dailyTrack(date).def, true);
+    } catch {
+      $('#title-daily-map').innerHTML = '';
+    }
   }
 
   /** The title screen showed: look at today's board if you posted on it. */

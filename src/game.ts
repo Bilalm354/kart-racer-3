@@ -543,6 +543,7 @@ export class Game {
     if (this.garage.isOpen) this.garage.close();
     this.ui.show('title');
     $('#title .start-here').classList.toggle('hidden', this.settings.played);
+    this.rivalAlert.showMap();
     if (!BOT) void this.rivalAlert.check();
     this.ui.setRacing(false, this.touch);
     this.ui.showHint(false);

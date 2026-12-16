@@ -7,6 +7,8 @@
 import { handleScores, type Db } from '../src/shared/scoresApi.js';
 import { connect } from './_neon.js';
 import { SCORE_MODES, type ScoreMode } from '../src/shared/scoreRules.js';
+import { pusher } from '../src/shared/pushApi.js';
+import { neonPushDb, vapidKeys } from './_pushDb.js';
 
 const asMode = (m: unknown): ScoreMode => (SCORE_MODES as readonly unknown[]).includes(m) ? (m as ScoreMode) : 'tt';
 
@@ -45,6 +47,12 @@ function neonDb(url: string): Db {
       if (!r) return null;
       return { trackId: String(r.track_id), ruleset: String(r.ruleset), mode: asMode(r.mode), lapTimes: (r.lap_ms as number[]).map(Number), replay: r.replay };
     },
+    async bestOf(trackId, ruleset, name) {
+      await ensure();
+      const rows = await sql`select min(total_ms)::int as best from scores where track_id = ${trackId} and ruleset = ${ruleset} and lower(name) = lower(${name})`;
+      const best = rows[0]?.best;
+      return best === null || best === undefined ? null : Number(best);
+    },
     async countSince(ipHash, since) {
       await ensure();
       const rows = await sql`select count(*)::int as n from scores where ip_hash = ${ipHash} and created_at > ${since.toISOString()}`;
@@ -62,6 +70,9 @@ function neonDb(url: string): Db {
 const url = process.env.DATABASE_URL;
 const db = url ? neonDb(url) : null;
 
-const handle = (req: Request) => handleScores(req, db, process.env.SCORES_IP_SALT ?? 'kart-racer-3');
+const keys = vapidKeys();
+const push = url && keys ? pusher(neonPushDb(url), keys) : null;
+
+const handle = (req: Request) => handleScores(req, db, process.env.SCORES_IP_SALT ?? 'kart-racer-3', undefined, push);
 export const GET = handle;
 export const POST = handle;

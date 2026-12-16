@@ -240,6 +240,10 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .mode-card:hover { transform: translateY(-2px); }
 .mode-card:active { transform: translateY(4px); box-shadow: 0 1px 0 #c9cfdb; }
 .mode-card:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+/* today's track outline on the Daily card */
+.mode-card.daily-card { padding-right: 104px; min-height: 100px; justify-content: center; }
+.mode-card .daily-map { position: absolute; right: 12px; top: 50%; width: 84px; height: 84px; transform: translateY(-50%); }
+.mode-card .daily-map svg { width: 100%; height: 100%; display: block; }
 .start-here {
   position: absolute;
   top: -10px;
@@ -257,6 +261,9 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .start-here.hidden { display: none; }
 .link-btn { border: 0; background: none; color: #fff; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; padding: 4px 8px; text-shadow: 0 2px 0 var(--ink); }
 #results .board-rename { color: var(--ink); text-shadow: none; font-size: 0.9em; margin: -2px auto 4px; display: block; }
+#results .results-push { color: var(--ink); text-shadow: none; font-size: 0.95em; font-weight: 800; margin: 0 auto 6px; display: flex; align-items: center; gap: 6px; }
+#results .results-push svg { width: 18px; height: 18px; fill: var(--sun); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+#results .push-note { margin: 0 auto 6px; }
 #results .results-garage { color: var(--ink); text-shadow: none; font-size: 0.9em; margin: 8px auto 0; display: block; }
 .link-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
 /* settings and mute in the top-right corner of the title */
@@ -749,6 +756,8 @@ body.is-touch #hint { display: none !important; }
   .mode-card { padding: 8px 14px; }
   .mode-card b { font-size: 1.1rem; }
   .mode-cards { gap: 8px; }
+  .mode-card.daily-card { min-height: 0; padding-right: 70px; }
+  .mode-card .daily-map { width: 52px; height: 52px; }
   .logo { font-size: 44px; }
   .tagline { font-size: 1rem; margin: 0; }
 }
@@ -996,7 +1005,7 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 #results.mini .panel h2 { font-size: 1.3rem; margin-bottom: 6px; }
 #results.mini .result-total { font-size: 1.4rem; }
 #results.mini #results-podium, #results.mini #results-laps, #results.mini #results-lb, #results.mini #submit-form,
-#results.mini .board-rename, #results.mini #board-status, #results.mini .results-garage { display: none; }
+#results.mini .board-rename, #results.mini #board-status, #results.mini .results-push, #results.mini .push-note, #results.mini .results-garage { display: none; }
 /* results buttons: one column, full width; the yellow one always on top */
 .results-actions { gap: 10px; width: 100%; max-width: 320px; min-width: 0; margin: 4px auto 0; }
 .results-actions .btn { width: 100%; }

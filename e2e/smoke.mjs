@@ -1101,14 +1101,20 @@ async function dailyTrackRun() {
     // eslint-disable-next-line no-global-assign
     Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [now()])); } static now() { return now(); } };
     Object.defineProperty(navigator, 'share', { value: undefined });
+    // headless answers "denied"; a phone that was never asked says "default"
+    Object.defineProperty(Notification, 'permission', { get: () => 'default' });
   });
   const page = await ctx.newPage();
   const fail = (msg) => errors.push(`daily: ${msg}`);
   page.on('pageerror', (e) => fail(e.message));
   page.on('console', (m) => { if (m.type() === 'error') fail(m.text()); });
   await serveScores(page, 'daily');
+  // push is set up on the server (the browser's own subscribe isn't tried: headless has no push service)
+  await page.route('**/api/push', (route) => route.fulfill({ json: { configured: true, key: 'BPushKeyForTheTest' } }));
   await page.goto(`${base}?test&bot`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+  // the Daily card shows today's track outline
+  await page.waitForSelector('#title-daily-map svg path', { timeout: 10000 }).catch(() => fail('no track map on the Daily card'));
   await openSetupTracks(page, 'timetrial', true);
   if (!(await page.isVisible('#setup [data-choice="daily"]'))) fail('no Daily tile on the Time Trial track step');
   await page.tap('#setup [data-choice="daily"]');
@@ -1136,6 +1142,8 @@ async function dailyTrackRun() {
   await page.tap('#submit-form button');
   await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 30000 });
   if (!/^Saved as /.test(await page.textContent('#board-status'))) fail(`submit said "${await page.textContent('#board-status')}"`);
+  // a post on today's daily offers a phone ping when someone beats it
+  await page.waitForSelector('#results-push:not(.hidden)', { timeout: 5000 }).catch(() => fail('no "Tell me if someone beats this" after a daily post'));
   await page.tap('#results-daily-share');
   await page.waitForFunction(() => /Copied/.test(document.querySelector('#toast').textContent), null, { timeout: 5000 }).catch(() => fail('Share did not copy'));
   const card = await page.evaluate(() => navigator.clipboard.readText());

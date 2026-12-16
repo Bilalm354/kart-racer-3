@@ -128,7 +128,7 @@
               <button class="beaten-close" data-action="beaten-close" aria-label="Dismiss">×</button>
             </div>
             <div class="mode-cards">
-              <button class="mode-card primary" data-action="daily"><b>Daily track</b><span id="title-daily-note">A new track every day. Set a time, then dare your friends.</span><em class="start-here hidden">Start here</em></button>
+              <button class="mode-card primary daily-card" data-action="daily"><span id="title-daily-map" class="daily-map"></span><b>Daily track</b><span id="title-daily-note">A new track every day. Set a time, then dare your friends.</span><em class="start-here hidden">Start here</em></button>
               <button class="mode-card" data-action="quick"><b>Quick Race</b><span>AI karts or Time Trial, one track or all of them.</span></button>
               <button class="mode-card" data-action="live-open"><b>Play a friend online</b><span>Send a link, race live, each on your own device.</span></button>
             </div>
@@ -337,6 +337,8 @@
           <p id="board-status" class="status" aria-live="polite"></p>
           <button class="link-btn board-rename hidden" data-action="rename" id="board-rename">Change name</button>
           <p id="submit-status" class="status"></p>
+          <button class="link-btn results-push hidden" id="results-push"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0"/></svg>Tell me if someone beats this</button>
+          <p id="push-note" class="status push-note hidden" aria-live="polite"></p>
           <ol id="results-lb" class="lb compact"></ol>
           <div class="menu results-actions">
             <button class="btn hidden" data-action="tt-challenge" id="results-challenge">Share</button>

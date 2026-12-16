@@ -52,7 +52,7 @@ straights. Decided:
 - "Start here" moves to Daily for first visits. `?daily=` links unchanged.
 - Update AGENTS.md (title screen bullet) and e2e (title cards, setup flow).
 
-## 5. Phone push when someone beats your daily time
+## 5. Phone push when someone beats your daily time (built)
 
 Web Push (service worker + VAPID) without a new runtime dependency if
 possible (aes128gcm + ES256 JWT with node crypto). Ask permission only after a
@@ -60,8 +60,11 @@ daily post ("Tell me if someone beats this?"). New table for subscriptions per
 device + daily; on a POST that passes someone, notify the passed devices
 (rate-limited). iPhone only when installed to the home screen. Secrets:
 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` in Vercel (tell the owner the names).
+Built: today's daily only, once an hour per phone, at most 20 pushes per post;
+the subscriber's own best is read from the board, so a better post later
+counts. Also: today's track outline on the title's Daily card.
 
 ## Handoff prompt
 
-"Read AGENTS.md and docs/daily-main-plan.md, then build the next unfinished
-ticket, one PR each, merging as you go."
+All five tickets are built. Next ideas: a push when you lose #1 on any
+track board; a weekly "your daily streak" summary.
