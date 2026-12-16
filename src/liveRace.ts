@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { KART_COLORS, type KartModel } from './render/kartModel';
+import { KART_COLORS, kartCss, type KartModel } from './render/kartModel';
 import type { ChaseCamera } from './render/chaseCamera';
 import { forwardSpeed, type KartState } from './sim/kartPhysics';
 import type { RaceSim, Racer } from './sim/raceSim';
@@ -12,7 +12,6 @@ import type { LiveFlow, LiveRaceStart } from './ui/liveFlow';
 import { $, type UI } from './ui/ui';
 
 const TAG_POS = new Vector3();
-const cssColor = (i: number) => `#${(KART_COLORS[i]?.body ?? 0xffffff).toString(16).padStart(6, '0')}`;
 
 /** Takes the wheel of a live rival who drops out (ghostly: it can't touch you). */
 const STAND_IN = rivalSpecs('hard', [0])[0]!.ai!;
@@ -416,7 +415,7 @@ export class LiveRaceGlue {
       if (tag.dataset.name !== rv.name) {
         tag.dataset.name = rv.name;
         tag.textContent = rv.name;
-        tag.style.setProperty('--kart', cssColor(rv.racer.spec.color));
+        tag.style.setProperty('--kart', kartCss(rv.racer.spec.color));
       }
       tag.classList.toggle('hidden', !visible);
       if (visible) {

@@ -29,6 +29,9 @@ export const KART_COLORS: KartColors[] = [
   { body: 0xf4f1ea, accent: 0xff4d4d },
 ];
 
+/** A kart colour's body as CSS (name tags, the Garage button, live lobby swatches). */
+export const kartCss = (i: number) => `#${(KART_COLORS[i]?.body ?? 0xffffff).toString(16).padStart(6, '0')}`;
+
 export const LIVERIES = ['none', 'stripes', 'flames'] as const;
 export type Livery = (typeof LIVERIES)[number];
 

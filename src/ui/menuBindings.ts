@@ -1,0 +1,459 @@
+import type { Sound } from '../audio/sound';
+import type { Input, SteerMode } from '../core/input';
+import type { LiveRaceGlue } from '../liveRace';
+import { kartCss, type KartLook, type Livery } from '../render/kartModel';
+import { cleanName } from '../services/leaderboard';
+import { saveSettings, type Settings } from '../services/storage';
+import type { GrandPrix } from '../sim/grandPrix';
+import type { Difficulty } from '../sim/rivals';
+import type { TrialSeries } from '../sim/trialSeries';
+import type { TrackDef } from '../track/tracks';
+import type { BoardFlow } from './boardFlow';
+import { ChallengeFlow } from './challengeFlow';
+import { CreatorFlow } from './creatorFlow';
+import { fullscreenSupported, isFullscreen, toggleFullscreen } from './fullscreen';
+import { Garage } from './garage';
+import { LiveFlow, type LiveRaceStart } from './liveFlow';
+import { SetupFlow } from './setupFlow';
+import { $, type UI, wireRadioGroup } from './ui';
+
+/** What the player is doing in a race (GameMode in game.ts). */
+export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice';
+
+export interface MenuHost {
+  tracks: TrackDef[];
+  touch: boolean;
+  sound: Sound;
+  input: Input;
+  board: BoardFlow;
+  liveGlue: LiveRaceGlue;
+  settings(): Settings;
+  screen(): 'title' | 'race' | 'finished';
+  gameMode(): MenuMode;
+  paused(): boolean;
+  gp(): GrandPrix | null;
+  series(): TrialSeries | null;
+  trackId(): string;
+  reducedMotion(): boolean;
+  kartLook(): KartLook;
+  selectTrack(id: string): void;
+  startRace(mode: MenuMode, liveStart?: LiveRaceStart): void;
+  startGrandPrix(): void;
+  startSeries(): void;
+  restart(): void;
+  toTitle(keepRoom?: boolean): void;
+  setPaused(p: boolean): void;
+  startPractice(map: string): void;
+  /** BOOST / Shift on the grid: the rocket start */
+  pressStart(): void;
+  setupAttract(): void;
+  applyQuality(): void;
+  applyMotion(): void;
+}
+
+/** The menus' flows, built here and kept by Game. */
+export interface MenuFlows {
+  garage: Garage;
+  setup: SetupFlow;
+  live: LiveFlow;
+  creator: CreatorFlow;
+  challenge: ChallengeFlow;
+}
+
+/**
+ * Every DOM listener of the menus: title, setup, pause, settings, results,
+ * the live and challenge dialogs, sound, steering, full screen, the kart editor.
+ * Builds the menu flows and hands them back.
+ */
+export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
+  const { sound, input, board, liveGlue } = host;
+  const settings = host.settings();
+  const f = {} as MenuFlows;
+  /** The title's Garage button wears your kart's colour. */
+  const syncGarageButton = () => {
+    document.querySelectorAll<HTMLElement>('.garage-btn').forEach((b) => b.style.setProperty('--kart', kartCss(settings.kartColor)));
+  };
+
+  document.body.classList.toggle('is-touch', host.touch);
+  input.attachTouch(ui.touch);
+  input.onPause = () => {
+    if (host.screen() === 'race') host.setPaused(!host.paused());
+  };
+  input.onRestart = () => {
+    // a challenge try can't be restarted halfway, only quit
+    if (host.screen() === 'race' && host.gameMode() !== 'challenge' && host.gameMode() !== 'live') host.restart();
+  };
+  input.onStartPress = () => host.pressStart();
+
+  const on = (sel: string, fn: (el: HTMLElement) => void) =>
+    document.querySelectorAll<HTMLElement>(sel).forEach((el) =>
+      el.addEventListener('click', () => {
+        sound.unlock();
+        sound.click();
+        fn(el);
+      }),
+    );
+
+  // one kart editor: the setup screen's kart step and the Garage share it
+  f.garage = new Garage(ui, {
+    kartColor: () => settings.kartColor,
+    kartLook: () => host.kartLook(),
+    editorShown: () => board.syncPlateName(),
+  });
+  on('[data-action="garage"]', () => f.garage.open());
+  on('#garage [data-action="close"]', () => f.garage.close());
+  syncGarageButton();
+
+  // the title's mode cards open the setup screen; Play starts the race
+  f.setup = new SetupFlow(ui, f.garage, {
+    tracks: host.tracks,
+    currentTrackId: () => host.trackId(),
+    selectTrack: (id) => host.selectTrack(id),
+    kind: (mode) => (mode === 'race' ? settings.raceKind : settings.trialKind),
+    setKind: (mode, kind) => {
+      if (mode === 'race') settings.raceKind = kind;
+      else settings.trialKind = kind;
+      saveSettings(settings);
+    },
+    showBoard: () => void board.showBoard(),
+    start: (mode, kind) => {
+      if (kind === 'all') {
+        if (mode === 'race') host.startGrandPrix();
+        else host.startSeries();
+      } else host.startRace(mode);
+    },
+    click: () => {
+      sound.unlock();
+      sound.click();
+    },
+  });
+  on('[data-action="quick"]', () => f.setup.open('race'));
+  on('[data-action="timetrial"]', () => f.setup.open('timetrial'));
+  on('#setup [data-action="go"]', () => f.setup.go());
+  on('#setup [data-action="play"]', () => f.setup.play());
+  on('#setup [data-action="close"]', () => f.setup.close());
+  on('#setup [data-action="next"]', () => f.setup.next());
+  on('#setup [data-action="back"]', () => f.setup.back());
+  on('[data-action="code"]', () => {
+    f.live.open();
+    $('#live-code').focus();
+  });
+  on('[data-action="how"]', () => ui.overlay('how', true));
+  on('#how [data-action="close"]', () => ui.overlay('how', false));
+  on('[data-action="tt-challenge"]', () => void board.challengeFromTrial());
+  on('[data-action="settings"]', () => {
+    $<HTMLInputElement>('#settings-name').value = settings.name;
+    ui.overlay('settings', true);
+  });
+  // results → Change name: Settings with the name box focused
+  on('[data-action="rename"]', () => {
+    $<HTMLInputElement>('#settings-name').value = settings.name;
+    ui.overlay('settings', true);
+    $<HTMLInputElement>('#settings-name').focus();
+  });
+  $('#settings-name').addEventListener('change', () => {
+    const box = $<HTMLInputElement>('#settings-name');
+    const name = cleanName(box.value);
+    box.value = name;
+    // an empty box keeps the old name: clearing it would hand the board back to "Racer 1234"
+    if (!name || name === settings.name) {
+      box.value = settings.name;
+      return;
+    }
+    board.rename(name);
+  });
+  on('#settings [data-action="close"]', () => ui.overlay('settings', false));
+  on('[data-action="resume"]', () => host.setPaused(false));
+  on('[data-action="restart"]', () => host.restart());
+  // practice laps end back in the room's lobby, not on the title
+  on('[data-action="quit"]', () => (host.gameMode() === 'practice' && host.screen() === 'race' ? f.live.endPractice() : host.toTitle()));
+  on('[data-action="again"]', () => {
+    const gp = host.gp();
+    const series = host.series();
+    if (host.gameMode() === 'challenge') f.challenge.raceAgain();
+    else if (host.gameMode() === 'live') f.live.rematch();
+    else if (gp) {
+      if (gp.next()) {
+        host.selectTrack(gp.trackId);
+        host.startRace('race');
+      } else host.startGrandPrix();
+    } else if (series) {
+      if (series.next()) {
+        host.selectTrack(series.trackId);
+        host.startRace('timetrial');
+      } else host.startSeries();
+    } else host.startRace(host.gameMode());
+  });
+  on('[data-action="series-submit"]', () => void board.submitSeries());
+  f.live = new LiveFlow(ui, {
+    tracks: host.tracks,
+    currentTrackId: () => host.trackId(),
+    selectTrack: (id) => host.selectTrack(id),
+    name: () => settings.name,
+    setName: (name) => {
+      settings.name = name;
+      saveSettings(settings);
+    },
+    kartColor: () => settings.kartColor,
+    colorCss: (i) => kartCss(i),
+    tryChallenge: (code) => f.challenge.find(code),
+    startLive: (start) => host.startRace('live', start),
+    roomChanged: () => liveGlue.liveRoomChanged(),
+    rivalPoses: (p, seat, practice) => liveGlue.rivalPoses(p, seat, practice),
+    toast: (t) => ui.toast(t, 3500),
+    idle: () => host.screen() === 'title',
+    toLobby: () => host.toTitle(true),
+    startPractice: (map) => host.startPractice(map),
+    practising: () => (liveGlue.practice && host.screen() === 'race' ? liveGlue.practice.map : null),
+  });
+  on('[data-action="live-open"]', () => {
+    f.challenge.close();
+    if (f.live.inRoom) f.live.rematch(false);
+    else f.live.open();
+  });
+  on('[data-action="live-create"]', () => f.live.create());
+  on('[data-action="live-invite-creator"]', () => void f.live.inviteCreator());
+  on('[data-action="live-lobby"]', () => f.live.rematch(false));
+  on('[data-action="live-ready"]', () => f.live.toggleReady());
+  on('[data-action="live-share"]', () => void f.live.share());
+  on('[data-action="live-track"]', () => f.live.pickTrack(true));
+  on('[data-action="live-track-done"]', () => f.live.pickTrack(false));
+  on('[data-action="live-practice"]', () => f.live.choosePractice(true));
+  on('[data-action="live-practice-back"]', () => f.live.choosePractice(false));
+  on('[data-action="live-practice-end"]', () => f.live.endPractice());
+  on('[data-action="spectate-prev"]', () => liveGlue.watchNext(-1));
+  on('[data-action="spectate-next"]', () => liveGlue.watchNext(1));
+  // while watching: ←/→ or a tap on the race switches kart
+  window.addEventListener('keydown', (e) => {
+    if (liveGlue.watching === null || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    if (e.target instanceof HTMLInputElement) return;
+    e.preventDefault();
+    liveGlue.watchNext(e.key === 'ArrowLeft' ? -1 : 1);
+  });
+  $('#app').addEventListener('pointerdown', (e) => {
+    if (liveGlue.watching !== null && !(e.target as Element).closest('.panel, button')) liveGlue.watchNext(1);
+  });
+  on('#live [data-action="close"]', () => f.live.leave());
+  f.creator = new CreatorFlow(ui, {
+    tracks: host.tracks,
+    selectTrack: (id) => host.selectTrack(id),
+    name: () => settings.name,
+    toast: (t) => ui.toast(t, 3500),
+    openChallenge: (view, note) => {
+      host.toTitle();
+      f.challenge.adopt(view, note);
+    },
+    // on top of the new challenge's lobby, which is there when they leave
+    waitLive: (code, trackId, creatorName) => {
+      f.live.waitForCreator(code, trackId, creatorName);
+    },
+  });
+  f.challenge = new ChallengeFlow(ui, {
+    tracks: host.tracks,
+    currentTrackId: () => host.trackId(),
+    selectTrack: (id) => host.selectTrack(id),
+    name: () => settings.name,
+    setName: (name) => {
+      settings.name = name;
+      saveSettings(settings);
+    },
+    race: () => host.startRace('challenge'),
+    raceCreator: () => host.startRace('creator'),
+    toast: (t) => ui.toast(t, 3500),
+    tryLive: (code, notFound) => f.live.openCode(code, notFound),
+  });
+  on('[data-action="ch-create"]', () => void f.challenge.create());
+  on('[data-action="ch-race"]', () => f.challenge.race());
+  on('[data-action="ch-share"]', () => void f.challenge.share());
+  on('[data-action="ch-back"]', () => f.challenge.back());
+  on('[data-action="cr-race"]', () => void f.challenge.raceCreator((id, status) => f.creator.load(id, status)));
+  on('[data-action="cr-challenge"]', () => void f.creator.challenge());
+  on('#challenge [data-action="close"]', () => f.challenge.close());
+  on('[data-action="menu"]', () => host.toTitle());
+  on('[data-action="fullscreen"]', () => toggleFullscreen());
+  $('#pause-btn').addEventListener('click', () => host.setPaused(true));
+  // Escape closes the info dialogs (in a race it pauses and resumes, see input.ts)
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const top = ui.topDialog();
+    if (top === 'setup') f.setup.back();
+    else if (top === 'garage') f.garage.close();
+    else if (top === 'how' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
+    else if (top === 'live' && !f.live.back()) f.live.leave();
+  });
+  document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
+
+  // Installable app: Chrome/Android offer a prompt we can trigger from the menu.
+  let installPrompt: (Event & { prompt(): Promise<unknown> }) | null = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installPrompt = e as typeof installPrompt;
+    $('[data-action="install"]').classList.remove('hidden');
+  });
+  on('[data-action="install"]', (el) => {
+    void installPrompt?.prompt();
+    installPrompt = null;
+    el.classList.add('hidden');
+  });
+  window.addEventListener('appinstalled', () => $('[data-action="install"]').classList.add('hidden'));
+
+  // Sound: a quick mute everywhere, and a volume per group
+  const groups = ['music', 'engine', 'effects'] as const;
+  for (const g of groups) sound.setVolume(g, settings.volumes[g]);
+  sound.muted = settings.muted;
+  ui.setMuted(settings.muted);
+  on('[data-action="mute"]', () => {
+    settings.muted = !settings.muted;
+    sound.muted = settings.muted;
+    ui.setMuted(settings.muted);
+    saveSettings(settings);
+  });
+  ui.buildSoundSettings(settings.volumes, (g, v) => {
+    settings.volumes[g] = v;
+    sound.setVolume(g, v);
+    // moving a slider up is a clear sign they want sound
+    if (v > 0 && settings.muted) {
+      settings.muted = false;
+      sound.muted = false;
+      ui.setMuted(false);
+    }
+    saveSettings(settings);
+  });
+  sound.playMusic(true);
+
+  // Touch steering style
+  const applySteer = () => {
+    input.configureTouch(settings.steerMode);
+    ui.setSteerSettings(settings.steerMode);
+  };
+  applySteer();
+  const applyBrake = () => {
+    input.showBrake(settings.brakeButton);
+    ui.setToggle('brake', settings.brakeButton);
+  };
+  applyBrake();
+  on('[data-toggle="brake"]', () => {
+    settings.brakeButton = !settings.brakeButton;
+    saveSettings(settings);
+    applyBrake();
+  });
+  on('[data-steer-mode]', (el) => {
+    settings.steerMode = el.dataset.steerMode as SteerMode;
+    saveSettings(settings);
+    applySteer();
+  });
+
+  // Full screen where the browser allows it (not iPhone Safari).
+  const fsOk = fullscreenSupported();
+  document.querySelectorAll<HTMLElement>('.fs-btn').forEach((b) => b.classList.toggle('hidden', !fsOk));
+  const syncFs = () => document.body.classList.toggle('is-fullscreen', isFullscreen());
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+
+  ui.setDifficulty(settings.difficulty);
+  on('[data-difficulty]', (el) => {
+    settings.difficulty = el.dataset.difficulty as Difficulty;
+    ui.setDifficulty(settings.difficulty);
+    saveSettings(settings);
+  });
+
+  const qualityLabel = () => `Quality: ${settings.quality}`;
+  ui.setToggle('ghost', settings.ghost);
+  ui.setToggle('quality', null, qualityLabel());
+  host.applyMotion();
+  on('[data-toggle="ghost"]', () => {
+    settings.ghost = !settings.ghost;
+    ui.setToggle('ghost', settings.ghost);
+    saveSettings(settings);
+  });
+  on('[data-toggle="quality"]', () => {
+    const order: Settings['quality'][] = ['auto', 'high', 'low'];
+    settings.quality = order[(order.indexOf(settings.quality) + 1) % order.length]!;
+    ui.setToggle('quality', null, qualityLabel());
+    saveSettings(settings);
+    host.applyQuality();
+  });
+  on('[data-toggle="motion"]', () => {
+    settings.reduceMotion = !host.reducedMotion();
+    saveSettings(settings);
+    host.applyMotion();
+  });
+  // follow the system setting live, until the player picks one in the menu
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => host.applyMotion());
+
+  ui.buildKartPicker(settings.kartColor, (i) => {
+    sound.unlock();
+    sound.click();
+    settings.kartColor = i;
+    saveSettings(settings);
+    f.garage.refresh();
+    syncGarageButton();
+    // rivals in an online room see the new colour from the next race
+    f.live.setColor(i);
+    if (host.screen() === 'title') host.setupAttract();
+  });
+  const liveries = $('.livery-picker');
+  const syncLivery = () =>
+    liveries.querySelectorAll<HTMLElement>('[data-livery]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.livery === settings.kartLivery)));
+  syncLivery();
+  liveries.querySelectorAll<HTMLElement>('[data-livery]').forEach((b) =>
+    b.addEventListener('click', () => {
+      sound.unlock();
+      sound.click();
+      settings.kartLivery = b.dataset.livery as Livery;
+      saveSettings(settings);
+      syncLivery();
+      f.garage.refresh();
+    }),
+  );
+  const numberBox = $<HTMLInputElement>('#kart-number');
+  numberBox.value = settings.kartNumber === null ? '' : String(settings.kartNumber);
+  numberBox.addEventListener('input', () => {
+    numberBox.value = numberBox.value.replace(/\D/g, '').slice(0, 2);
+    const n = parseInt(numberBox.value, 10);
+    settings.kartNumber = n >= 1 && n <= 99 ? n : null;
+    saveSettings(settings);
+    f.garage.refresh();
+  });
+
+  const plateBtn = $('[data-toggle="plate"]');
+  plateBtn.setAttribute('aria-pressed', String(settings.kartPlate));
+  plateBtn.addEventListener('click', () => {
+    sound.unlock();
+    sound.click();
+    settings.kartPlate = !settings.kartPlate;
+    saveSettings(settings);
+    plateBtn.setAttribute('aria-pressed', String(settings.kartPlate));
+    board.syncPlateName();
+    f.garage.refresh();
+    if (host.screen() === 'title') host.setupAttract();
+    // unnamed: the plate would read "Racer 1234", so offer the name box straight away
+    if (settings.kartPlate && !settings.name) $('#plate-name').focus();
+  });
+  // the plate's name box is the board name, same as Settings
+  const plateName = $<HTMLInputElement>('#plate-name');
+  plateName.addEventListener('change', () => {
+    const name = cleanName(plateName.value);
+    if (!name || name === settings.name) {
+      plateName.value = settings.name;
+      return;
+    }
+    board.rename(name);
+    board.syncPlateName();
+    f.garage.refresh();
+    if (host.screen() === 'title') host.setupAttract();
+  });
+  plateName.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') plateName.blur();
+  });
+
+  $('#submit-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    void board.submitScore();
+  });
+
+  const link = document.querySelector<HTMLAnchorElement>('#source-link');
+  if (link) link.href = 'https://github.com/Bilalm354/kart-racer-3';
+
+  return f;
+}
