@@ -37,9 +37,9 @@ Goal: a first-time visitor knows what to play the moment the game opens. Decisio
 - **Head-to-head stats**: "You 5 - 3 Sam" in the lobby, kept per friend name on each device.
 - **Up to 4 players** per room: grid, protocol and room reducer to N seats. Done (with the track picked only in the room: Single race / Grand Prix toggle there, home is just name + Create / Join).
 
-## Phase 5: daily track (being designed)
+## Phase 5: daily track
 
-- Owner, 2026-12-16: likes the 1-lap sprint, not 5 laps or no boost boxes. One fixed track a day is unclear; a track generated from the date (with constraints) is on the table. Being grilled; this section gets the result.
+- Redesigned with the owner on 2026-12-16: see `docs/daily-track-plan.md`.
 
 ## Setup steps (Dec 2026 grilling)
 
