@@ -296,6 +296,8 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .kart-editor .livery-picker button { padding-left: 0.3em; padding-right: 0.3em; font-size: 0.9rem; }
 .kart-number { display: flex; align-items: center; gap: 10px; font-weight: 900; }
 .kart-number input { width: 4.2em; padding: 8px 10px; border: 2px solid #c9cfdb; border-radius: 12px; font: inherit; font-weight: 900; font-size: 1.1rem; text-align: center; color: var(--ink); background: #fff; }
+.plate-name input { width: 10em; text-align: left; }
+.kart-extras .plate-hint { margin: -4px 0 0; text-align: center; }
 .kart-number input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 #setup h3 + .segmented { margin-bottom: 8px; }
 .setup-step.hidden, .setup-race-only.hidden, .lb-note.hidden, #setup-note.hidden, .lb-tabs.hidden { display: none; }
