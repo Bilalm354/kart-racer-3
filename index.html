@@ -68,6 +68,13 @@
       <div id="callout" aria-live="assertive"></div>
       <div id="start-hint" class="hidden"></div>
       <div id="toast"></div>
+      <div id="live-banner" class="live-banner hidden" role="status"><b>Race starting</b> <span id="live-banner-s">5</span></div>
+      <div id="live-mini" class="live-mini hidden" aria-label="Online race lobby">
+        <span class="live-mini-code" id="live-mini-code"></span>
+        <ol class="live-mini-players" id="live-mini-players" aria-label="Racers"></ol>
+        <button class="btn small primary" data-action="live-ready" id="live-mini-ready">Ready</button>
+        <button class="btn small" data-action="live-practice-end">Lobby</button>
+      </div>
       <div id="hint" class="hidden" aria-label="Keyboard controls">
         <div>Your kart drives itself</div>
         <div><span class="keys"><kbd>↓</kbd></span> brake</div>
@@ -280,6 +287,11 @@
       <div id="results" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="results-title">
         <div class="panel">
           <h2 id="results-title">Finished!</h2>
+          <div id="spectate" class="spectate hidden" role="group" aria-label="Watching a kart still racing">
+            <button class="btn small" data-action="spectate-prev" aria-label="Watch the previous kart">◀</button>
+            <span id="spectate-name" aria-live="polite"></span>
+            <button class="btn small" data-action="spectate-next" aria-label="Watch the next kart">▶</button>
+          </div>
           <div id="results-podium" class="podium hidden" aria-hidden="true"></div>
           <ol id="results-standings" class="standings hidden"></ol>
           <div class="result-total" id="results-total">0:00.000</div>
@@ -395,6 +407,7 @@
           <section class="live-view hidden" data-view="lobby" aria-label="Online race lobby">
             <p class="live-code-label">Room code</p>
             <p id="live-meta" class="ch-meta"></p>
+            <p class="live-pick-note" id="live-pick-note"></p>
             <button class="live-track" id="live-track" data-action="live-track" aria-describedby="live-track-sub">
               <span class="live-track-map" aria-hidden="true"></span>
               <span class="live-track-text"><b id="live-track-name"></b><small id="live-track-sub"></small></span>
@@ -403,10 +416,11 @@
             <ol id="live-players" class="live-players" aria-label="Racers"></ol>
             <ol id="live-gp" class="standings hidden" aria-label="Grand Prix points"></ol>
             <div class="live-actions">
-              <button class="btn primary" data-action="live-ready">Ready</button>
+              <button class="btn primary" data-action="live-ready" id="live-ready">Ready</button>
               <div class="live-secondary">
-                <button class="btn small" data-action="live-share">Invite friends</button>
+                <button class="btn small" data-action="live-share">Invite</button>
                 <button class="btn small" data-action="garage">Garage</button>
+                <button class="btn small" data-action="live-practice">Practice</button>
               </div>
               <button class="btn small hidden" data-action="live-invite-creator" id="live-invite-creator">Invite creator</button>
             </div>
@@ -422,6 +436,13 @@
             </div>
             <div class="menu row">
               <button class="btn primary" data-action="live-track-done">Done</button>
+            </div>
+          </section>
+          <section class="live-view hidden" data-view="practice" aria-label="Practice while you wait">
+            <p class="setting-note">Drive free laps while you wait. Friends on the same map show up too. When everyone is ready, you are pulled to the grid.</p>
+            <div class="track-picker ch-tracks live-practice-maps" role="radiogroup" aria-label="Where to practise"></div>
+            <div class="menu row">
+              <button class="btn" data-action="live-practice-back">Back</button>
             </div>
           </section>
           <p id="live-status" class="status" role="status"></p>

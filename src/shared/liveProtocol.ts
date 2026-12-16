@@ -16,6 +16,8 @@ export const MIN_LIVE_PLAYERS = 2;
 export const ROOM_IDLE_MS = 10 * 60 * 1000;
 /** time between "both ready" and GO: the game's 3 s countdown plus slack for the start message */
 export const START_LEAD_MS = 4500;
+/** everyone ready: a "Race starting" banner this long (anyone can still cancel), then the room's start */
+export const START_DELAY_MS = 5000;
 /** a racer who drops out gets this long to come back before the AI drives for them */
 export const RECONNECT_GRACE_MS = 10_000;
 /** poses are sampled this often, like ghosts ... */
@@ -33,7 +35,8 @@ const MAX_NAME = 16;
 /** kart colours a player can pick (render/kartModel.ts KART_COLORS) */
 const MAX_COLOR = 15;
 
-export type RoomPhase = 'lobby' | 'countdown' | 'racing' | 'done';
+/** 'starting': everyone is ready and the race begins at `startAt` (a banner counts down, nobody is on the grid yet) */
+export type RoomPhase = 'lobby' | 'starting' | 'countdown' | 'racing' | 'done';
 
 export interface PublicSlot {
   name: string;
@@ -45,7 +48,12 @@ export interface PublicSlot {
   finishMs: number | null;
   /** 'left' = quit the race on purpose */
   left: boolean;
+  /** the map they are driving practice laps on while they wait (a track id or PRACTICE_MAP), null if not */
+  practice?: string | null;
 }
+
+/** the small practice-only map (not a race track: no boards, no ruleset) */
+export const PRACTICE_MAP = 'paddock';
 
 /** one race of a room's course: a track and the rules it's raced under */
 export interface CourseTrack {
@@ -74,8 +82,12 @@ export interface LiveGp {
 export type ClientMsg =
   /** first message on every connection: creates the room (with `create`) or joins / rejoins it */
   | { t: 'hello'; name: string; token: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean; gp?: CourseTrack[] } }
-  /** between races: race this track next, or (2+ tracks) a Grand Prix over them */
+  /** between races, from the seat whose pick it is: race this track next, or (2+ tracks) a Grand Prix over them */
   | { t: 'course'; tracks: CourseTrack[] }
+  /** the player changed their kart colour (Garage): rivals see it from the next race */
+  | { t: 'look'; color: number }
+  /** driving practice laps on a map while they wait (null: back in the lobby) */
+  | { t: 'practice'; map: string | null }
   | { t: 'ping'; c: number }
   | { t: 'ready'; ready: boolean }
   | { t: 'finish'; ms: number }
@@ -110,6 +122,12 @@ export type ServerMsg =
       creator: boolean;
       /** a Grand Prix over several tracks, or null for single races */
       gp: LiveGp | null;
+      /** the seat whose turn it is to pick the next track (it rotates by seat after each race or Grand Prix) */
+      picker: number;
+      /** the next race's track is picked: until it is, nobody can ready */
+      picked: boolean;
+      /** phase 'starting': server time everyone is pulled to the grid */
+      startAt: number | null;
       slots: (PublicSlot | null)[];
     }
   | { t: 'pong'; c: number; s: number }
@@ -172,6 +190,11 @@ export function parseClientMsg(text: string): ClientMsg | null {
       const tracks = parseCourse(o.tracks);
       return tracks ? { t: 'course', tracks } : null;
     }
+    case 'look':
+      return Number.isInteger(o.color) && (o.color as number) >= 0 && (o.color as number) <= MAX_COLOR ? { t: 'look', color: o.color as number } : null;
+    case 'practice':
+      if (o.map === null) return { t: 'practice', map: null };
+      return typeof o.map === 'string' && ID_RE.test(o.map) ? { t: 'practice', map: o.map } : null;
     case 'ping':
       return typeof o.c === 'number' && Number.isFinite(o.c) ? { t: 'ping', c: o.c } : null;
     case 'ready':
@@ -219,17 +242,22 @@ export interface LivePose {
  * charge and boost, 3 = as 2 with the sender's seat in the header (rooms of
  * up to 4: the room relays every frame to every other seat).
  */
-const POSE_FIELDS: Record<number, number> = { 1: 8, 2: 12, 3: 12 };
+const POSE_FIELDS: Record<number, number> = { 1: 8, 2: 12, 3: 12, 4: 12 };
 const POSE_VERSION = 3;
+/**
+ * 4 = as 3, from a player on practice laps (times on the room's clock, not
+ * since a GO): kept apart so a practice frame never lands in a race.
+ */
+const PRACTICE_VERSION = 4;
 /** header floats by version: [version, count] or [version, count, seat] */
-const HEADER: Record<number, number> = { 1: 2, 2: 2, 3: 3 };
+const HEADER: Record<number, number> = { 1: 2, 2: 2, 3: 3, 4: 3 };
 
 /** [3, count, seat, then 12 floats per pose] as float32: 3 poses = 156 bytes. */
-export function encodePoses(poses: LivePose[], seat = 0): ArrayBuffer {
+export function encodePoses(poses: LivePose[], seat = 0, practice = false): ArrayBuffer {
   const f = POSE_FIELDS[POSE_VERSION]!;
   const h = HEADER[POSE_VERSION]!;
   const a = new Float32Array(h + poses.length * f);
-  a[0] = POSE_VERSION;
+  a[0] = practice ? PRACTICE_VERSION : POSE_VERSION;
   a[1] = poses.length;
   a[2] = seat;
   poses.forEach((p, i) => {
@@ -242,7 +270,7 @@ export function encodePoses(poses: LivePose[], seat = 0): ArrayBuffer {
 }
 
 /** Decodes a pose frame; `seat` is null for frames from an older game (2-seat rooms only). */
-export function decodeFrame(buf: ArrayBuffer): { seat: number | null; poses: LivePose[] } | null {
+export function decodeFrame(buf: ArrayBuffer): { seat: number | null; poses: LivePose[]; practice: boolean } | null {
   if (buf.byteLength % 4 !== 0 || buf.byteLength < 8 || buf.byteLength > MAX_FRAME_BYTES) return null;
   const a = new Float32Array(buf);
   const n = a[1]!;
@@ -269,7 +297,7 @@ export function decodeFrame(buf: ArrayBuffer): { seat: number | null; poses: Liv
     }
     out.push(pose);
   }
-  return { seat, poses: out };
+  return { seat, poses: out, practice: a[0] === PRACTICE_VERSION };
 }
 
 /** The poses of a frame (any version). */

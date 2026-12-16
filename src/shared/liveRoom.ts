@@ -13,6 +13,7 @@ import {
   LIVE_PLAYERS,
   MIN_LIVE_PLAYERS,
   ROOM_IDLE_MS,
+  START_DELAY_MS,
   START_LEAD_MS,
   RECONNECT_GRACE_MS,
   LIVE_GP_POINTS,
@@ -41,6 +42,12 @@ export interface RoomState {
   creator: boolean;
   /** absent in rooms stored before Grand Prix existed */
   gp?: LiveGp | null;
+  /** whose pick the next track is (see pickerOf); absent in rooms stored before picks rotated */
+  picker?: number;
+  /** the next track is picked (absent = yes, as in older rooms) */
+  picked?: boolean;
+  /** phase 'starting': when the race begins */
+  startAt?: number | null;
   slots: (Slot | null)[];
   touchedAt: number;
 }
@@ -78,12 +85,47 @@ export function roomView(s: RoomState, you: number): ServerMsg {
     goAt: s.goAt,
     creator: s.creator,
     gp: s.gp ?? null,
-    slots: s.slots.map((x) => (x ? { name: x.name, color: x.color ?? null, ready: x.ready, connected: x.connected, finishMs: x.finishMs, left: x.left } : null)),
+    picker: pickerOf(s),
+    picked: isPicked(s),
+    startAt: s.phase === 'starting' ? s.startAt ?? null : null,
+    slots: s.slots.map((x) => (x ? {
+      name: x.name, color: x.color ?? null, ready: x.ready, connected: x.connected, finishMs: x.finishMs, left: x.left, practice: x.practice ?? null,
+    } : null)),
   };
 }
 
-/** Countdown turns into racing once GO has passed; a race nobody finishes ends. */
-function settle(s: RoomState, now: number): boolean {
+/** Between races: the lobby, the results, or the few seconds before a start. */
+const between = (s: RoomState) => s.phase === 'lobby' || s.phase === 'done' || s.phase === 'starting';
+
+const isPicked = (s: RoomState) => s.picked !== false;
+
+/** Halfway through a Grand Prix the tracks are set: no picks until it ends. */
+const midGp = (s: RoomState) => !!s.gp && s.gp.raced > 0 && s.gp.raced < s.gp.tracks.length;
+
+/** The seat whose pick the next track is: `picker`, or the next seat round with someone in it. */
+export function pickerOf(s: RoomState): number {
+  const n = s.slots.length;
+  const base = s.picker ?? 0;
+  for (let k = 0; k < n; k++) {
+    const i = (base + k) % n;
+    const x = s.slots[i];
+    if (x && !x.left) return i;
+  }
+  return 0;
+}
+
+/** When the host must look at the room again without a message: the end of a 'starting' banner. */
+export function nextWake(s: RoomState): number | null {
+  return s.phase === 'starting' ? s.startAt ?? null : null;
+}
+
+/** Starting turns into the countdown at startAt; countdown into racing once GO has passed; a race nobody finishes ends. */
+export function settle(s: RoomState, now: number): boolean {
+  if (s.phase === 'starting' && (s.startAt == null || now >= s.startAt)) {
+    launch(s, s.startAt ?? now);
+    if (now >= s.goAt!) s.phase = 'racing';
+    return true;
+  }
   if (s.phase === 'countdown' && s.goAt !== null && now >= s.goAt) {
     s.phase = 'racing';
     return true;
@@ -136,7 +178,10 @@ function clearGone(s: RoomState, now: number): boolean {
 function endRace(s: RoomState) {
   s.phase = 'done';
   const gp = s.gp;
-  if (!gp || gp.raced > gp.index) return;
+  if (!gp || gp.raced > gp.index) {
+    nextPick(s);
+    return;
+  }
   const order = s.slots
     .map((x, i) => ({ i, ms: x && !x.left ? x.finishMs : null }))
     .filter((r): r is { i: number; ms: number } => r.ms !== null)
@@ -145,6 +190,14 @@ function endRace(s: RoomState) {
   order.forEach((r, place) => (gp.gained[r.i] = LIVE_GP_POINTS[place] ?? 0));
   gp.points = gp.points.map((p, i) => p + (gp.gained[i] ?? 0));
   gp.raced = gp.index + 1;
+  nextPick(s);
+}
+
+/** After a single race, or the last of a Grand Prix: the next seat round picks the next track. */
+function nextPick(s: RoomState) {
+  if (s.gp && s.gp.raced < s.gp.tracks.length) return;
+  s.picker = (pickerOf(s) + 1) % s.slots.length;
+  s.picked = false;
 }
 
 /** Set the track the next race is on. */
@@ -153,11 +206,26 @@ function setTrack(s: RoomState, t: CourseTrack) {
   s.ruleset = t.ruleset;
 }
 
-/** Two or more seated, all of them connected and ready: start a race. */
+/** Two or more seated, all of them connected and ready, the track picked: the "Race starting" banner. */
 function maybeStart(s: RoomState, now: number): boolean {
   clearGone(s, now);
+  if (s.phase === 'starting' || !isPicked(s)) return false;
   const all = s.slots.filter((x): x is Slot => !!x);
   if (all.length < MIN_LIVE_PLAYERS || !all.every((x) => x.connected && x.ready)) return false;
+  s.phase = 'starting';
+  s.startAt = now + START_DELAY_MS;
+  return true;
+}
+
+/** Someone un-readied, left or arrived during the banner: back to the lobby. */
+function cancelStart(s: RoomState) {
+  if (s.phase !== 'starting') return;
+  s.phase = 'lobby';
+  s.startAt = null;
+}
+
+/** The banner ran out: everyone to the grid, GO in START_LEAD_MS. */
+function launch(s: RoomState, at: number) {
   // Grand Prix: on to the next track, or a fresh Grand Prix after the last
   const gp = s.gp;
   if (gp && gp.raced > gp.index) {
@@ -166,13 +234,15 @@ function maybeStart(s: RoomState, now: number): boolean {
     setTrack(s, s.gp!.tracks[s.gp!.index]!);
   }
   s.phase = 'countdown';
-  s.goAt = now + START_LEAD_MS;
-  for (const x of all) {
+  s.startAt = null;
+  s.goAt = at + START_LEAD_MS;
+  for (const x of s.slots) {
+    if (!x) continue;
     x.ready = false;
     x.finishMs = null;
     x.left = false;
+    x.practice = null;
   }
-  return true;
 }
 
 export function handle(code: string, state: RoomState | null, ev: RoomEvent, now: number): RoomResult {
@@ -190,7 +260,11 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
     if (!s || !x) return out({});
     x.connected = false;
     x.droppedAt = now;
-    if (s.phase === 'lobby' || s.phase === 'done') x.ready = false;
+    x.practice = null;
+    if (between(s)) {
+      x.ready = false;
+      cancelStart(s);
+    }
     return out({ state: s, broadcast: true, persist: true });
   }
 
@@ -210,6 +284,10 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
         goAt: null,
         creator: !!msg.create.creator,
         gp: msg.create.gp ? newGp(msg.create.gp) : null,
+        picker: 0,
+        // a room made for a creator race or a Grand Prix comes with its course; otherwise the creator picks first
+        picked: !!msg.create.creator || !!msg.create.gp,
+        startAt: null,
         slots: [seat(msg.name, msg.token, msg.color), ...Array.from({ length: LIVE_PLAYERS - 1 }, () => null)],
         touchedAt: now,
       };
@@ -228,7 +306,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
     }
     if (msg.create) return out({ reply: { t: 'error', error: 'taken' }, drop: true });
     // a seat is free between races: an empty one, or one whose player is long gone
-    if (s.phase === 'lobby' || s.phase === 'done') {
+    if (between(s)) {
       const free = s.slots.findIndex(
         (x) => !x || x.left || (!x.connected && x.droppedAt !== null && now - x.droppedAt > RECONNECT_GRACE_MS),
       );
@@ -236,6 +314,8 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
         s.slots[free] = seat(msg.name, msg.token, msg.color);
         // a new racer doesn't inherit the Grand Prix points of whoever sat here
         if (s.gp) s.gp.points[free] = 0;
+        // a newcomer isn't ready yet: a start counting down waits for them
+        cancelStart(s);
         if (s.phase === 'done') s.phase = 'lobby';
         return out({ state: s, bind: free, broadcast: true, persist: true });
       }
@@ -252,17 +332,33 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
     case 'replay':
       return out({});
     case 'ready': {
-      if (s.phase !== 'lobby' && s.phase !== 'done') return out({});
+      if (!between(s)) return out({});
+      // nobody can ready until the next track is picked
+      if (msg.ready && !isPicked(s)) return out({});
       x.ready = msg.ready;
+      if (!msg.ready) cancelStart(s);
       maybeStart(s, now);
       return out({ state: s, broadcast: true, persist: true });
     }
     case 'course': {
-      // between races only; everyone confirms the new course with Ready again
-      if (s.phase !== 'lobby' && s.phase !== 'done') return out({});
+      // between races, from the seat whose pick it is, never halfway through a Grand Prix;
+      // everyone confirms the new course with Ready again
+      if (!between(s) || ev.slot !== pickerOf(s) || midGp(s)) return out({});
       setTrack(s, msg.tracks[0]!);
       s.gp = msg.tracks.length > 1 ? newGp(msg.tracks) : null;
+      s.picked = true;
+      cancelStart(s);
       for (const o of s.slots) if (o) o.ready = false;
+      return out({ state: s, broadcast: true, persist: true });
+    }
+    case 'look': {
+      if (x.color === msg.color) return out({});
+      x.color = msg.color;
+      return out({ state: s, broadcast: true, persist: true });
+    }
+    case 'practice': {
+      if (!between(s) || (x.practice ?? null) === msg.map) return out({});
+      x.practice = msg.map;
       return out({ state: s, broadcast: true, persist: true });
     }
     case 'finish': {
@@ -272,9 +368,10 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
       return out({ state: s, broadcast: true, persist: true });
     }
     case 'leave': {
-      if (s.phase === 'lobby' || s.phase === 'done') {
+      if (between(s)) {
         s.slots[ev.slot!] = null;
         for (const o of s.slots) if (o) o.ready = false;
+        cancelStart(s);
       } else {
         x.left = true;
         x.connected = false;
