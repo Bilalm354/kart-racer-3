@@ -763,13 +763,7 @@ async function liveRace() {
     const code = (await ada.textContent('#live-meta .live-code')).trim();
     if (!/^[A-Z]{4}$/.test(code)) fail(`no room code in the lobby: "${code}"`);
     await axeScan(ada, 'live lobby');
-    // alone in the lobby: invite the game's creator (dev-api prints the ping)
-    await ada.waitForSelector('#live-invite-creator:not(.hidden)', { timeout: 5000 }).catch(() => fail('no Invite creator button in the live lobby'));
-    await ada.click('#live-invite-creator');
-    await ada.waitForFunction(() => /invited/i.test(document.querySelector('#live-status').textContent), null, { timeout: 10000 })
-      .catch(async () => fail(`invite creator: "${await ada.textContent('#live-status')}"`));
-    if (invites[0]?.liveCode !== code) fail(`the invite didn't carry the room code: ${JSON.stringify(invites)}`);
-    if (!/Invite Bilal|Invited/.test(await ada.textContent('#live-invite-creator'))) fail('the invite button does not name the creator');
+    if (await ada.isVisible('#live-invite-creator')) fail('the Invite creator button is back');
 
     // a live code typed in the Challenge dialog's code box still joins the race
     {

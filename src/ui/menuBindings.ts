@@ -228,7 +228,6 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   });
   on('[data-action="live-go"]', () => f.live.go());
   on('[data-action="live-back"]', () => f.live.leave());
-  on('[data-action="live-invite-creator"]', () => void f.live.inviteCreator());
   on('[data-action="live-lobby"]', () => f.live.rematch(false));
   on('[data-action="live-ready"]', () => f.live.toggleReady());
   on('[data-action="live-share"]', () => void f.live.share());
