@@ -1,0 +1,64 @@
+# DESIGN.md
+
+How Kart Racer 3 looks and feels. The owner loves the current design: **match it, don't reinvent it.** New screens and controls reuse what's here. Tokens live in `:root` in `src/style.css`; the CSS is the source of truth, this file is the why.
+
+## Feel
+
+- **Playful, chunky, toy-like.** Bright sky, sun-yellow, deep navy ink. Heavy rounded type, italic for anything shouted (logo, headings, mode names, place).
+- **Calm menus over a busy world.** The 3D scene (an attract race) is always behind. Menus sit in one panel, never scattered over the scene. The title has three mode cards and nothing else.
+- **One choice per screen.** Setup steps are the same panel size, one decision each, primary button bottom right.
+- **Made for a phone first.** It has to impress someone opening the link on a phone, held upright.
+
+## Tokens
+
+| Token | Value | Use |
+|---|---|---|
+| `--ink` | `#1f2a44` | text on light, hard text shadows, dark fills |
+| `--ink-2` | `#33405f` | secondary text |
+| `--sun` | `#ffd23f` | primary actions, selected state, logo, touch buttons |
+| `--paper` | `#fffaf0` | modal panels |
+| `--blue` | `#46b4ff` | focus ring only |
+| `--red` / `--orange` / `--purple` | `#ff4d4d` / `#ffa02e` / `#d36bff` | drift levels, x2 (pink) / x3 (purple) boost, alerts |
+| page background | `#5fb4ff` | sky, shown before the scene draws |
+| `--font` | Nunito, then system rounded fonts | everything; weights 700 to 900 only |
+
+Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything over the scene: chips, icon buttons, the title panel, HUD bits.
+
+## Components
+
+- **Buttons (`.btn`)**: white, radius 16, weight 900, a solid offset shadow (`0 5px 0 #c9cfdb`) so they look pressable. Hover lifts 2 px, active presses down 4 px and drops the shadow. **Primary** is `--sun` with a `#d69e00` shadow; one primary per screen.
+- **Mode cards**: big white cards, italic name plus one plain line saying what it is.
+- **Chips (`.chip`)**: pill, translucent ink with a white border; selected = sun fill with ink text and a filled dot.
+- **Icon buttons**: 44 px square, radius 14, translucent ink, white stroked SVG (2.6 px, round caps).
+- **Panels (`.panel`)**: paper, ink text, radius 24, centered, italic 2 rem heading. Modals blur what's behind (`.modal`).
+- **Title panel (`.title-main`)**: frosted ink, radius 24, a faint white border; blur only on `pointer: fine` (it costs too much on phones).
+- **Text over the scene**: white with a hard ink drop (`text-shadow: 0 2px 0 var(--ink)`, 3 px for big numbers), never a soft glow.
+- **Touch buttons**: round, sun yellow, ≥ 88 px (104 px on bigger phones), labels in caps. Nothing tappable under 44 px.
+- **Badges/tags**: small pills; the "Start here" tag bobs.
+
+## 3D
+
+- Low-poly, made of primitives in code, no textures or model files. Scenery is `flatShading`; colours come from each track's `palette` (sky, ground, light) in `track/tracks.ts`.
+- Karts: chunky, saturated body + trim pairs (`KART_COLORS`), F1-style helmet. Rivals and ghosts stay plain so the player's kart stands out. Ghosts are see-through: white = yours, gold = a board ghost.
+- Boost colours carry meaning: normal flame, x2 pink, x3 purple, across flame, exhaust, vignette and the button.
+
+## Words
+
+- Short, plain, friendly, second person: "Put my name on it", "Got a code?", "Start here". One line per explanation.
+- Numbers are tabular (`font-variant-numeric: tabular-nums` in the HUD) so times don't jitter.
+- No jargon on screen (no "ruleset", "replay", "seat").
+
+## Motion
+
+- Quick and bouncy: presses 80 ms, cards 120 ms, pops and callouts under a second.
+- Everything decorative turns off under `body.reduce-motion` (and the camera's `reduceMotion`). A pulsing state gets a static outline instead.
+
+## Accessibility
+
+- Focus ring: 3 px `--blue`, offset 3 px, on every control.
+- Modals and radio groups as described in AGENTS.md; every screen passes the axe scan in e2e.
+- Respect safe areas (`--safe-*`) on every edge-anchored element.
+
+## Checking a change
+
+Run the e2e smoke test (AGENTS.md) and look at the screenshots it saves for the screens you touched, on desktop and both phone sizes.

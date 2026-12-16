@@ -11,7 +11,7 @@ export type RoomView = Extract<ServerMsg, { t: 'room' }>;
 export type LiveStatus = 'connecting' | 'open' | 'lost' | 'closed';
 
 /** Where the rooms are: production for the real site, staging for previews, wrangler dev locally. */
-export function liveUrl(): string {
+function liveUrl(): string {
   const env = import.meta.env.VITE_LIVE_URL as string | undefined;
   if (env) return env;
   const host = location.hostname;

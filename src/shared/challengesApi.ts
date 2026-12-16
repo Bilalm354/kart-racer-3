@@ -19,10 +19,10 @@ import { clientIp, hashIp } from './scoresApi.js';
 import { TRACK_RULES } from './trackRules.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
 
-export { CHALLENGE_DAYS, CHALLENGE_LAPS, CODE_LETTERS, MAX_ATTEMPTS, normalizeCode, randomCode } from './challengeRules.js';
+export { CHALLENGE_DAYS, CODE_LETTERS, MAX_ATTEMPTS, normalizeCode, randomCode } from './challengeRules.js';
 const DEVICE_RE = /^[A-Za-z0-9_-]{16,64}$/;
 /** one lap's replay is a third of a time trial's */
-export const MAX_ATTEMPT_BYTES = 50_000;
+const MAX_ATTEMPT_BYTES = 50_000;
 /** creates and attempts together, per IP */
 export const CHALLENGE_RATE_LIMITS = [
   { windowMs: 10 * 60 * 1000, max: 30 },

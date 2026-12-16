@@ -1,7 +1,7 @@
 import { cos, hypot, sin } from './detMath.js';
 import type { WallSegment } from '../track/walls.js';
 
-export const KART_RADIUS = 0.85;
+const KART_RADIUS = 0.85;
 const WALL_HALF_THICKNESS = 0.5;
 const CELL = 8;
 const MAX_SUBSTEP = 0.35;

@@ -45,7 +45,7 @@ export class GhostRecorder {
   }
 }
 
-export function samplesIn(g: GhostLap): number {
+function samplesIn(g: GhostLap): number {
   return Math.floor(g.data.length / FIELDS);
 }
 

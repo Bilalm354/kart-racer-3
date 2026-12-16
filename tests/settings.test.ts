@@ -26,16 +26,7 @@ describe('touch steering settings', () => {
     expect(loadSettings().steerMode).toBe('fixed');
   });
 
-  it('moves settings from before the size option to the fixed stick once', () => {
-    withSaved({ steerMode: 'floating', stickSize: 'medium' });
-    const s = loadSettings();
-    expect(s.steerMode).toBe('fixed');
-    expect('stickSize' in s).toBe(false);
-  });
-
-  it('moves the removed arrows to the fixed stick, keeps a floating stick picked after the change', () => {
-    withSaved({ steerMode: 'dpad', stickSize: 'small' });
-    expect(loadSettings().steerMode).toBe('fixed');
+  it('falls back to the fixed stick for a steering mode that no longer exists', () => {
     withSaved({ steerMode: 'dpad' });
     expect(loadSettings().steerMode).toBe('fixed');
     withSaved({ steerMode: 'floating' });

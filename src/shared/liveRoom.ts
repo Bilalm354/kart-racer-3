@@ -83,7 +83,7 @@ export function roomView(s: RoomState, you: number): ServerMsg {
 }
 
 /** Countdown turns into racing once GO has passed; a race nobody finishes ends. */
-export function settle(s: RoomState, now: number): boolean {
+function settle(s: RoomState, now: number): boolean {
   if (s.phase === 'countdown' && s.goAt !== null && now >= s.goAt) {
     s.phase = 'racing';
     return true;

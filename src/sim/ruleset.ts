@@ -34,7 +34,7 @@ export function rulesetId(def: TrackDef): string {
 }
 
 /** Drive a fixed, simple script round the track and describe where it ended up. */
-export function probe(def: TrackDef): string {
+function probe(def: TrackDef): string {
   const path = new TrackPath(def);
   const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'probe', color: 0, ai: null }], {
     laps: def.laps,
@@ -84,7 +84,7 @@ export function aiRulesetId(def: TrackDef): string {
 }
 
 /** The bots race for 25 s while a scripted player crawls along; where they end up. */
-export function aiProbe(def: TrackDef, difficulty: (typeof DIFFICULTIES)[number]): string {
+function aiProbe(def: TrackDef, difficulty: (typeof DIFFICULTIES)[number]): string {
   const path = new TrackPath(def);
   const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'probe', color: 0, ai: null }, ...rivalSpecs(difficulty, [1, 2, 3])], {
     laps: def.laps,

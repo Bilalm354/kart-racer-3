@@ -35,7 +35,7 @@ export function takeCreatorParam(params: URLSearchParams): boolean {
 
 /** the fastest lap this device has had accepted, per track and rules (skips pointless uploads) */
 const uploadedKey = (trackId: string, ruleset: string) => `creatorLap:${trackId}:${ruleset}`;
-export const uploadedLap = (trackId: string, ruleset: string) => load<number | null>(uploadedKey(trackId, ruleset), null);
+const uploadedLap = (trackId: string, ruleset: string) => load<number | null>(uploadedKey(trackId, ruleset), null);
 
 export type CreatorChallenge = ChallengeView & { ping: PingResult; creatorName: string };
 

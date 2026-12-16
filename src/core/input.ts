@@ -4,13 +4,13 @@ import type { KartInput } from '../sim/kartPhysics';
 export type SteerMode = 'floating' | 'fixed';
 
 /** Joystick diameter (px) and how far the knob travels for full lock. One size, large. */
-export const STICK = { size: 156, range: 70 };
+const STICK = { size: 156, range: 70 };
 
 /**
  * Keyboard controls. Right hand on the arrows drives; the left hand rests
  * on the home row for everything else (Space under the thumb).
  */
-export const KEYS = {
+const KEYS = {
   accel: ['ArrowUp'],
   brake: ['ArrowDown'],
   left: ['ArrowLeft'],
@@ -209,7 +209,7 @@ export class Input {
 }
 
 /** A phone or tablet, where touch is the main way to play. */
-export function isPrimaryTouch(): boolean {
+function isPrimaryTouch(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
 }
 

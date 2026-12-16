@@ -60,7 +60,7 @@ export interface Settings {
   reduceMotion?: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = {
+const DEFAULT_SETTINGS: Settings = {
   muted: true,
   volumes: { music: 0.6, engine: 0.6, effects: 0.9 },
   steerMode: 'fixed',
@@ -82,16 +82,8 @@ export function loadSettings(): Settings {
   const saved = load<Partial<Settings>>('settings', {});
   // settings saved by an older version: they have played before
   const played = saved.played ?? Object.keys(saved).length > 0;
-  // Older versions saved a stick size and had the floating stick as the default:
-  // move them once to the new default, the large fixed stick.
-  const legacy = saved as Partial<Settings> & { stickSize?: unknown };
-  if ('stickSize' in legacy) {
-    if (legacy.steerMode === 'floating') legacy.steerMode = 'fixed';
-    delete legacy.stickSize;
-  }
-  // the arrow buttons were removed: anyone who picked them gets the fixed stick
-  if ((legacy.steerMode as string | undefined) === 'dpad') legacy.steerMode = 'fixed';
-  const out = { ...DEFAULT_SETTINGS, ...legacy, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
+  const out = { ...DEFAULT_SETTINGS, ...saved, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
+  if (out.steerMode !== 'fixed' && out.steerMode !== 'floating') out.steerMode = 'fixed';
   if (!LIVERY_IDS.includes(out.kartLivery)) out.kartLivery = 'none';
   if (typeof out.kartPlate !== 'boolean') out.kartPlate = false;
   if (out.kartNumber !== null && !(Number.isInteger(out.kartNumber) && out.kartNumber >= 1 && out.kartNumber <= 99)) out.kartNumber = null;
@@ -129,7 +121,7 @@ export interface SavedGhost {
 }
 
 /** saved ghosts kept per track (the newest) */
-export const SAVED_GHOSTS = 5;
+const SAVED_GHOSTS = 5;
 
 export function loadSavedGhosts(trackId: string, ruleset: string): SavedGhost[] {
   const list = load<SavedGhost[]>(`ghosts:${trackId}:${ruleset}`, []);

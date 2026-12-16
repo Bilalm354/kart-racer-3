@@ -89,7 +89,7 @@ const AT = [
   4.97687799461593236017e-2, -3.65315727442169155270e-2, 1.62858201153657823623e-2,
 ] as const;
 
-export function atan(x: number): number {
+function atan(x: number): number {
   const neg = x < 0;
   let a = neg ? -x : x;
   let id = -1;
@@ -167,7 +167,7 @@ export function exp(x: number): number {
 }
 
 /** Natural log for x > 0. */
-export function log(x: number): number {
+function log(x: number): number {
   if (!(x > 0)) return x === 0 ? -Infinity : NaN;
   if (x === Infinity) return x;
   // x = m · 2^e with m in [√½, √2)

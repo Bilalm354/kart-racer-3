@@ -55,7 +55,7 @@ export interface TrackDef {
   };
 }
 
-export const MEADOW_LOOP: TrackDef = {
+const MEADOW_LOOP: TrackDef = {
   id: 'meadow-loop',
   name: 'Meadow Loop',
   // A long start straight, a fast sweeper, two hairpins and an S-bend.
@@ -93,7 +93,7 @@ export const MEADOW_LOOP: TrackDef = {
   },
 };
 
-export const DUNE_CANYON: TrackDef = {
+const DUNE_CANYON: TrackDef = {
   id: 'dune-canyon',
   name: 'Dune Canyon',
   // Sunset desert: a chicane, a pair of switchback hairpins and a long run home.
@@ -138,7 +138,7 @@ export const DUNE_CANYON: TrackDef = {
   theme: 'canyon',
 };
 
-export const JUNGLE_RUINS: TrackDef = {
+const JUNGLE_RUINS: TrackDef = {
   id: 'jungle-ruins',
   name: 'Jungle Ruins',
   // The small one: a street-circuit lap through temple ruins, after Monaco.
@@ -198,7 +198,7 @@ export const JUNGLE_RUINS: TrackDef = {
   scenery: { arches: [0.52, 0.575] },
 };
 
-export const ALPINE_PASS: TrackDef = {
+const ALPINE_PASS: TrackDef = {
   id: 'alpine-pass',
   name: 'Alpine Pass',
   // The big one: famous corners from around the world, on a snowy mountain.
