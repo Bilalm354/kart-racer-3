@@ -108,7 +108,7 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
     await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 20000 });
     await page.screenshot({ path: `${out}${name}-results-submitted.png` });
     const status = await page.textContent('#board-status');
-    if (!/Saved to the global/.test(status ?? '')) errors.push(`${name}: submit said "${status}"`);
+    if (!/^Saved as /.test(status ?? '')) errors.push(`${name}: submit said "${status}"`);
     const res = await page.evaluate(() => {
       const r = window.__game.lastResult;
       return r && { totalMs: r.totalMs, lapTimes: r.lapTimes, replayBytes: r.replay ? JSON.stringify(r.replay).length : 0 };
@@ -1105,16 +1105,18 @@ async function dailyTrackRun() {
   await page.screenshot({ path: `${out}daily-racing.png` });
   await page.waitForSelector('#results:not(.hidden)', { timeout: 150000 });
   if (!(await page.isVisible('#results-daily-share'))) fail('no Share on the daily results');
-  if (await page.isVisible('#results-challenge')) fail('Challenge a friend shows on a daily');
+  if (await page.isVisible('#results-challenge')) fail('the Time Trial Share shows on a daily');
   await page.fill('#name-input', 'Bot');
   await page.tap('#submit-form button');
   await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 30000 });
-  if (!/Saved to the global/.test(await page.textContent('#board-status'))) fail(`submit said "${await page.textContent('#board-status')}"`);
+  if (!/^Saved as /.test(await page.textContent('#board-status'))) fail(`submit said "${await page.textContent('#board-status')}"`);
   await page.tap('#results-daily-share');
   await page.waitForFunction(() => /Copied/.test(document.querySelector('#toast').textContent), null, { timeout: 5000 }).catch(() => fail('Share did not copy'));
   const card = await page.evaluate(() => navigator.clipboard.readText());
   console.log('daily share card', JSON.stringify(card));
-  if (!/^Kart Racer daily · 19 Dec: \d:\d\d\.\d{3}/.test(card) || !card.includes('?daily=2026-12-19')) fail(`share card "${card}"`);
+  if (!/^I did today's Kart Racer track in \d:\d\d\.\d{3}.*Think you can beat it\?/.test(card) || !card.includes('?daily=2026-12-19')) fail(`share card "${card}"`);
+  if ((await page.textContent('#results-sub')) !== 'Daily · 19 Dec') fail(`results sub "${await page.textContent('#results-sub')}"`);
+  if (await page.isVisible('#results-laps li')) fail('a 1-lap daily lists its lap');
   await axeScan(page, 'daily results');
   await page.screenshot({ path: `${out}daily-results.png` });
   // an archive day by its link: straight to its board

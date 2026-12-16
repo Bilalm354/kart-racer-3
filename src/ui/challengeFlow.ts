@@ -272,7 +272,7 @@ export class ChallengeFlow {
   }
 
   /**
-   * Time Trial results → Challenge a friend: a new challenge on that track
+   * Time Trial results → Share: a new challenge on that track
    * with this run (3 laps, like every challenge run) as try 1, then the
    * lobby to share it.
    */
@@ -317,8 +317,7 @@ export class ChallengeFlow {
     if (!v) return;
     const url = `${location.origin}/?c=${v.code}`;
     const track = this.host.tracks.find((t) => t.id === v.trackId)?.name ?? 'Kart Racer 3';
-    const best = v.leader ? `Beat ${fmt(v.leader.totalMs)} over 3 laps on ${track}!` : `Race me on ${track}!`;
-    const text = `${best} Kart Racer 3 challenge ${v.code}.`;
+    const text = challengeText(track, v.leader, v.board[0]?.you === true);
     if (navigator.share) {
       try {
         await navigator.share({ title: 'Kart Racer 3 challenge', text, url });
@@ -382,3 +381,10 @@ function message(e: unknown): string {
   return 'Something went wrong';
 }
 
+/** The share message: a dare to beat the leader's 3-lap time. */
+export function challengeText(track: string, leader: { name: string; totalMs: number } | null, youLead: boolean): string {
+  if (!leader) return `Race me on ${track} in Kart Racer 3. 3 laps, best time wins 🏁`;
+  return youLead
+    ? `I did 3 laps of ${track} in ${fmt(leader.totalMs)}. Think you can beat it? 🏁`
+    : `${leader.name} did 3 laps of ${track} in ${fmt(leader.totalMs)}. Think you can beat it? 🏁`;
+}

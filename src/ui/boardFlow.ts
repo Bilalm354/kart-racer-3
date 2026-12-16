@@ -6,6 +6,7 @@ import type { GhostLap } from '../sim/ghost';
 import type { Replay } from '../sim/replay';
 import type { TrialSeries } from '../sim/trialSeries';
 import { ALL_TRACKS, allTracksRuleset } from '../shared/scoreRules';
+import { dailyDate, todayUtc } from '../track/daily';
 import type { TrackDef } from '../track/tracks';
 import type { SetupKind, SetupMode } from './setupFlow';
 import { $, type UI } from './ui';
@@ -194,12 +195,25 @@ export class BoardFlow {
     return p && typeof p.totalMs === 'number' ? { name: p.name, totalMs: p.totalMs } : null;
   }
 
-  /** Under the results: the track's board, your row highlighted. */
+  /** Under the results: #1 and the times either side of yours, each with its gap to you. */
   private async showResultsBoard(run: FinishedRun, mine: { name: string; totalMs: number } | null): Promise<ScoreEntry[] | null> {
-    const top = await this.leaderboard.top(this.host.trackId(), this.host.ruleset(), 8);
+    const top = await this.leaderboard.top(this.host.trackId(), this.host.ruleset(), 50);
     if (this.host.lastResult() !== run) return null;
-    this.ui.renderLeaderboard('#results-lb', top, mine ? { name: mine.name, ms: mine.totalMs } : undefined);
+    const me = mine ? top.findIndex((e) => e.name.toLowerCase() === mine.name.toLowerCase() && e.totalMs === mine.totalMs) : -1;
+    if (me < 0) {
+      this.ui.renderLeaderboard('#results-lb', top.slice(0, 5));
+      return top;
+    }
+    const picks = new Set([0, me - 1, me, me + 1, ...(me === 0 ? [2] : [])].filter((i) => i >= 0 && i < top.length));
+    this.ui.renderNeighbours('#results-lb', [...picks].sort((a, b) => a - b).map((i) => ({ rank: i + 1, entry: top[i]!, me: i === me })), top[me]!.totalMs);
     return top;
+  }
+
+  /** "#3 today" on a daily, "#3" elsewhere; null when your time isn't on the board. */
+  private place(top: ScoreEntry[] | null, name: string, ms: number): string | null {
+    const i = top?.findIndex((e) => e.name.toLowerCase() === name.toLowerCase() && e.totalMs === ms) ?? -1;
+    if (i < 0) return null;
+    return `#${i + 1}${dailyDate(this.host.trackId()) === todayUtc() ? ' today' : ''}`;
   }
 
   /** After each track of an All tracks run: every track's time so far, the total, and what's next. */
@@ -336,14 +350,14 @@ export class BoardFlow {
     });
   }
 
-  /** Time Trial results → Challenge a friend, with this run. */
+  /** Time Trial results → Share, with this run. */
   async challengeFromTrial() {
     const run = this.host.lastResult();
     if (!run) return;
     const input = $<HTMLInputElement>('#name-input');
     const name = cleanName(input.value) || cleanName(this.host.settings().name);
     if (!name) {
-      $('#submit-status').textContent = 'Type your name first, then tap Challenge a friend';
+      $('#submit-status').textContent = 'Type your name first, then tap Share';
       input.focus();
       return;
     }
@@ -399,10 +413,9 @@ export class BoardFlow {
       await this.leaderboard.submit(id, entry);
       mine = { name, totalMs: Math.min(entry.totalMs, same?.totalMs ?? Infinity) };
       save(`posted:${id}:${ruleset}`, mine);
-      const where = this.leaderboard.kind === 'local' ? 'Saved on this device' : 'Saved to the global leaderboard';
       // "Saved" only when the time is this name's new best
       status = entry.totalMs <= mine.totalMs
-        ? `${where} as ${name}: ${formatTime(entry.totalMs)}.`
+        ? `${this.saved(name)}.`
         : `Your best here stays ${formatTime(mine.totalMs)} (${name}).`;
     } catch (e) {
       status = e instanceof ScoreRejected ? e.message : 'Could not save that time';
@@ -411,10 +424,17 @@ export class BoardFlow {
     this.ui.setBoardStatus(status);
     if (this.host.lastResult() !== run) return;
     const top = await this.showResultsBoard(run, mine);
+    const place = mine && entry.totalMs <= mine.totalMs ? this.place(top, name, entry.totalMs) : null;
+    if (place && this.host.lastResult() === run) this.ui.setBoardStatus(`${this.saved(name)} · ${place}`);
     // the board may already hold a better time under this name (another device, an older post)
     const row = top?.find((e) => e.name === name);
     if (row && this.host.lastResult() === run && mine?.name === name && row.totalMs < entry.totalMs) {
       this.ui.setBoardStatus(`Your best here stays ${formatTime(row.totalMs)} (${name}).`);
     }
+  }
+
+  /** "Saved as Bilal" (global) or "Saved on this device as Bilal". */
+  private saved(name: string): string {
+    return this.leaderboard.kind === 'local' ? `Saved on this device as ${name}` : `Saved as ${name}`;
   }
 }

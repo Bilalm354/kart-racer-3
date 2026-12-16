@@ -23,10 +23,11 @@ const CALLOUT_LEAD = 35;
 /** The link that opens a day's board. */
 export const dailyLink = (date: string) => `${location.origin}/?daily=${date}`;
 
-/** "Kart Racer daily · 16 Dec: 0:41.235 (#3 today)" */
+/** "I did today's Kart Racer track in 0:41.235 (#3). Think you can beat it? 🏁" */
 export function shareText(date: string, totalMs: number, rank: number | null): string {
-  const place = rank ? ` (#${rank}${date === todayUtc() ? ' today' : ''})` : '';
-  return `Kart Racer daily · ${dailyLabel(date)}: ${formatTime(totalMs)}${place}`;
+  const day = date === todayUtc() ? "today's Kart Racer track" : `the ${dailyLabel(date)} Kart Racer daily`;
+  const place = rank ? ` (#${rank})` : '';
+  return `I did ${day} in ${formatTime(totalMs)}${place}. Think you can beat it? 🏁`;
 }
 
 export class DailyFlow {
