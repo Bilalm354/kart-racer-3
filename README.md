@@ -2,7 +2,7 @@
 
 **▶ Play: [kart-racer-3.vercel.app](https://kart-racer-3.vercel.app)** (phone or desktop, nothing to install)
 
-A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat three AI rivals, or chase your own ghost in Time Trial. Every race's best lap goes on the global leaderboard by itself, tagged Time Trial, Bots or Online.
+A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat three AI rivals, or chase your own ghost in Time Trial. Every race is 3 laps, and its total goes on the global leaderboard by itself, tagged Time Trial, Bots or Online.
 
 <p align="center">
   <img src="docs/gameplay.webp" alt="A kart drifting through a hairpin with sparks, then boosting down the straight past a rival" width="720">
@@ -164,22 +164,22 @@ Without a database, times are saved on the player's device. To share one leaderb
 2. Optional: add `SCORES_IP_SALT` (any random string) under Settings → Environment Variables.
 3. Redeploy. The API creates its `scores` table itself on first use (`src/shared/schema.ts`, same as `db/migrations/0001_scores.sql`), so there's nothing to run by hand. `GET /api/scores?track=meadow-loop` should return `{"entries":[]}` instead of `{"configured":false,...}`.
 
-The same database holds **challenges** (`challenges` and `challenge_attempts`, `db/migrations/0003_challenges.sql`) and the creator's laps and pings (`db/migrations/0004_creator.sql`), also created on first use.
+The same database holds **challenges** (`challenges` and `challenge_attempts`, `db/migrations/0003_challenges.sql`) and the creator's runs and pings (`db/migrations/0004_creator.sql`; `0006` made both 3 laps), also created on first use.
 
-Every finished race posts its best lap (Time Trial, against the bots, or online) when it beats the player's last one; the board ranks best laps and tags each row with its mode. A bot race is verified by re-running the bots too, and bot laps retire when the AI is retuned (a separate AI fingerprint). The track limits the server checks are generated from the track data (`npx tsx scripts/gen-track-rules.ts`, kept in sync by a test).
+Every finished race posts its 3-lap total (Time Trial, against the bots, or online) when it beats the player's last one; the board ranks totals and tags each row with its mode. A bot race is verified by re-running the bots too, and bot races retire when the AI is retuned (a separate AI fingerprint). Time Trial rows carry a ghost: the whole run, re-simulated from its replay (`GET /api/scores?run=<id>`). The track limits the server checks are generated from the track data (`npx tsx scripts/gen-track-rules.ts`, kept in sync by a test).
 
 ## Challenges
 
-**Challenge a friend** on a Time Trial's results (or Challenges in the online dialog) creates a 4-letter code on a track (shared with the phone's share sheet as a `?c=CODE` link, or typed in). Everyone who opens it gets three tries at one lap from a standing start, racing the leader's ghost. Best single lap wins; a tie goes to the second-best lap, then the third, then whoever set it first (`src/shared/challengeRank.ts`, shared by game and server). A challenge is open for 7 days and locked to the ruleset it was made under.
+**Challenge a friend** on a Time Trial's results (or Challenges in the online dialog) creates a 4-letter code on a track (shared with the phone's share sheet as a `?c=CODE` link, or typed in). Everyone who opens it races 3 laps against the leader's whole-run ghost, as often as they like (a per-IP rate limit is the only cap). Best total wins; a tie goes to whoever set it first (`src/shared/challengeRank.ts`, shared by game and server). A challenge is open for 7 days and locked to the ruleset it was made under.
 
 Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), and the leader's ghost is recorded by the server from that replay, so neither the time nor the ghost can be faked. Players are a name plus a random device id in localStorage (stored only as a salted hash), no accounts. Locally, `npx tsx scripts/dev-api.ts` serves challenges from memory and `npm run dev` proxies to it.
 
 ## Race the creator
 
-**Challenges → Race the creator** puts you on a track against the best lap of the person who made the game: one lap from a standing start, their ghost alongside. Afterwards, **Challenge Bilal** turns your lap into a normal challenge (it counts as your first try) and sends the owner a phone push with the link.
+**Challenges → Race the creator** puts you on a track against the best run of the person who made the game: 3 laps, their ghost alongside. Afterwards, **Challenge Bilal** turns your run into a normal challenge (it counts as your first try) and sends the owner a phone push with the link.
 
-- The owner's laps come from their own device: opening the game once with `?creator=<CREATOR_KEY>` marks it, and from then on its fastest 1-lap runs (challenge tries, races against itself, and the first lap of a Time Trial) are re-simulated by the server and kept per track (`POST /api/creator/ghost`).
-- Pings (`POST /api/creator/challenge`, `src/shared/creatorApi.ts`) need a finished, verified lap against the owner's ghost, are limited to one per visitor an hour and 20 a day in total, and stop with `CREATOR_PINGS=off`. The message carries only the name the player typed.
+- The owner's runs come from their own device: opening the game once with `?creator=<CREATOR_KEY>` marks it, and from then on its fastest 3-lap runs (Time Trials, challenge tries, races against itself) are re-simulated by the server and kept per track (`POST /api/creator/ghost`).
+- Pings (`POST /api/creator/challenge`, `src/shared/creatorApi.ts`) need a finished, verified run against the owner's ghost, are limited to one per visitor an hour and 20 a day in total, and stop with `CREATOR_PINGS=off`. The message carries only the name the player typed.
 - Server env: `CREATOR_KEY` (a long random string) and where pings go: `NTFY_TOPIC` (an [ntfy.sh](https://ntfy.sh) topic: a free push app, no account) and/or `DISCORD_WEBHOOK_URL`. Optional `CREATOR_NAME` (default Bilal) and `CREATOR_PINGS`. `POST /api/creator/test` with the key sends a test ping.
 
 ## Live races
@@ -190,7 +190,7 @@ Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), a
 - At the finish each phone sends its input replay through the room, and the other phones re-simulate it to check the time, the same proof the leaderboard uses.
 - If a rival drops out for 10 seconds, the AI drives their kart to the line and the result says so.
 - Whoever's pick it is chooses a track, or a **live Grand Prix** over every track (10 / 7 / 5 / 3 points). The rival's boosts and drift sparks show as they happen.
-- While you're still racing, a banner says who finished and how far behind you are. Each rival's checked best lap is kept as a ghost you can race in Time Trial, the lobby shows your record against each friend, and there are quick reactions in the lobby and on the results.
+- While you're still racing, a banner says who finished and how far behind you are. Each rival's checked run is kept as a ghost you can race in Time Trial, the lobby shows your record against each friend.
 - Alone in the lobby, **Invite Bilal** pings the game's creator with the room link.
 - After **Challenge Bilal** (from a race against Bilal's ghost or after a Time Trial), the visitor waits in a live room for 10 minutes; the ping (phone push or Discord) carries its link.
 

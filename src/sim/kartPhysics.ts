@@ -344,6 +344,10 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
  * Apply the result of collision resolution: the engine moved us by (mx,my,mz)
  * instead of the desired delta. Speed into walls is removed with a little bounce.
  * Returns how hard we hit, in m/s.
+ *
+ * `softKeep` > 0 (Easy races): a soft barrier. No bounce or scrub; the kart
+ * keeps that share of its speed, turned along the wall, so a glancing hit
+ * costs a little instead of everything.
  */
 export function applyResolvedMovement(
   s: KartState,
@@ -352,6 +356,7 @@ export function applyResolvedMovement(
   grounded: boolean,
   dt: number,
   wallNormal: { x: number; z: number } | null,
+  softKeep = 0,
 ): number {
   s.x += moved.x;
   s.y += moved.y;
@@ -364,7 +369,18 @@ export function applyResolvedMovement(
   const blockedZ = desired.z - moved.z;
   if (wallNormal && hypot(blockedX, blockedZ) > 1e-4) {
     const into = s.vx * wallNormal.x + s.vz * wallNormal.z; // negative when moving into wall
-    if (into < 0) {
+    if (into < 0 && softKeep > 0) {
+      impact = -into;
+      const speed = hypot(s.vx, s.vz);
+      s.vx -= into * wallNormal.x;
+      s.vz -= into * wallNormal.z;
+      const along = hypot(s.vx, s.vz);
+      const keep = Math.max(along, speed * softKeep);
+      if (along > 1e-3) {
+        s.vx *= keep / along;
+        s.vz *= keep / along;
+      }
+    } else if (into < 0) {
       impact = -into;
       const bounce = impact > 6 ? 0.35 : 0.05;
       s.vx -= (1 + bounce) * into * wallNormal.x;

@@ -1,7 +1,7 @@
 /**
  * The Challenge dialog and everything around an attempt that isn't driving:
  * create (pick a track), join by code or link, "My challenges", the lobby
- * (board, tries and time left), sharing, and sending a finished lap to the
+ * (board and time left), sharing, and sending a finished 3-lap run to the
  * server. Game (game.ts) only starts the race and reports the finish.
  */
 import { normalizeCode } from '../shared/challengeRules';
@@ -22,9 +22,9 @@ export interface ChallengeHost {
   selectTrack(id: string): void;
   name(): string;
   setName(name: string): void;
-  /** start a 1-lap attempt on the challenge's (already selected) track */
+  /** start a 3-lap attempt on the challenge's (already selected) track */
   race(): void;
-  /** start a 1-lap run against the creator's ghost on the selected track */
+  /** start a 3-lap run against the creator's ghost on the selected track */
   raceCreator(): void;
   toast(text: string): void;
   /** no challenge has this code: try it as a live race; `notFound` runs if there's none either */
@@ -71,12 +71,9 @@ export class ChallengeFlow {
     return leaderGhost(this.view);
   }
 
-  get leaderLapMs(): number | null {
-    return this.view?.leader?.lapMs ?? null;
-  }
-
-  get attemptsLeft(): number {
-    return this.view ? Math.max(0, this.view.maxAttempts - this.view.mine.length) : 0;
+  /** the leader's 3-lap total, the time to beat */
+  get leaderTotalMs(): number | null {
+    return this.view?.leader?.totalMs ?? null;
   }
 
   /** the track picked in the dialog */
@@ -93,7 +90,7 @@ export class ChallengeFlow {
     $<HTMLElement>('#challenge [data-action="ch-share"]').focus({ preventScroll: true });
   }
 
-  /** Dialog → Race the creator: needs a name (for the challenge after), then the creator's lap. */
+  /** Dialog → Race the creator: needs a name (for the challenge after), then the creator's run. */
   async raceCreator(load: (trackId: string, status: (t: string) => void) => Promise<boolean>) {
     if (!this.takeName()) return;
     if (!(await load(this.createTrack, (t) => this.status(t)))) return;
@@ -235,7 +232,7 @@ export class ChallengeFlow {
     const race = $('#challenge [data-action="ch-race"]');
     const { canRace, note } = this.raceState();
     race.classList.toggle('hidden', !canRace && !this.needsReload());
-    race.textContent = this.needsReload() ? 'Reload' : `Race · try ${v.mine.length + 1} of ${v.maxAttempts}`;
+    race.textContent = this.needsReload() ? 'Reload' : v.mine.length ? 'Race again' : 'Race';
     $('#ch-left').textContent = note;
   }
 
@@ -251,10 +248,9 @@ export class ChallengeFlow {
     if (this.needsReload()) return { canRace: false, note: 'The game was updated. Reload to race this challenge.' };
     if (v.status === 'stale') return { canRace: false, note: 'This challenge used older rules, so it is closed. Start a new one!' };
     if (v.status === 'expired') return { canRace: false, note: 'This challenge has closed.' };
-    if (this.attemptsLeft === 0) return { canRace: false, note: `You've used all ${v.maxAttempts} tries.` };
-    const best = v.mine.length ? ` Your best: ${fmt(Math.min(...v.mine))}.` : '';
-    const goal = v.leader ? ` To beat: ${fmt(v.leader.lapMs)} by ${v.leader.name}.` : ' No laps yet: set the target!';
-    return { canRace: true, note: `${this.attemptsLeft} ${this.attemptsLeft === 1 ? 'try' : 'tries'} left.${best}${goal}` };
+    const best = v.mine.length ? `Your best: ${fmt(Math.min(...v.mine))} (${v.mine.length} ${v.mine.length === 1 ? 'try' : 'tries'}). ` : '';
+    const goal = v.leader ? `To beat: ${fmt(v.leader.totalMs)} by ${v.leader.name}.` : 'No times yet: set the target!';
+    return { canRace: true, note: `${best}${goal}` };
   }
 
   async create() {
@@ -266,7 +262,7 @@ export class ChallengeFlow {
     try {
       this.setView(await this.client.create(this.createTrack, rulesetOf(this.createTrack), name), true);
       this.showLobby();
-      this.status(`Created! Send ${this.view!.code} to your friends, then set your lap.`);
+      this.status(`Created! Send ${this.view!.code} to your friends, then set your time.`);
       $<HTMLElement>('#challenge [data-action="ch-race"]').focus({ preventScroll: true });
     } catch (e) {
       this.status(message(e));
@@ -277,19 +273,19 @@ export class ChallengeFlow {
 
   /**
    * Time Trial results → Challenge a friend: a new challenge on that track
-   * with the run's first lap (from a standing start, like every challenge
-   * lap) as try 1, then the lobby to share it.
+   * with this run (3 laps, like every challenge run) as try 1, then the
+   * lobby to share it.
    */
-  async fromTimeTrial(trackId: string, firstLapMs: number, replay: Replay | undefined, name: string, ready: () => void): Promise<string | null> {
+  async fromTimeTrial(trackId: string, lapTimes: number[], replay: Replay | undefined, name: string, ready: () => void): Promise<string | null> {
     if (this.busy) return null;
     if (!replay) return 'No replay was recorded for this run';
     this.busy = true;
     try {
       const made = await this.client.create(trackId, rulesetOf(trackId), name);
       rememberChallenge(made, true);
-      const v = await this.client.attempt(made.code, made.ruleset, name, firstLapMs, replay);
+      const v = await this.client.attempt(made.code, made.ruleset, name, lapTimes, replay);
       ready();
-      this.adopt(v, `Your first lap, ${fmt(firstLapMs)}, is the time to beat. Send ${v.code} to your friends: 3 tries each, 7 days.`);
+      this.adopt(v, `Your ${fmt(lapTimes.reduce((a, l) => a + l, 0))} is the time to beat. Send ${v.code} to your friends: as many tries as they like, 7 days.`);
       return null;
     } catch (e) {
       return message(e);
@@ -321,8 +317,8 @@ export class ChallengeFlow {
     if (!v) return;
     const url = `${location.origin}/?c=${v.code}`;
     const track = this.host.tracks.find((t) => t.id === v.trackId)?.name ?? 'Kart Racer 3';
-    const best = v.leader ? `Beat ${fmt(v.leader.lapMs)} on ${track}!` : `Race me on ${track}!`;
-    const text = `${best} Kart Racer 3 challenge ${v.code}, 3 tries each.`;
+    const best = v.leader ? `Beat ${fmt(v.leader.totalMs)} over 3 laps on ${track}!` : `Race me on ${track}!`;
+    const text = `${best} Kart Racer 3 challenge ${v.code}.`;
     if (navigator.share) {
       try {
         await navigator.share({ title: 'Kart Racer 3 challenge', text, url });
@@ -340,33 +336,33 @@ export class ChallengeFlow {
   }
 
   /**
-   * A lap is done: show it straight away, send it to be checked, then show
+   * A run is done: show it straight away, send it to be checked, then show
    * the board. Resolves when the server has answered.
    */
-  async finished(lapMs: number, replay: Replay | undefined) {
+  async finished(lapTimes: number[], replay: Replay | undefined) {
     const v = this.view;
     if (!v) return;
+    const totalMs = lapTimes.reduce((a, l) => a + l, 0);
     const n = v.mine.length + 1;
-    const pending = [...v.mine, lapMs];
-    this.ui.showChallengeResults(`Try ${n} of ${v.maxAttempts}`, lapMs, pending, 'Checking your lap…');
+    const pending = [...v.mine, totalMs];
+    this.ui.showChallengeResults(`Try ${n}`, totalMs, pending, 'Checking your run…');
     try {
-      if (!replay) throw new ChallengeError('No replay was recorded for this lap');
-      const next = await this.client.attempt(v.code, v.ruleset, this.host.name(), lapMs, replay);
+      if (!replay) throw new ChallengeError('No replay was recorded for this run');
+      const next = await this.client.attempt(v.code, v.ruleset, this.host.name(), lapTimes, replay);
       this.view = next;
       rememberChallenge(next, false);
       const place = next.board.findIndex((r) => r.you) + 1;
       const lead = place === 1 ? 'You lead!' : `You're ${UI.ordinal(place)} of ${next.board.length}.`;
-      this.ui.fillAttempts('#results-laps', next.mine, lapMs);
+      this.ui.fillAttempts('#results-laps', next.mine, totalMs);
       this.ui.renderChallengeBoard('#results-lb', next.board, 5);
       $('#submit-status').textContent = `Saved. ${lead}`;
       $('#results-badge').textContent = 'New leader!';
-      $('#results-badge').classList.toggle('hidden', !(place === 1 && next.leader?.lapMs === lapMs));
+      $('#results-badge').classList.toggle('hidden', !(place === 1 && next.leader?.totalMs === totalMs));
     } catch (e) {
       $('#submit-status').textContent = message(e);
       this.ui.renderChallengeBoard('#results-lb', v.board, 5);
     }
-    const left = this.attemptsLeft;
-    this.ui.resultButtons(this.raceState().canRace ? `Try again (${left} left)` : null, true);
+    this.ui.resultButtons(this.raceState().canRace ? 'Try again' : null, true);
   }
 
   private status(text: string) {

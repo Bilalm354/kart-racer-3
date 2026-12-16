@@ -1,7 +1,8 @@
 /**
- * Records a lap as a list of poses so it can be replayed as a translucent
- * "ghost" to race against. Samples every few simulation steps and
- * interpolates on playback, which keeps a saved lap down to a few KB.
+ * Records a whole run (every lap, from GO to the line) as a list of poses so
+ * it can be replayed as a translucent "ghost" to race against. Samples every
+ * few simulation steps and interpolates on playback, which keeps a saved run
+ * to some tens of KB.
  */
 import { atan2, cos, sin } from '../core/detMath.js';
 export interface GhostPose {
@@ -12,8 +13,12 @@ export interface GhostPose {
   drift: number;
 }
 
+/** A recorded run (the name is older than whole-run ghosts). */
 export interface GhostLap {
+  /** the run's total */
   lapMs: number;
+  /** each lap's time, for splits against this run (older ghosts have none) */
+  laps?: number[];
   /** seconds between samples */
   interval: number;
   /** flattened [x, y, z, yaw, drift, ...], rounded */
@@ -32,16 +37,16 @@ export class GhostRecorder {
     this.elapsed = 0;
   }
 
-  /** call every simulation step with the time since the lap started */
-  record(lapTime: number, p: GhostPose) {
-    if (lapTime + 1e-9 < this.elapsed) return;
+  /** call every simulation step with the time since GO */
+  record(raceTime: number, p: GhostPose) {
+    if (raceTime + 1e-9 < this.elapsed) return;
     this.elapsed += this.interval;
     const r = (v: number, k = 100) => Math.round(v * k) / k;
     this.data.push(r(p.x), r(p.y), r(p.z), r(p.yaw, 1000), p.drift);
   }
 
-  finish(lapMs: number): GhostLap {
-    return { lapMs, interval: this.interval, data: this.data };
+  finish(totalMs: number, laps?: number[]): GhostLap {
+    return { lapMs: totalMs, ...(laps ? { laps: [...laps] } : {}), interval: this.interval, data: this.data };
   }
 }
 
@@ -49,7 +54,7 @@ export function samplesIn(g: GhostLap): number {
   return Math.floor(g.data.length / FIELDS);
 }
 
-/** Pose at `t` seconds into the lap (holds the last pose after the end). */
+/** Pose at `t` seconds into the run (holds the last pose after the end). */
 export function ghostPoseAt(g: GhostLap, t: number, out: GhostPose): GhostPose {
   const n = samplesIn(g);
   if (n === 0) return out;
@@ -67,4 +72,11 @@ export function ghostPoseAt(g: GhostLap, t: number, out: GhostPose): GhostPose {
   out.yaw = at(i0, 3) + dy * a;
   out.drift = at(i0, 4);
   return out;
+}
+
+/** The run's time at the end of each lap (ms), or null for an old ghost without laps. */
+export function ghostSplits(g: GhostLap | null): number[] | null {
+  if (!g?.laps?.length) return null;
+  let t = 0;
+  return g.laps.map((l) => (t += l));
 }

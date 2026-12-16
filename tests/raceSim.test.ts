@@ -20,7 +20,7 @@ describe.each(TRACKS)('race against rivals on $name', (def) => {
     const sim = new RaceSim(path, walls, pads, [
       { name: 'You', color: 0, ai: null },
       ...rivalSpecs(difficulty, [1, 2, 3]),
-    ], { laps: def.laps, checkpoints: 16, countdown: 3, rubberBand: difficulty === 'easy' });
+    ], { laps: def.laps, checkpoints: 16, countdown: 3, rubberBand: difficulty === 'easy', easy: difficulty === 'easy' });
     const you = sim.racers[0]!;
     let maxLateral = 0;
     for (let i = 0; i < 60 * 300 && sim.racers.some((r) => r.finishTime === null); i++) {
