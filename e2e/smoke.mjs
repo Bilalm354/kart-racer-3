@@ -368,8 +368,18 @@ async function keyboardAndA11y() {
   if ((await page.evaluate(() => window.__game.settings.kartLivery)) !== 'stripes') fail('livery picked in the Garage was not saved');
   await page.click('#garage [data-toggle="plate"]');
   if (!(await page.evaluate(() => window.__game.settings.kartPlate))) fail('name plate toggle was not saved');
+  // unnamed: the plate's name box opens with a nudge and takes focus
+  if (!(await page.isVisible('#plate-name'))) fail('the name plate has no name box');
+  if ((await page.evaluate(() => document.activeElement?.id)) !== 'plate-name') fail('an unnamed plate did not focus its name box');
+  if (!/Racer \d{4}/.test((await page.textContent('#plate-hint')) ?? '')) fail('an unnamed plate gives no nudge');
+  await axeScan(page, 'garage: name plate');
   await page.screenshot({ path: `${out}garage.png` });
+  await page.fill('#plate-name', 'Plato');
+  await page.press('#plate-name', 'Enter');
+  if ((await page.evaluate(() => window.__game.settings.name)) !== 'Plato') fail('the plate name box did not set the board name');
+  if (await page.isVisible('#plate-hint')) fail('the plate nudge stayed after naming');
   await page.click('#garage [data-toggle="plate"]');
+  if (await page.isVisible('#plate-name')) fail('the plate name box stayed with the plate off');
   await page.click('#garage [data-livery="none"]');
   await page.keyboard.press('Escape');
   if (await page.isVisible('#garage')) fail('Escape did not close the Garage');
