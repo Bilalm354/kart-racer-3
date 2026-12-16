@@ -41,8 +41,19 @@ export class RivalAlert {
     $('#beaten [data-action="beaten-close"]').addEventListener('click', () => this.dismiss());
   }
 
+  /** The title's Daily card: your best today, once you have one. */
+  private note(mine: { totalMs: number } | null) {
+    $('#title-daily-note').textContent = mine
+      ? `Your best today: ${formatTime(mine.totalMs)}. Beat it, then dare your friends.`
+      : 'A new track every day. Set a time, then dare your friends.';
+  }
+
   /** The title screen showed: look at today's board if you posted on it. */
   async check(now = Date.now()) {
+    const today = dailyId(todayUtc(now));
+    const rs = dailyRule(today, now)?.ruleset;
+    const posted = rs ? load<{ name: string; totalMs: number } | null>(`posted:${today}:${rs}`, null) : null;
+    this.note(posted && typeof posted.totalMs === 'number' ? posted : null);
     if (this.shown) return;
     if (now - this.lastCheck < MIN_GAP) return;
     const date = todayUtc(now);

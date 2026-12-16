@@ -1,5 +1,6 @@
 import type { TrackDef } from '../track/tracks';
 import { dailyDate, dailyId, todayUtc } from '../track/daily';
+import { load, save } from '../services/storage';
 import { UI, syncRovingTabindex, wireRadioGroup, miniMap } from './ui';
 import type { Garage } from './garage';
 
@@ -38,7 +39,7 @@ const TEXT: Record<SetupMode, { title: string; kartNote: string; all: string; al
     boardNotes: { single: '', all: '' },
   },
   timetrial: {
-    title: 'Time Trial',
+    title: 'Quick Race',
     kartNote: 'Just you, your ghost and the clock.',
     all: 'All tracks',
     allNote: 'Every track, one time',
@@ -85,6 +86,31 @@ export class SetupFlow {
       }),
     );
     wireRadioGroup($('#setup .setup-course'));
+    // Quick Race holds both modes: race the AI or the clock (Time Trial left the title for the Daily card)
+    const modes = $('#setup .setup-mode');
+    modes.querySelectorAll<HTMLElement>('[data-setup-mode]').forEach((b) =>
+      b.addEventListener('click', () => {
+        host.click();
+        this.setMode(b.dataset.setupMode === 'timetrial' ? 'timetrial' : 'race');
+      }),
+    );
+    wireRadioGroup(modes);
+  }
+
+  /** The title's Quick Race: the mode picked last time. */
+  openQuick() {
+    this.open(load<SetupMode>('setupMode', 'race') === 'timetrial' ? 'timetrial' : 'race');
+  }
+
+  /** The track step's Race AI karts / Time Trial toggle. */
+  setMode(mode: SetupMode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    save('setupMode', mode);
+    const daily = dailyDate(this.host.currentTrackId()) !== null;
+    if (daily && mode === 'race') this.host.selectTrack(this.host.savedTrackId());
+    this.choice = this.kind === 'all' ? 'all' : 'track';
+    this.show('track');
   }
 
   open(mode: SetupMode) {
@@ -183,11 +209,11 @@ export class SetupFlow {
     document.querySelectorAll<HTMLElement>('#setup .setup-step').forEach((s) => s.classList.toggle('hidden', s.dataset.step !== step));
     const all = this.kind === 'all';
     let title = t.title;
-    let note = '';
+    let note: string;
     if (step === 'kart') note = t.kartNote;
     else if (step === 'track') {
       title = 'Pick a track';
-      if (race) note = 'You vs 3 AI karts, 3 laps.';
+      note = race ? 'You vs 3 AI karts, 3 laps.' : 'Just you and the clock, 3 laps.';
     }
     else {
       title = all ? t.all : this.host.trackName(this.host.currentTrackId());
@@ -203,6 +229,8 @@ export class SetupFlow {
     $('#setup-all-name').textContent = t.all;
     $('#setup-all-note').textContent = t.allNote;
     $('#setup-play').textContent = race ? 'Play' : 'Next';
+    document.querySelectorAll<HTMLElement>('#setup [data-setup-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.setupMode === this.mode)));
+    syncRovingTabindex($('#setup .setup-mode'));
     this.syncTrack(this.host.currentTrackId());
     this.garage.showInSetup(step === 'kart');
     if (step === 'board') this.host.showBoard();

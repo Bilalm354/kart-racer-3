@@ -8,6 +8,7 @@ import type { GrandPrix } from '../sim/grandPrix';
 import type { Difficulty } from '../sim/rivals';
 import type { TrialSeries } from '../sim/trialSeries';
 import type { TrackDef } from '../track/tracks';
+import { todayUtc } from '../track/daily';
 import type { BoardFlow } from './boardFlow';
 import { ChallengeFlow } from './challengeFlow';
 import { CreatorFlow } from './creatorFlow';
@@ -138,8 +139,8 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
       sound.click();
     },
   });
-  on('[data-action="quick"]', () => f.setup.open('race'));
-  on('[data-action="timetrial"]', () => f.setup.open('timetrial'));
+  on('[data-action="quick"]', () => f.setup.openQuick());
+  on('[data-action="daily"]', () => f.setup.openDaily(todayUtc()));
   on('#setup [data-action="go"]', () => f.setup.go());
   on('#setup [data-action="play"]', () => f.setup.play());
   on('#setup [data-action="close"]', () => f.setup.close());

@@ -287,6 +287,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #garage .panel { width: min(480px, 100%); min-height: min(640px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
 #garage .setting-note { margin: 4px 0 0; }
 #setup .segmented, #garage .segmented { max-width: 340px; margin: 0 auto; background: var(--ink-2); }
+#setup .setup-mode { width: 100%; margin-bottom: 4px; }
 #live .segmented { max-width: 340px; margin: 12px auto 0; background: var(--ink-2); }
 #setup h3 { margin: 12px 0 6px; }
 #setup .setting-note { margin: 8px 0 0; }

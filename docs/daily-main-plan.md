@@ -44,7 +44,7 @@ straights. Decided:
 - Check with `scripts/daily-lab.ts --sim` over a year of dates: corner count,
   hairpins, lap time, drift gain; generation time on a phone.
 
-## 4. Title: Daily, Quick Race, Online
+## 4. Title: Daily, Quick Race, Online (built)
 
 - Daily is the first, biggest card (today's corner count / theme, your rank
   if posted). Tapping it goes straight to today's board step.

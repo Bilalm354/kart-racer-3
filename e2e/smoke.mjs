@@ -42,10 +42,12 @@ async function startMode(page, mode, { tap = false, track, kind } = {}) {
 /** Title card → kart step → Next: the 2x2 track grid is showing. */
 async function openSetupTracks(page, mode, tap = false) {
   const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
-  await act(`#title [data-action="${mode === 'race' ? 'quick' : 'timetrial'}"]`);
+  // Time Trial lives in Quick Race's setup, behind the track step's mode toggle
+  await act('#title [data-action="quick"]');
   await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
   await act('#setup [data-action="next"]');
   await page.waitForSelector('#setup [data-step="track"]:not(.hidden)');
+  await act(`#setup [data-setup-mode="${mode === 'race' ? 'race' : 'timetrial'}"]`);
 }
 
 /** The Challenges dialog (create, my challenges, race the creator) has no button any more; open it through ?test. */
@@ -423,15 +425,13 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Escape');
   if (await page.isVisible('#settings')) fail('Escape did not close Settings');
 
-  // start a time trial from the keyboard and pause it
-  await page.focus('#title [data-action="timetrial"]');
+  // the title's Daily card goes straight to today's board: start it from the keyboard and pause it
+  await page.focus('#title [data-action="daily"]');
   await page.keyboard.press('Space');
-  await page.waitForSelector('#setup:not(.hidden)');
-  await page.keyboard.press('Enter'); // Next
-  await page.keyboard.press('Enter'); // Next (the remembered track)
   await page.waitForSelector('#setup [data-step="board"]:not(.hidden)');
+  if (!/^daily-/.test(await page.evaluate(() => window.__game.world.def.id))) fail('the Daily card did not load the daily track');
   await page.keyboard.press('Enter'); // Play
-  await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 10000 }).catch(() => fail('Space on Time Trial did not start a race'));
+  await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 10000 }).catch(() => fail('Space on the Daily card did not start a race'));
   await page.waitForTimeout(800);
   const speed = await page.evaluate(() => Math.hypot(window.__game.kart.vx, window.__game.kart.vz));
   if (speed < 3) fail(`the kart did not drive itself after starting from the keyboard (speed ${speed.toFixed(1)})`);
