@@ -637,7 +637,6 @@ export class Game {
     this.liveGridSize = liveStart?.gridSize ?? 2;
     this.liveEasy = !!liveStart?.easy;
     this.driftTip.reset(this.world.path, !this.settings.driftTip && !BOT && !practice);
-    this.dailyFlow.begin(this.world.def.id);
     this.ui.setDriftTip(null);
     this.livePauseMenu = false;
     $('#results-gp').classList.add('hidden');
@@ -783,7 +782,6 @@ export class Game {
       }
       if (this.screen === 'race' && p.race.phase === 'racing') this.checkWrongWay(dt);
       this.updateDriftTip(dt);
-      if (this.screen === 'race' && p.race.phase === 'racing') this.dailyFlow.update(this.sim.progress(p));
       // keep the results list fresh as rivals cross the line
       if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
         this.showRaceResults();
