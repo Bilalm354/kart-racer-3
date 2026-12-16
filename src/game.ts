@@ -464,8 +464,7 @@ export class Game {
     on('#setup [data-action="next"]', () => this.setup.next());
     on('#setup [data-action="back"]', () => this.setup.back());
     on('[data-action="code"]', () => {
-      this.live.open();
-      $('#live-code').focus();
+      this.live.open('join');
     });
     on('[data-action="how"]', () => ui.overlay('how', true));
     on('#how [data-action="close"]', () => ui.overlay('how', false));
@@ -546,7 +545,8 @@ export class Game {
       if (this.live.inRoom) this.live.rematch(false);
       else this.live.open();
     });
-    on('[data-action="live-create"]', () => this.live.create());
+    on('[data-action="live-go"]', () => this.live.go());
+    on('[data-action="live-back"]', () => this.live.leave());
     on('[data-action="live-invite-creator"]', () => void this.live.inviteCreator());
     on('[data-action="live-lobby"]', () => this.live.rematch(false));
     on('[data-action="live-ready"]', () => this.live.toggleReady());

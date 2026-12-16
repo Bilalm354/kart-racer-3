@@ -110,15 +110,13 @@ export class LiveFlow {
     kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
       b.addEventListener('click', () => this.setGp(b.dataset.liveKind === 'gp')));
     wireRadioGroup(kind);
+    const modes = $('#live .live-modes');
+    modes.querySelectorAll<HTMLElement>('[data-live-mode]').forEach((b) =>
+      b.addEventListener('click', () => this.setHomeMode(b.dataset.liveMode === 'join' ? 'join' : 'create')));
+    wireRadioGroup(modes);
     $('#live-join').addEventListener('submit', (e) => {
       e.preventDefault();
-      const code = normalizeCode($<HTMLInputElement>('#live-code').value);
-      if (!code) {
-        this.status('Codes are 4 letters, like KQXT');
-        $('#live-code').focus();
-        return;
-      }
-      this.join(code, (c) => this.tryChallenge(c));
+      this.joinTyped();
     });
     $('#live-code').addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
@@ -154,10 +152,41 @@ export class LiveFlow {
 
   // ------------------------------------------------------------- dialog
 
-  open() {
+  /** the dialog's home: create a room, or join one by code (`Got a code?` opens on join) */
+  open(mode: 'create' | 'join' = 'create') {
     this.showView('home');
+    this.setHomeMode(mode);
     this.status('');
     this.ui.overlay('live', true);
+    if (mode === 'join') $('#live-code').focus();
+  }
+
+  private homeMode: 'create' | 'join' = 'create';
+
+  private setHomeMode(mode: 'create' | 'join') {
+    this.homeMode = mode;
+    document.querySelectorAll<HTMLElement>('#live [data-live-mode]').forEach((b) =>
+      b.setAttribute('aria-checked', String(b.dataset.liveMode === mode)));
+    syncRovingTabindex($('#live .live-modes'));
+    $('#live-join').classList.toggle('hidden', mode !== 'join');
+    $('#live-go').textContent = mode === 'join' ? 'Join race' : 'Create race';
+    this.status('');
+  }
+
+  /** the home screen's main button */
+  go() {
+    if (this.homeMode === 'join') this.joinTyped();
+    else this.create();
+  }
+
+  private joinTyped() {
+    const code = normalizeCode($<HTMLInputElement>('#live-code').value);
+    if (!code) {
+      this.status('Codes are 4 letters, like KQXT');
+      $('#live-code').focus();
+      return;
+    }
+    this.join(code, (c) => this.tryChallenge(c));
   }
 
   /**
@@ -167,6 +196,8 @@ export class LiveFlow {
    */
   openCode(code: string, onMissing?: (code: string) => void) {
     this.showView('home');
+    this.setHomeMode('join');
+    $<HTMLInputElement>('#live-code').value = code;
     this.ui.overlay('live', true);
     this.join(code, onMissing ?? ((c) => this.tryChallenge(c)));
   }
@@ -190,7 +221,11 @@ export class LiveFlow {
     document.querySelectorAll<HTMLElement>('#live .live-view').forEach((s) => s.classList.toggle('hidden', s.dataset.view !== which));
     $<HTMLInputElement>('#live-name').value = this.host.name();
     $('#live [data-action="close"]').textContent = which === 'home' ? 'Close' : 'Leave';
-    $('#live .live-leave').classList.toggle('hidden', which === 'track' || which === 'practice');
+    $('#live .live-leave').classList.toggle('hidden', which !== 'lobby');
+    // on the home screen the status line sits just above its Back / Create buttons
+    const status = $('#live-status');
+    if (which === 'home') $('#live .live-home-buttons').before(status);
+    else $('#live .live-leave').before(status);
   }
 
   /** it's this player's turn to pick the next track (and the room isn't halfway through a Grand Prix) */
