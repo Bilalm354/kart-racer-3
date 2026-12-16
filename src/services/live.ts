@@ -4,7 +4,7 @@
  * reconnect, a clock synced to the room's, and pose frames both ways.
  */
 import {
-  decodeFrame, encodePoses, RECONNECT_GRACE_MS, type LiveError, type LiveSpeed, type LivePose, type ServerMsg,
+  decodeFrame, encodePoses, RECONNECT_GRACE_MS, type LiveError, type LiveLook, type LiveSpeed, type LivePose, type ServerMsg,
 } from '../shared/liveProtocol';
 
 export type RoomView = Extract<ServerMsg, { t: 'room' }>;
@@ -66,7 +66,7 @@ export class LiveClient {
 
   constructor(
     readonly code: string,
-    private readonly hello: { name: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean; gp?: { trackId: string; ruleset: string }[] } },
+    private readonly hello: { name: string; color?: number; look?: LiveLook; create?: { trackId: string; ruleset: string; creator?: boolean; gp?: { trackId: string; ruleset: string }[] } },
     private readonly on: LiveHandlers,
   ) {
     this.token = roomToken(code);
@@ -105,7 +105,7 @@ export class LiveClient {
       this.on.status('open');
       // once a room exists, a reconnect is a rejoin, never a second create
       const create = this.view ? undefined : this.hello.create;
-      this.send({ t: 'hello', name: this.hello.name, token: this.token, color: this.hello.color, ...(create ? { create } : {}) });
+      this.send({ t: 'hello', name: this.hello.name, token: this.token, color: this.hello.color, ...(this.hello.look ? { look: this.hello.look } : {}), ...(create ? { create } : {}) });
       this.syncClock();
     });
     ws.addEventListener('message', (e) => this.message(e.data));
@@ -187,10 +187,11 @@ export class LiveClient {
   }
 
   /** the kart colour changed in the Garage */
-  look(color: number) {
+  look(color: number, look: LiveLook) {
     // a reconnect says hello with it too
     this.hello.color = color;
-    this.send({ t: 'look', color });
+    this.hello.look = look;
+    this.send({ t: 'look', color, look });
   }
 
   /** on practice laps on a map, or (null) back in the lobby */

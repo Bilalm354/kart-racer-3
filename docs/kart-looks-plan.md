@@ -10,9 +10,9 @@ Looks only: nothing here touches the sim, the ruleset or replays.
 - Race number 1-99 (or none) on the nose and both side pods.
 - F1-style helmet, always on (no helmet-off option): dark visor slot, accent brow, crown spoiler, chin vents.
 
-## Next (owner, 2026-12-16)
+## Built (Dec 2026)
 
-- Live rivals see your livery, number and name plate: `hello` / `look` carry them (older games ignore extra fields), the rival kart draws them like your own. Handoff: `docs/handoff-rival-looks.md`.
+- Live rivals see your livery, number and name plate: `hello` / `look` carry them (older games ignore extra fields), the rival kart draws them like your own, in races and practice.
 
 ## Later, if wanted
 

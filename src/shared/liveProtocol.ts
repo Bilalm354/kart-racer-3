@@ -35,6 +35,18 @@ const MAX_NAME = 16;
 /** kart colours a player can pick (render/kartModel.ts KART_COLORS) */
 const MAX_COLOR = 15;
 
+/** kart liveries a player can pick (render/kartModel.ts LIVERIES; append only, a test keeps them equal) */
+export const LIVE_LIVERIES = ['none', 'stripes', 'flames'] as const;
+
+/** How a player's kart looks beyond its colour (render/kartModel.ts KartLook): looks only, never the sim. */
+export interface LiveLook {
+  livery: (typeof LIVE_LIVERIES)[number];
+  /** race number 1-99, null for none */
+  number: number | null;
+  /** the name plate on the back, null if it's off */
+  plate: string | null;
+}
+
 /** 'starting': everyone is ready and the race begins at `startAt` (a banner counts down, nobody is on the grid yet) */
 export type RoomPhase = 'lobby' | 'starting' | 'countdown' | 'racing' | 'done';
 
@@ -42,6 +54,8 @@ export interface PublicSlot {
   name: string;
   /** the kart colour the player picked (index into KART_COLORS), null if their game didn't say */
   color: number | null;
+  /** livery, number and name plate, null (or absent) if their game didn't say */
+  look?: LiveLook | null;
   ready: boolean;
   connected: boolean;
   /** race time in ms the player reported at the finish (provisional until the replay verifies) */
@@ -101,11 +115,11 @@ export interface LiveGp {
 /** Client -> room */
 export type ClientMsg =
   /** first message on every connection: creates the room (with `create`) or joins / rejoins it */
-  | { t: 'hello'; name: string; token: string; color?: number; create?: { trackId: string; ruleset: string; creator?: boolean; gp?: CourseTrack[] } }
+  | { t: 'hello'; name: string; token: string; color?: number; look?: LiveLook; create?: { trackId: string; ruleset: string; creator?: boolean; gp?: CourseTrack[] } }
   /** between races, from the seat whose pick it is: race this track next, or (2+ tracks) a Grand Prix over them */
   | { t: 'course'; tracks: CourseTrack[]; speed?: LiveSpeed }
-  /** the player changed their kart colour (Garage): rivals see it from the next race */
-  | { t: 'look'; color: number }
+  /** the player changed their kart's colour or looks (Garage): rivals see it from the next race */
+  | { t: 'look'; color: number; look?: LiveLook }
   /** driving practice laps on a map while they wait (null: back in the lobby) */
   | { t: 'practice'; map: string | null }
   | { t: 'ping'; c: number }
@@ -179,6 +193,20 @@ function parseCourse(raw: unknown): CourseTrack[] | null {
   return out;
 }
 
+/** A kart look from a client, checked; null if it isn't one (unknown liveries, numbers out of range). */
+export function parseLook(raw: unknown): LiveLook | null {
+  const o = raw as Record<string, unknown> | null;
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  if (!(LIVE_LIVERIES as readonly unknown[]).includes(o.livery)) return null;
+  const n = o.number;
+  if (n !== null && !(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 99)) return null;
+  let plate: string | null = null;
+  if (typeof o.plate === 'string') {
+    plate = o.plate.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, MAX_NAME) || null;
+  } else if (o.plate !== null && o.plate !== undefined) return null;
+  return { livery: o.livery as LiveLook['livery'], number: n as number | null, plate };
+}
+
 /** Parse and check a client's JSON message; null if it isn't one. */
 export function parseClientMsg(text: string): ClientMsg | null {
   // only a replay may be big
@@ -196,6 +224,8 @@ export function parseClientMsg(text: string): ClientMsg | null {
       if (typeof o.token !== 'string' || !TOKEN_RE.test(o.token)) return null;
       const msg: ClientMsg = { t: 'hello', name: cleanLiveName(o.name), token: o.token };
       if (Number.isInteger(o.color) && (o.color as number) >= 0 && (o.color as number) <= MAX_COLOR) msg.color = o.color as number;
+      const look = parseLook(o.look);
+      if (look) msg.look = look;
       if (o.create !== undefined) {
         const c = o.create as Record<string, unknown> | null;
         if (!c || typeof c.trackId !== 'string' || !ID_RE.test(c.trackId)) return null;
@@ -215,8 +245,11 @@ export function parseClientMsg(text: string): ClientMsg | null {
       if (o.speed === undefined || o.speed === 'normal') return { t: 'course', tracks };
       return o.speed === 'easy' ? { t: 'course', tracks, speed: 'easy' } : null;
     }
-    case 'look':
-      return Number.isInteger(o.color) && (o.color as number) >= 0 && (o.color as number) <= MAX_COLOR ? { t: 'look', color: o.color as number } : null;
+    case 'look': {
+      if (!(Number.isInteger(o.color) && (o.color as number) >= 0 && (o.color as number) <= MAX_COLOR)) return null;
+      const look = parseLook(o.look);
+      return look ? { t: 'look', color: o.color as number, look } : { t: 'look', color: o.color as number };
+    }
     case 'practice':
       if (o.map === null) return { t: 'practice', map: null };
       return typeof o.map === 'string' && ID_RE.test(o.map) ? { t: 'practice', map: o.map } : null;
