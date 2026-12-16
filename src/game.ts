@@ -328,7 +328,7 @@ export class Game {
   }
 
   private kartLook(): KartLook {
-    return { livery: this.settings.kartLivery, number: this.settings.kartNumber };
+    return { livery: this.settings.kartLivery, number: this.settings.kartNumber, plate: this.settings.kartPlate ? this.boardName() : null };
   }
 
   /** Colours for the player and their rivals: the player's pick, then the rest. */
@@ -405,7 +405,7 @@ export class Game {
     on('#garage [data-action="close"]', () => this.garage.close());
     this.syncGarageButton();
 
-    // the title's mode cards open the setup screen; GO starts the race
+    // the title's mode cards open the setup screen; Play starts the race
     this.setup = new SetupFlow(ui, this.garage, {
       tracks: this.tracks,
       currentTrackId: () => this.world.def.id,
@@ -431,11 +431,10 @@ export class Game {
     on('[data-action="quick"]', () => this.setup.open('race'));
     on('[data-action="timetrial"]', () => this.setup.open('timetrial'));
     on('#setup [data-action="go"]', () => this.setup.go());
-    on('#setup [data-action="random-track"]', () => this.setup.random());
+    on('#setup [data-action="play"]', () => this.setup.play());
     on('#setup [data-action="close"]', () => this.setup.close());
     on('#setup [data-action="next"]', () => this.setup.next());
     on('#setup [data-action="back"]', () => this.setup.back());
-    on('#setup [data-action="all"]', () => this.setup.pickAll());
     on('[data-action="code"]', () => {
       this.live.open();
       $('#live-code').focus();
@@ -693,6 +692,18 @@ export class Game {
       this.settings.kartNumber = n >= 1 && n <= 99 ? n : null;
       saveSettings(this.settings);
       this.garage.refresh();
+    });
+
+    const plateBtn = $('[data-toggle="plate"]');
+    plateBtn.setAttribute('aria-pressed', String(this.settings.kartPlate));
+    plateBtn.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.click();
+      this.settings.kartPlate = !this.settings.kartPlate;
+      saveSettings(this.settings);
+      plateBtn.setAttribute('aria-pressed', String(this.settings.kartPlate));
+      this.garage.refresh();
+      if (this.screen === 'title') this.setupAttract();
     });
 
     $('#submit-form').addEventListener('submit', (e) => {
@@ -1565,27 +1576,16 @@ export class Game {
     if (!gp) return;
     const key = (r: Racer) => (r === this.player ? 'you' : r.spec.name);
     const racers = this.sim.standings();
-    const times: Record<string, number | null> = {};
-    for (const r of racers) times[key(r)] = r.finishTime === null ? null : r.race.lapTimes.reduce((a, b) => a + b, 0);
-    gp.setResult(racers.map(key), times);
+    gp.setResult(racers.map(key));
     const rows = gp.standings().map((row) => {
       const r = racers.find((x) => key(x) === row.key);
-      return { name: row.key, color: r?.spec.color ?? 0, points: row.points, gained: row.gained, you: row.key === 'you', totalMs: row.totalMs };
+      return { name: row.key, color: r?.spec.color ?? 0, points: row.points, gained: row.gained, you: row.key === 'you' };
     });
     const n = gp.trackIds.length;
     const champ = rows[0]?.you;
-    const mine = gp.racesOf('you');
-    const totalMs = gp.totalOf('you');
     this.ui.showGrandPrix({
       title: gp.isLast ? (champ ? 'Grand Prix champion!' : 'Grand Prix final standings') : `Grand Prix · after race ${gp.index + 1} of ${n}`,
       rows,
-      races: gp.trackIds.map((id, i) => ({
-        name: this.tracks.find((t) => t.id === id)?.name ?? id,
-        ms: mine[i] ?? null,
-        current: i === gp.index,
-      })),
-      totalMs,
-      final: gp.isLast,
     });
     this.ui.resultButtons(gp.isLast ? 'New Grand Prix' : 'Next race', false);
   }

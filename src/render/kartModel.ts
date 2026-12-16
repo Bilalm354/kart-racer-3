@@ -32,10 +32,35 @@ export const KART_COLORS: KartColors[] = [
 export const LIVERIES = ['none', 'stripes', 'flames'] as const;
 export type Livery = (typeof LIVERIES)[number];
 
-/** Looks only, the player's own kart: paint design on the bodywork and a race number (null = none). */
+/** Looks only, the player's own kart: paint design on the bodywork, a race number (null = none) and a name plate on the back (null = none). */
 export interface KartLook {
   livery: Livery;
   number: number | null;
+  plate?: string | null;
+}
+
+/** The name plate: a number-plate style board, the name shrunk to fit. */
+function plateTexture(name: string): CanvasTexture {
+  return canvasTex(256, 64, (g) => {
+    g.fillStyle = '#ffd23f';
+    g.beginPath();
+    g.roundRect(2, 2, 252, 60, 10);
+    g.fill();
+    g.lineWidth = 4;
+    g.strokeStyle = '#1f2a44';
+    g.stroke();
+    g.fillStyle = '#1f2a44';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    let size = 46;
+    const text = name.toUpperCase();
+    g.font = `900 ${size}px system-ui, sans-serif`;
+    while (size > 14 && g.measureText(text).width > 228) {
+      size -= 2;
+      g.font = `900 ${size}px system-ui, sans-serif`;
+    }
+    g.fillText(text, 128, 34);
+  });
 }
 
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
@@ -221,6 +246,15 @@ export class KartModel {
         plane.rotateY((side * Math.PI) / 2);
         add(new Mesh(plane, numMat), side * 0.895, 0.42, -0.05).castShadow = false;
       }
+    }
+    // Name plate on the back, under the exhausts, like a number plate
+    const plate = look && !ghost ? look.plate?.trim() : '';
+    if (plate) {
+      add(new Mesh(new BoxGeometry(0.08, 0.2, 0.5), darkMat), 0, 0.42, -1.3); // bracket
+      const geo = new PlaneGeometry(1.0, 0.25);
+      geo.rotateY(Math.PI); // faces backwards, reads from behind
+      const plateMat = new MeshBasicMaterial({ map: plateTexture(plate) });
+      add(new Mesh(geo, plateMat), 0, 0.4, -1.56).castShadow = false;
     }
     // Seat + engine block
     add(new Mesh(new BoxGeometry(0.75, 0.55, 0.3), darkMat), 0, 0.78, -0.55);

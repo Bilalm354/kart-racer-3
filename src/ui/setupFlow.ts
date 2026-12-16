@@ -1,6 +1,6 @@
 import type { TrackDef } from '../track/tracks';
 import type { BoardKind } from '../services/leaderboard';
-import { UI, syncRovingTabindex, miniMap } from './ui';
+import { UI, syncRovingTabindex, wireRadioGroup, miniMap } from './ui';
 import type { Garage } from './garage';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -10,6 +10,8 @@ export type SetupMode = 'race' | 'timetrial';
 export type SetupKind = 'single' | 'all';
 /** kart: difficulty + colour; track: the 2x2 grid; board: Time Trial's leaderboard and ghost. */
 export type SetupStep = 'kart' | 'track' | 'board';
+/** What's selected on the track step: the highlighted track, Grand Prix / All tracks, or a track drawn at Play. */
+export type SetupChoice = 'track' | 'all' | 'random';
 
 export interface SetupHost {
   tracks: TrackDef[];
@@ -28,14 +30,14 @@ const TEXT: Record<SetupMode, { title: string; kartNote: string; all: string; al
     title: 'Quick Race',
     kartNote: 'Pick your kart.',
     all: 'Grand Prix',
-    allNote: 'Every track, 10 / 7 / 5 / 3 points',
+    allNote: 'Every track, most points',
     boardNotes: { single: '', all: '' },
   },
   timetrial: {
     title: 'Time Trial',
     kartNote: 'Just you, your ghost and the clock.',
     all: 'All tracks',
-    allNote: 'Every track back to back, one total',
+    allNote: 'Every track, one time',
     boardNotes: {
       single: 'Race your best lap\'s ghost and a time from the board.',
       all: 'Every track back to back, one total time. Each track still counts for its own best.',
@@ -45,21 +47,25 @@ const TEXT: Record<SetupMode, { title: string; kartNote: string; all: string; al
 
 /**
  * The screens between the title's mode cards and the race, one choice each:
- * kart (difficulty and colour), then track (2x2 grid, Grand Prix / All tracks, Random).
- * Quick Race starts as soon as a track is tapped; Time Trial shows the track's board
- * and ghost pick first. It remembers the last choices, so a returning player taps Next and a track.
+ * kart (colour, livery, number), then track (difficulty, 2x2 grid, Grand Prix / All tracks, Random).
+ * Tapping a track, Grand Prix or Random only selects it; Play starts (Quick Race), Next shows
+ * the board and ghost pick first (Time Trial), whose Play starts. It remembers the last choices,
+ * so a returning player taps Next and Play.
  */
 export class SetupFlow {
   mode: SetupMode = 'race';
   step: SetupStep = 'kart';
   /** Which board shows on Time Trial's board step. */
   board: BoardKind = 'tt';
+  /** Selected on the track step. Random isn't remembered between visits. */
+  choice: SetupChoice = 'track';
 
   constructor(private readonly ui: UI, private readonly garage: Garage, private readonly host: SetupHost) {
     const grid = $('#setup .setup-tracks');
     for (const t of host.tracks) {
       const b = document.createElement('button');
       b.className = 'track-card';
+      b.setAttribute('role', 'radio');
       b.dataset.track = t.id;
       b.style.setProperty('--ground', '#' + t.palette.grass.toString(16).padStart(6, '0'));
       b.innerHTML = `${miniMap(t)}<span></span>`;
@@ -70,6 +76,13 @@ export class SetupFlow {
       });
       grid.appendChild(b);
     }
+    document.querySelectorAll<HTMLElement>('#setup [data-choice]').forEach((b) =>
+      b.addEventListener('click', () => {
+        host.click();
+        this.choose(b.dataset.choice === 'all' ? 'all' : 'random');
+      }),
+    );
+    wireRadioGroup($('#setup .setup-course'));
     const tabs = $('#setup .lb-tabs');
     tabs.querySelectorAll<HTMLElement>('[data-board]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -91,6 +104,7 @@ export class SetupFlow {
   open(mode: SetupMode) {
     this.mode = mode;
     this.board = 'tt';
+    this.choice = this.kind === 'all' ? 'all' : 'track';
     this.show('kart');
     this.ui.overlay('setup', true);
   }
@@ -108,9 +122,16 @@ export class SetupFlow {
     return this.host.kind(this.mode);
   }
 
-  /** The selected track changed elsewhere (a challenge, Random). */
+  /** The selected track changed (a tap here, a challenge, Random): highlight the choice. */
   syncTrack(id: string) {
-    $('#setup .setup-tracks').querySelectorAll<HTMLElement>('[data-track]').forEach((c) => c.classList.toggle('current', c.dataset.track === id));
+    const course = $('#setup .setup-course');
+    course.querySelectorAll<HTMLElement>('[data-track]').forEach((c) => {
+      const on = this.choice === 'track' && c.dataset.track === id;
+      c.classList.toggle('current', c.dataset.track === id);
+      c.setAttribute('aria-checked', String(on));
+    });
+    course.querySelectorAll<HTMLElement>('[data-choice]').forEach((c) => c.setAttribute('aria-checked', String(c.dataset.choice === this.choice)));
+    syncRovingTabindex(course);
   }
 
   next() {
@@ -124,16 +145,27 @@ export class SetupFlow {
     else this.close();
   }
 
+  /** Tap on a track card: select it (the world behind loads it). */
   pickTrack(id: string) {
+    this.choice = 'track';
     this.host.selectTrack(id);
-    this.host.setKind(this.mode, 'single');
-    if (this.mode === 'race') this.go();
-    else this.show('board');
+    this.syncTrack(id);
   }
 
-  /** Grand Prix (Quick Race) or All tracks (Time Trial). */
-  pickAll() {
-    this.host.setKind(this.mode, 'all');
+  /** Tap on Grand Prix / All tracks or Random: select it. */
+  choose(choice: SetupChoice) {
+    this.choice = choice;
+    this.syncTrack(this.host.currentTrackId());
+  }
+
+  /** The track step's main button: Play (Quick Race) or Next to the board (Time Trial). */
+  play() {
+    if (this.choice === 'random') {
+      const others = this.host.tracks.filter((t) => t.id !== this.host.currentTrackId());
+      const pick = others[Math.floor(Math.random() * others.length)];
+      if (pick) this.host.selectTrack(pick.id);
+    }
+    this.host.setKind(this.mode, this.choice === 'all' ? 'all' : 'single');
     if (this.mode === 'race') this.go();
     else this.show('board');
   }
@@ -141,15 +173,6 @@ export class SetupFlow {
   go() {
     this.close();
     this.host.start(this.mode, this.kind);
-  }
-
-  random() {
-    const others = this.host.tracks.filter((t) => t.id !== this.host.currentTrackId());
-    const pick = others[Math.floor(Math.random() * others.length)];
-    if (pick) this.host.selectTrack(pick.id);
-    this.host.setKind(this.mode, 'single');
-    if (this.mode === 'race') this.go();
-    else this.show('board');
   }
 
   private show(step: SetupStep) {
@@ -175,6 +198,7 @@ export class SetupFlow {
     $('#setup .setup-race-only').classList.toggle('hidden', !race);
     $('#setup-all-name').textContent = t.all;
     $('#setup-all-note').textContent = t.allNote;
+    $('#setup-play').textContent = race ? 'Play' : 'Next';
     this.syncTrack(this.host.currentTrackId());
     this.garage.showInSetup(step === 'kart');
     if (step === 'board') {
@@ -189,9 +213,7 @@ export class SetupFlow {
 
   private focusStep() {
     const step = $(`#setup [data-step="${this.step}"]`);
-    const target = this.step === 'track'
-      ? step.querySelector<HTMLElement>('.track-card.current') ?? step.querySelector<HTMLElement>('.track-card')
-      : step.querySelector<HTMLElement>('.btn.primary');
+    const target = step.querySelector<HTMLElement>('.btn.primary');
     target?.focus({ preventScroll: true });
     $('#setup .panel').scrollTop = 0;
   }

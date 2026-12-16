@@ -6,6 +6,7 @@ Agreed with the owner on 2026-12-16. Looks only: nothing in the Garage touches t
 
 - One saved kart look (colour, livery, number) edited from four places: the Garage, the setup screen's kart step (kept), the live lobby and the results screen. Edit anywhere, it shows everywhere.
 - The Garage reuses the setup kart step's turning preview and controls: one editor (`#kart-editor`, `ui/garage.ts`) that moves between the setup step and the `#garage` dialog, so there is one set of controls and one WebGL context.
+- Optional name plate on the back of the kart (off by default, "Name plate" toggle in the editor): your board name on a yellow number-plate style board under the exhausts, so the kart behind can read it.
 - Entry points: a kart icon in the title's top-right corner (beside settings and mute, drawn in your kart's colour), a Garage button in the live lobby, a Garage link on the results screen.
 
 ## Phase 2: online screens

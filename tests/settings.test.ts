@@ -92,4 +92,12 @@ describe('kart looks', () => {
     withSaved({ kartNumber: 0 });
     expect(loadSettings().kartNumber).toBeNull();
   });
+
+  it('name plate is off unless turned on', () => {
+    expect(loadSettings().kartPlate).toBe(false);
+    withSaved({ kartPlate: true });
+    expect(loadSettings().kartPlate).toBe(true);
+    withSaved({ kartPlate: 'yes' });
+    expect(loadSettings().kartPlate).toBe(false);
+  });
 });
