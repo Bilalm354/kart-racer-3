@@ -1005,7 +1005,7 @@ async function allTracksTrial() {
     seen.push(st.track);
     if (st.mode !== 'timetrial') fail(`track ${i + 1} is a ${st.mode}`);
     // skip the driving: this track's results with a made-up time
-    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.showSeriesResults([30000, 30000, 30000], undefined); });
+    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.board.showSeriesResults([30000, 30000, 30000], undefined); });
     if (await page.isHidden('#results-series')) fail('no All tracks panel on the results');
     const label = await page.textContent('#results-again');
     if (label !== (i === tracks.length - 1 ? 'New run' : 'Next track')) fail(`track ${i + 1} button reads ${label}`);
@@ -1015,7 +1015,7 @@ async function allTracksTrial() {
       await page.evaluate(() => window.__game.setPaused(true));
       await page.click('#pause [data-action="restart"]');
       if ((await page.evaluate(() => window.__game.world.def.id)) !== tracks[0]) fail('Restart did not go back to the first track');
-      await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.showSeriesResults([30000, 30000, 30000], undefined); });
+      await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.board.showSeriesResults([30000, 30000, 30000], undefined); });
     }
     if (i < tracks.length - 1) await page.click('#results-again');
   }
