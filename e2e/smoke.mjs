@@ -340,6 +340,26 @@ async function keyboardAndA11y() {
   for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
   if (await page.isVisible('#setup')) fail('three Escapes did not close the Time Trial setup');
 
+  // Garage (title corner): the same kart editor as the setup step, in its own dialog
+  await page.focus('#title [data-action="garage"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#garage:not(.hidden)');
+  if ((await focused()) !== 'close') fail(`focus in the Garage is on ${await focused()}, expected Done`);
+  if (!(await page.isVisible('#garage #kart-editor .kart-picker'))) fail('the Garage has no kart editor');
+  await axeScan(page, 'garage');
+  await page.click('#garage [data-livery="stripes"]');
+  if ((await page.evaluate(() => window.__game.settings.kartLivery)) !== 'stripes') fail('livery picked in the Garage was not saved');
+  await page.screenshot({ path: `${out}garage.png` });
+  await page.click('#garage [data-livery="none"]');
+  await page.keyboard.press('Escape');
+  if (await page.isVisible('#garage')) fail('Escape did not close the Garage');
+  if ((await focused()) !== 'garage') fail(`focus went to ${await focused()} after closing the Garage, expected the Garage button`);
+  // the editor went back to the setup screen's kart step
+  await page.click('#title [data-action="quick"]');
+  await page.waitForSelector('#setup:not(.hidden)');
+  if (!(await page.isVisible('#setup #kart-editor .kart-picker'))) fail('the kart editor did not return to the setup step');
+  await page.keyboard.press('Escape');
+
   // Settings (the gear): radio groups, sliders, options; How to play opens on top of it
   await page.focus('#title [data-action="settings"]');
   await page.keyboard.press('Enter');
