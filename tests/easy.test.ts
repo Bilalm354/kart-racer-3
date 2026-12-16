@@ -91,3 +91,32 @@ describe('Easy barriers', () => {
     expect(soft.vx).toBeCloseTo(0, 9); // no bounce back off the wall
   });
 });
+
+describe('Easy replays', () => {
+  it('record the input as given, so the re-run (which nudges again) finishes the same', async () => {
+    const { ReplayRecorder, quantizeInput, runReplay } = await import('../src/sim/replay');
+    const def = TRACKS[0]!;
+    const path = new TrackPath(def);
+    const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'You', color: 0, ai: null }], {
+      laps: 1, checkpoints: RACE_CHECKPOINTS, countdown: 3, easy: true,
+    });
+    const you = sim.racers[0]!;
+    const rec = new ReplayRecorder(def.id, 'test');
+    const queue: number[] = [];
+    let nudged = 0;
+    for (let i = 0; i < 60 * 200 && you.finishTime === null; i++) {
+      // a sloppy steerer, so the nudge has work to do
+      const steer = autopilot(you.kart, path, you.proj.s, { drift: false, cornerCut: 0.5 }).steer;
+      if (you.race.phase !== 'countdown') queue.push(Math.abs(steer) > 0.3 ? Math.sign(steer) : 0);
+      const input = you.race.phase === 'countdown' ? null : quantizeInput({ throttle: 1, brake: 0, steer: queue.length > 15 ? queue.shift()! : 0, drift: false });
+      sim.step(1 / 60, input);
+      if (you.lastInput.steer !== you.givenInput.steer) nudged++;
+      rec.record(you.givenInput);
+    }
+    expect(you.finishTime).not.toBeNull();
+    expect(nudged).toBeGreaterThan(0);
+    const r = runReplay(def, rec.finish(), 3, Infinity, { laps: 1, easy: true });
+    expect(r.finished).toBe(true);
+    expect(r.lapTimes).toEqual(you.race.lapTimes);
+  });
+});

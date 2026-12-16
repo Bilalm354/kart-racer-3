@@ -16,10 +16,10 @@ const EXPERT = { drift: true, pace: 0.99, itemSkill: 1 };
 const AI = rivalSpecs('hard', [1])[0]!.ai!;
 
 /** The player in grid slot `slot` of a 2-kart live race, with or without a rival kart in the sim. */
-function liveRace(slot: number, rival: 'none' | 'remote' | 'takeover') {
+function liveRace(slot: number, rival: 'none' | 'remote' | 'takeover', easy = false) {
   const me: RacerSpec = { name: 'Me', color: 0, ai: null, gridSlot: slot };
   const other: RacerSpec = { name: 'Them', color: 1, ai: null, remote: true, gridSlot: 1 - slot };
-  const sim = new RaceSim(path, walls, pads, rival === 'none' ? [me] : [me, other], OPTS);
+  const sim = new RaceSim(path, walls, pads, rival === 'none' ? [me] : [me, other], { ...OPTS, easy });
   const you = sim.racers[0]!;
   const them = sim.racers[1];
   const rec = new ReplayRecorder(def.id, 'test');
@@ -30,8 +30,9 @@ function liveRace(slot: number, rival: 'none' | 'remote' | 'takeover') {
       if (rival === 'takeover' && i === 600) sim.takeOver(them, AI);
     }
     const input = sim.racers[0]!.race.phase === 'countdown' ? null : quantizeInput(sim.driveLike(you, EXPERT));
-    rec.record(input);
     sim.step(1 / 60, input);
+    // what the game records: the input as given (on Easy, before the nudge)
+    rec.record(you.givenInput);
   }
   return { sim, you, them, replay: rec.finish() };
 }
@@ -93,5 +94,16 @@ describe('live races', () => {
     // ...and not from another slot
     const wrong = runReplay(def, alone.replay, 3, Infinity, { laps: 1, grid: { size: 2, slot: 0 } });
     expect(wrong.lapTimes).not.toEqual(alone.you.race.lapTimes);
+  });
+
+  it("a live room on Easy: the run verifies at Easy speed, and not at normal speed", () => {
+    const easy = liveRace(0, 'remote', true);
+    const normal = liveRace(0, 'none');
+    // every kart is slower on Easy
+    expect(easy.you.race.lapTimes[0]!).toBeGreaterThan(normal.you.race.lapTimes[0]!);
+    const ok = runReplay(def, easy.replay, 3, Infinity, { laps: 1, grid: { size: 2, slot: 0 }, easy: true });
+    expect(ok.lapTimes).toEqual(easy.you.race.lapTimes);
+    const wrong = runReplay(def, easy.replay, 3, Infinity, { laps: 1, grid: { size: 2, slot: 0 } });
+    expect(wrong.lapTimes).not.toEqual(easy.you.race.lapTimes);
   });
 });

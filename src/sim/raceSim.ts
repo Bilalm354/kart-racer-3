@@ -77,6 +77,8 @@ export interface Racer {
   readonly world: PhysicsWorld;
   readonly start: StartTimer;
   lastInput: KartInput;
+  /** the input as given, before Easy's nudge: what a replay records (a re-run nudges it again) */
+  givenInput: KartInput;
   /** race time when they crossed the line on the final lap, seconds */
   finishTime: number | null;
   /** 1-based, kept up to date every step */
@@ -159,6 +161,7 @@ export class RaceSim {
       world: new PhysicsWorld(walls),
       start: new StartTimer(),
       lastInput: NO_INPUT,
+      givenInput: NO_INPUT,
       finishTime: null,
       place: index + 1,
       speedScale: (spec.ai?.speed ?? 1) * this.classSpeed,
@@ -273,6 +276,7 @@ export class RaceSim {
             ? easySteer(this.path, r.kart, r.proj, playerInput!)
             : playerInput!;
       r.lastInput = input;
+      r.givenInput = human ? playerInput! : input;
       const k = r.kart;
       // a fresh press of the item button fires one stored boost; a quick
       // second or third tap chains it into a stronger x2 / x3 boost

@@ -41,6 +41,8 @@ export interface BoardHost {
   /** online races: our grid slot and how many karts started */
   gridSlot(): number;
   gridSize(): number;
+  /** the online race was at Easy speed: it never goes on a board */
+  liveEasy(): boolean;
   setupMode(): SetupMode;
   setupKind(): SetupKind;
   lastResult(): FinishedRun | null;
@@ -122,6 +124,7 @@ export class BoardFlow {
   boardRun(): BoardRun | null {
     if (this.host.gameMode() === 'timetrial') return { mode: 'tt' };
     if (this.host.gameMode() === 'race') return { mode: 'bots', difficulty: this.host.settings().difficulty };
+    if (this.host.gameMode() === 'live' && this.host.liveEasy()) return null;
     if (this.host.gameMode() === 'live') return { mode: 'online', slot: this.host.gridSlot(), gridSize: this.host.gridSize() };
     return null;
   }

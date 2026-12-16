@@ -58,6 +58,8 @@ export interface Settings {
   trialKind: 'single' | 'all';
   /** set after the first race: the title stops pointing at "Start here" */
   played: boolean;
+  /** the first-race "Hold DRIFT + steer" tip was shown (or wasn't needed) */
+  driftTip: boolean;
   /** undefined = follow the system's reduced-motion setting */
   reduceMotion?: boolean;
 }
@@ -79,13 +81,16 @@ const DEFAULT_SETTINGS: Settings = {
   raceKind: 'single',
   trialKind: 'single',
   played: false,
+  driftTip: false,
 };
 
 export function loadSettings(): Settings {
   const saved = load<Partial<Settings>>('settings', {});
   // settings saved by an older version: they have played before
   const played = saved.played ?? Object.keys(saved).length > 0;
-  const out = { ...DEFAULT_SETTINGS, ...saved, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
+  // someone who played before this tip existed doesn't need it
+  const driftTip = saved.driftTip ?? played;
+  const out = { ...DEFAULT_SETTINGS, ...saved, played, driftTip, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
   if (out.steerMode !== 'fixed' && out.steerMode !== 'floating') out.steerMode = 'fixed';
   if (!LIVERY_IDS.includes(out.kartLivery)) out.kartLivery = 'none';
   if (typeof out.kartPlate !== 'boolean') out.kartPlate = false;

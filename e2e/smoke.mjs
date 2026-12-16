@@ -158,6 +158,13 @@ async function keyboardDrift() {
   await page.waitForTimeout(2100);
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), drift: g.kart.driftDir, level: g.kart.driftLevel, boost: g.kart.boostTime }; });
   console.log('keyboard: after throttle', await k());
+  // a first race: the drift tip shows as the first hairpin comes up (brought forward here), worded for the keyboard
+  await page.evaluate(() => { const g = window.__game; g.driftTip.hairpin = g.sim.progress(g.player) + 60; });
+  await page.waitForSelector('#drift-tip:not(.hidden)', { timeout: 3000 }).catch(() => errors.push('keyboard: no drift tip before the first hairpin'));
+  const tipText = await page.textContent('#drift-tip');
+  if (tipText !== 'Hold Space + steer') errors.push(`keyboard: drift tip says "${tipText}"`);
+  if (!(await page.evaluate(() => JSON.parse(localStorage.getItem('kart-racer:settings')).driftTip))) errors.push('keyboard: the drift tip was not saved as shown');
+  await page.screenshot({ path: `${out}keyboard-drift-tip.png` });
   await page.keyboard.down('ArrowLeft');
   await page.keyboard.down('Space');
   await page.waitForTimeout(250);
@@ -166,6 +173,9 @@ async function keyboardDrift() {
   await page.keyboard.up('Space');
   await page.keyboard.up('ArrowLeft');
   if (mid.speed < 20 || mid.drift === 0) errors.push('keyboard: Up + Left + Space did not start a drift');
+  if (await page.isVisible('#drift-tip')) errors.push('keyboard: the drift tip stays up while drifting');
+  // shown once: the next race has none
+  if (await page.evaluate(() => window.__game.driftTip.state !== 'done')) errors.push('keyboard: the drift tip is still armed');
   // the key guide stays on screen during the race
   if (!(await page.isVisible('#hint'))) errors.push('keyboard: key guide not shown during the race');
   // a stored boost fires with Shift; holding A looks back
@@ -224,6 +234,12 @@ async function phoneDrive() {
   await touch('touchEnd', 230);
   console.log('phone-drive: steering', steering);
   if (steering.steer < 0.3) errors.push('phone-drive: dragging right did not steer right');
+  // a first race on a phone: the drift tip names the DRIFT button, which pulses
+  await page.evaluate(() => { const g = window.__game; g.driftTip.hairpin = g.sim.progress(g.player) + 60; });
+  await page.waitForSelector('#drift-tip:not(.hidden)', { timeout: 3000 }).catch(() => errors.push('phone-drive: no drift tip before the first hairpin'));
+  if ((await page.textContent('#drift-tip')) !== 'Hold DRIFT + steer') errors.push(`phone-drive: drift tip says "${await page.textContent('#drift-tip')}"`);
+  if (!(await page.evaluate(() => document.querySelector('[data-touch="drift"]').classList.contains('drift-cue')))) errors.push('phone-drive: DRIFT button not cued with the tip');
+  await page.screenshot({ path: `${out}phone-drift-tip.png` });
   // sitting on a stored boost: the BOOST button gets a TAP! bubble
   await page.evaluate(() => { window.__game.sim.player.items = 1; });
   await page.waitForFunction(() => document.querySelector('[data-touch="item"] .item-tip.show')?.textContent === 'TAP!', null, { timeout: 6000 })
@@ -817,6 +833,10 @@ async function liveRace() {
       .catch(() => fail('the track cards show for a Grand Prix'));
     await axeScan(ada, 'live track screen');
     await ada.click('#live .live-kind [data-live-kind="single"]');
+    // this room races at Easy speed: every phone hears it with the track
+    await ada.click('#live .live-speed [data-live-speed="easy"]');
+    await bo.waitForFunction(() => window.__game.live.view?.speed === 'easy', null, { timeout: 10000 })
+      .catch(() => fail('Easy did not reach the room'));
     const other = await ada.evaluate(() => window.__game.tracks.map((t) => t.id).find((id) => id !== window.__game.world.def.id));
     await ada.click(`.live-next-tracks [data-next-track="${other}"]`);
     await Promise.all([ada, bo, di].map((p) => p.waitForFunction((id) => window.__game.live.view?.trackId === id && window.__game.live.view.picked, other, { timeout: 10000 })))
@@ -824,6 +844,7 @@ async function liveRace() {
     if (await ada.$('#live [data-view="lobby"].hidden')) fail('picking a track did not go back to the lobby');
     if ((await ada.evaluate(() => window.__game.world.def.id)) !== other) fail('Ada\'s lobby does not show the picked track');
     if ((await bo.evaluate(() => window.__game.world.def.id)) !== 'paddock') fail('the pick pulled Bo out of practice');
+    if (!/Easy/.test(await ada.textContent('#live-track-sub'))) fail(`the lobby's next race doesn't say Easy: "${await ada.textContent('#live-track-sub')}"`);
     await axeScan(ada, 'live lobby with players');
 
     // Ada readies, then waits in the Garage and changes colour: the room hears it
@@ -851,6 +872,9 @@ async function liveRace() {
     if (Math.max(Math.abs(ga - gb), Math.abs(ga - gd)) > 250) fail(`the phones started ${Math.round(ga - gb)} / ${Math.round(ga - gd)} ms apart`);
     const setup = await ada.evaluate(() => ({ karts: window.__game.racers.length, laps: window.__game.race.config.laps, remote: window.__game.racers.slice(1).every((r) => r.spec.remote) }));
     if (setup.karts !== 3 || setup.laps !== 3 || !setup.remote) fail(`race setup ${JSON.stringify(setup)}`);
+    // every seat races at Easy speed
+    const easy = await Promise.all([ada, bo, di].map((p) => p.evaluate(() => window.__game.sim.opts.easy === true)));
+    if (!easy.every(Boolean)) fail(`not every phone races on Easy: ${JSON.stringify(easy)}`);
     // every phone puts every kart on its own grid spot
     const grids = await Promise.all([ada, bo, di].map((p) => p.evaluate(() => window.__game.racers.map((r) => r.spec.gridSlot).sort().join())));
     if (grids.some((g) => g !== '0,1,2')) fail(`grid slots ${JSON.stringify(grids)}`);
@@ -931,7 +955,8 @@ async function liveRace() {
         h2h: JSON.parse(localStorage.getItem('kart-racer:h2h') ?? '{}'),
       }));
       console.log('live kept', JSON.stringify(kept));
-      if (kept.ghosts[0] !== 2 || Object.keys(kept.h2h).length !== 2) fail(`saved ghosts / head-to-head: ${JSON.stringify(kept)}`);
+      // (an Easy race keeps no ghosts: Time Trial runs at normal speed)
+      if (kept.ghosts.length !== 0 || Object.keys(kept.h2h).length !== 2) fail(`saved ghosts / head-to-head: ${JSON.stringify(kept)}`);
     } else {
       // Bo's phone drops out: after the grace time the AI drives Bo's kart on Ada's screen
       await boCtx.close();

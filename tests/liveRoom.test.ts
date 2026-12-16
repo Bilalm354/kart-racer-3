@@ -3,6 +3,8 @@ import {
   decodeFrame,
   decodePoses,
   encodePoses,
+  liveRuleset,
+  roomSpeed,
   parseClientMsg,
   RECONNECT_GRACE_MS,
   ROOM_IDLE_MS,
@@ -442,5 +444,60 @@ describe('changing track and live Grand Prix', () => {
     expect(parseClientMsg(JSON.stringify({ t: 'course', tracks: [T('dune')] }))).toEqual({ t: 'course', tracks: [T('dune')] });
     // a Grand Prix needs 2+ tracks
     expect(parseClientMsg(JSON.stringify({ t: 'hello', name: 'A', token: TOK_A, create: { ...CREATE, gp: [T('dune')] } }))).toBeNull();
+  });
+});
+
+describe('Easy rooms', () => {
+  const view = (h: ReturnType<typeof host>, you = 0) => roomView(h.state!, you) as Extract<ReturnType<typeof roomView>, { t: 'room' }>;
+
+  it('the picker sets Easy with the track; the view carries it in the ruleset', () => {
+    const h = twoInLobby();
+    expect(view(h)).toMatchObject({ speed: 'normal', ruleset: 'r1' });
+    h.send('a', { t: 'ready', ready: true });
+    h.send('a', { t: 'course', tracks: [CREATE], speed: 'easy' });
+    expect(h.state!.speed).toBe('easy');
+    expect(view(h)).toMatchObject({ speed: 'easy', ruleset: liveRuleset('r1', 'easy') });
+    // everyone confirms the new course again
+    expect(h.state!.slots[0]!.ready).toBe(false);
+    // not the picker's: ignored
+    h.send('b', { t: 'course', tracks: [CREATE] });
+    expect(h.state!.speed).toBe('easy');
+    // a pick without a class is normal again
+    h.send('a', { t: 'course', tracks: [CREATE] });
+    expect(view(h)).toMatchObject({ speed: 'normal', ruleset: 'r1' });
+  });
+
+  it('keeps Easy through a Grand Prix', () => {
+    const h = twoInLobby();
+    const T = (id: string) => ({ trackId: id, ruleset: `r-${id}` });
+    h.send('a', { t: 'course', tracks: [T('meadow-loop'), T('dune')], speed: 'easy' });
+    h.send('a', { t: 'ready', ready: true });
+    h.send('b', { t: 'ready', ready: true });
+    pull(h);
+    h.tick(START_LEAD_MS + 1);
+    h.send('a', { t: 'finish', ms: 60_000 });
+    h.send('b', { t: 'finish', ms: 61_000 });
+    h.send('a', { t: 'ready', ready: true });
+    h.send('b', { t: 'ready', ready: true });
+    pull(h);
+    expect(h.state!.trackId).toBe('dune');
+    expect(view(h)).toMatchObject({ speed: 'easy', ruleset: 'r-dune_easy' });
+  });
+
+  it('checks the class in course messages', () => {
+    const tracks = [CREATE];
+    expect(parseClientMsg(JSON.stringify({ t: 'course', tracks, speed: 'easy' }))).toEqual({ t: 'course', tracks, speed: 'easy' });
+    expect(parseClientMsg(JSON.stringify({ t: 'course', tracks, speed: 'normal' }))).toEqual({ t: 'course', tracks });
+    expect(parseClientMsg(JSON.stringify({ t: 'course', tracks, speed: 'warp' }))).toBeNull();
+  });
+
+  it('a game refuses a class it does not know, and an older game sees a ruleset it lacks', () => {
+    expect(roomSpeed({})).toBe('normal');
+    expect(roomSpeed({ speed: 'easy' })).toBe('easy');
+    expect(roomSpeed({ speed: 'warp' })).toBeNull();
+    // an older game compares the view's ruleset to its own track ruleset: an Easy room differs, so it asks for a reload
+    expect(liveRuleset('r1', 'easy')).not.toBe('r1');
+    expect(liveRuleset('r1', 'normal')).toBe('r1');
+    expect(liveRuleset('r1', undefined)).toBe('r1');
   });
 });
