@@ -742,7 +742,7 @@ async function liveRace() {
     await ada.waitForSelector('#live:not(.hidden)');
     await axeScan(ada, 'live home');
     await ada.fill('#live-name', 'Ada');
-    await ada.click('[data-action="live-create"]');
+    await ada.click('[data-action="live-go"]');
     await ada.waitForSelector('#live [data-view="lobby"]:not(.hidden)', { timeout: 15000 });
     const code = (await ada.textContent('#live-meta .live-code')).trim();
     if (!/^[A-Z]{4}$/.test(code)) fail(`no room code in the lobby: "${code}"`);

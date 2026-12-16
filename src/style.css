@@ -809,10 +809,20 @@ body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !
 /* live race lobby: code, the next race (tap to change), racers, Ready */
 .live-code-label { margin: 0; font-size: 0.75rem; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
 #live-meta { margin: 2px 0 12px; }
-#live [data-view='home'] .field { margin: 14px 0 0; }
-#live [data-view='home'] .setting-note { margin: 14px 0; }
-#live [data-view='home'] h3 { margin: 20px 0 0; }
-#live [data-view='home'] .submit { margin: 14px 0 4px; }
+/* the online home looks like the setup screen: same panel, cards, Back + yellow button at the bottom */
+#live:has([data-view='home']:not(.hidden)) .panel { width: min(480px, 100%); min-height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
+#live [data-view='home']:not(.hidden) { flex: 1; display: flex; flex-direction: column; }
+#live .live-sub { margin: 8px 0 0; }
+#live .live-field { display: flex; flex-direction: column; gap: 6px; width: min(380px, 100%); margin: 20px auto 0; font-weight: 800; text-align: left; }
+#live .live-field.hidden { display: none; }
+#live .live-field input { font: inherit; font-weight: 800; padding: 0.6em 0.8em; border-radius: 14px; border: 3px solid #d7dbe5; width: 100%; min-width: 0; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
+#live .live-join input { letter-spacing: 0.25em; text-transform: uppercase; }
+#live .live-modes { display: flex; flex-direction: column; gap: 14px; width: min(380px, 100%); margin: 22px auto 0; }
+#live .live-modes .mode-card { width: 100%; }
+#live .live-modes .mode-card[aria-checked='true'] { background: var(--sun); box-shadow: 0 0 0 3px var(--ink), 0 5px 0 #d69e00, 0 10px 20px rgba(0, 0, 0, 0.15); }
+#live .live-modes .mode-card[aria-checked='true'] span { color: var(--ink); }
+#live [data-view='home'] .setup-buttons { margin-top: auto; padding-top: 16px; }
+#live [data-view='home'] #live-status { margin: 16px auto 0; }
 .live-code { display: inline-block; padding: 2px 0.2em 2px 0.45em; border-radius: 14px; background: rgba(31, 42, 68, 0.07); font-size: 2.2rem; letter-spacing: 0.25em; font-weight: 900; user-select: all; -webkit-user-select: all; }
 .live-track {
   display: flex; align-items: center; gap: 12px; width: 100%; max-width: 380px; margin: 0 auto;

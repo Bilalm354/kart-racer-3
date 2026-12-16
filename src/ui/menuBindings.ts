@@ -135,8 +135,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('#setup [data-action="next"]', () => f.setup.next());
   on('#setup [data-action="back"]', () => f.setup.back());
   on('[data-action="code"]', () => {
-    f.live.open();
-    $('#live-code').focus();
+    f.live.open('join');
   });
   on('[data-action="how"]', () => ui.overlay('how', true));
   on('#how [data-action="close"]', () => ui.overlay('how', false));
@@ -211,7 +210,8 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     if (f.live.inRoom) f.live.rematch(false);
     else f.live.open();
   });
-  on('[data-action="live-create"]', () => f.live.create());
+  on('[data-action="live-go"]', () => f.live.go());
+  on('[data-action="live-back"]', () => f.live.leave());
   on('[data-action="live-invite-creator"]', () => void f.live.inviteCreator());
   on('[data-action="live-lobby"]', () => f.live.rematch(false));
   on('[data-action="live-ready"]', () => f.live.toggleReady());
