@@ -137,9 +137,10 @@ body.muted .slider-row input[type='range'] { opacity: 0.5; }
 /* on the light panel the see-through track is too faint behind white text */
 #settings .segmented { margin: 0 auto; background: var(--ink-2); }
 #settings .btn.primary { margin-top: 16px; }
-#settings .panel { max-width: min(760px, 100%); }
+#settings .panel { max-width: none; }
 .settings-grid { display: grid; gap: 4px 28px; }
-@media (orientation: landscape) and (min-width: 640px) {
+@media (orientation: landscape) and (max-height: 500px) {
+  #settings .panel { width: min(760px, 100%); }
   .settings-grid { grid-template-columns: 1fr 1fr; align-items: start; }
   #settings h3 { margin-top: 4px; }
 }
@@ -327,7 +328,6 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .setup-board .pb { text-shadow: none; margin: 0 0 4px; }
 .setup-board .lb { max-width: 380px; margin: 0 auto; }
 .setup-buttons { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
-.setup-buttons .btn.primary { flex: 1 1 auto; max-width: 280px; }
 .settings-help { justify-content: center; margin-top: 12px; }
 .menu-row { display: flex; gap: 10px; }
 .menu-row .btn { flex: 1; }
@@ -875,8 +875,8 @@ body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !
 .live-players .state:empty { display: none; }
 .live-players .state.ok { background: #d7f5e2; color: #12703a; }
 #live-gp { margin-top: 12px; }
-.live-actions { display: grid; gap: 12px; max-width: 380px; margin: 16px auto 0; }
-.live-secondary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.live-actions { display: grid; gap: 12px; width: 100%; margin: 16px auto 0; }
+.live-secondary { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .live-secondary .btn, .live-actions > .btn.small { white-space: nowrap; padding-left: 0.6em; padding-right: 0.6em; }
 #live .live-leave { margin-top: 4px; }
 #live .live-leave .btn { background: none; box-shadow: none; text-decoration: underline; text-underline-offset: 3px; color: var(--ink-2); }
@@ -1026,3 +1026,23 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 .beaten-actions .btn.primary { background: #fff; box-shadow: 0 4px 0 #d69e00; }
 .beaten-close { position: absolute; top: 4px; right: 6px; width: 32px; height: 32px; border: 0; background: none; font-size: 1.4rem; font-weight: 900; color: var(--ink); cursor: pointer; }
 body.reduce-motion .beaten { animation: none; }
+
+/*
+ * One panel size and stacked buttons (DESIGN.md): every centred panel is the
+ * setup screen's size, its buttons one full-width column at the bottom, the
+ * yellow one on top. Short landscape screens keep their wider layouts.
+ */
+.modal .panel { width: min(480px, 100%); min-height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
+.modal .panel > .menu:last-of-type, .modal .panel > .results-actions, .modal .setup-step > .setup-buttons { margin-top: auto; padding-top: 16px; }
+.modal .menu, .modal .menu.row, .modal .menu-row { flex-direction: column; align-items: stretch; flex-wrap: nowrap; justify-content: flex-start; min-width: 0; width: 100%; }
+.modal .menu .btn, .modal .menu-row .btn { width: 100%; max-width: none; flex: none; }
+.modal .menu .btn.primary, .modal .menu-row .btn.primary { order: -1; }
+.modal .menu.row form, .modal .menu-row form { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+#results.mini .panel { min-height: 0; width: auto; }
+@media (max-height: 500px) and (orientation: landscape) {
+  .modal .panel { min-height: 0; }
+}
+.modal form.submit { flex-direction: column; align-items: stretch; width: min(380px, 100%); margin-left: auto; margin-right: auto; }
+.modal form.submit .btn, .modal form.submit input { width: 100%; }
+.modal .panel > .btn:last-child { margin-top: auto; width: 100%; }
+

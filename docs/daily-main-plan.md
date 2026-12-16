@@ -17,7 +17,7 @@ Run these as one PR each, merged before the next starts, in this order.
   "You passed Ada! Share it with them." and Share turns yellow; the message
   reads "I just beat Ada on today's Kart Racer track: 0:28.4 (#3) ...".
 
-## 2. Vertical buttons everywhere (owner rule)
+## 2. Vertical buttons everywhere (owner rule) (built)
 
 "Never have side by side buttons on the center screens." Every centered panel
 (setup steps, pause, settings, live home/lobby/track, challenge dialog, how to
