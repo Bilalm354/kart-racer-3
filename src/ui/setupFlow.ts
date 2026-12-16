@@ -1,8 +1,7 @@
 import type { TrackDef } from '../track/tracks';
 import type { BoardKind } from '../services/leaderboard';
 import { UI, syncRovingTabindex, wireRadioGroup, miniMap } from './ui';
-import { KartPreview } from '../render/kartPreview';
-import type { KartLook } from '../render/kartModel';
+import type { Garage } from './garage';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -23,8 +22,6 @@ export interface SetupHost {
   /** fill the setup screen's board for the selected track */
   showBoard(): void;
   start(mode: SetupMode, kind: SetupKind): void;
-  kartColor(): number;
-  kartLook(): KartLook;
   click(): void;
 }
 
@@ -63,9 +60,7 @@ export class SetupFlow {
   /** Selected on the track step. Random isn't remembered between visits. */
   choice: SetupChoice = 'track';
 
-  private readonly preview = new KartPreview($<HTMLCanvasElement>('#setup-kart'));
-
-  constructor(private readonly ui: UI, private readonly host: SetupHost) {
+  constructor(private readonly ui: UI, private readonly garage: Garage, private readonly host: SetupHost) {
     const grid = $('#setup .setup-tracks');
     for (const t of host.tracks) {
       const b = document.createElement('button');
@@ -115,7 +110,7 @@ export class SetupFlow {
   }
 
   close() {
-    this.preview.hide();
+    this.garage.showInSetup(false);
     this.ui.overlay('setup', false);
   }
 
@@ -137,11 +132,6 @@ export class SetupFlow {
     });
     course.querySelectorAll<HTMLElement>('[data-choice]').forEach((c) => c.setAttribute('aria-checked', String(c.dataset.choice === this.choice)));
     syncRovingTabindex(course);
-  }
-
-  /** The kart colour, livery or number was picked: turn the preview into it. */
-  previewKart() {
-    this.preview.setKart(this.host.kartColor(), this.host.kartLook());
   }
 
   next() {
@@ -210,8 +200,7 @@ export class SetupFlow {
     $('#setup-all-note').textContent = t.allNote;
     $('#setup-play').textContent = race ? 'Play' : 'Next';
     this.syncTrack(this.host.currentTrackId());
-    if (step === 'kart') this.preview.show(this.host.kartColor(), this.host.kartLook());
-    else this.preview.hide();
+    this.garage.showInSetup(step === 'kart');
     if (step === 'board') {
       // All tracks has its own board of totals only
       $('#setup .lb-tabs').classList.toggle('hidden', all);

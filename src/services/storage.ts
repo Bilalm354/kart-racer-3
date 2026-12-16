@@ -47,6 +47,8 @@ export interface Settings {
   /** looks only: paint design and race number (null = none) on the player's kart */
   kartLivery: Livery;
   kartNumber: number | null;
+  /** a name plate with your name on the back of the kart */
+  kartPlate: boolean;
   difficulty: Difficulty;
   trackId: string;
   /** Quick Race: single race or Grand Prix; Time Trial: one track or all tracks */
@@ -68,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   kartColor: 0,
   kartLivery: 'none',
   kartNumber: null,
+  kartPlate: false,
   difficulty: 'easy',
   trackId: 'meadow-loop',
   raceKind: 'single',
@@ -90,6 +93,7 @@ export function loadSettings(): Settings {
   if ((legacy.steerMode as string | undefined) === 'dpad') legacy.steerMode = 'fixed';
   const out = { ...DEFAULT_SETTINGS, ...legacy, played, volumes: { ...DEFAULT_SETTINGS.volumes, ...saved.volumes } };
   if (!LIVERY_IDS.includes(out.kartLivery)) out.kartLivery = 'none';
+  if (typeof out.kartPlate !== 'boolean') out.kartPlate = false;
   if (out.kartNumber !== null && !(Number.isInteger(out.kartNumber) && out.kartNumber >= 1 && out.kartNumber <= 99)) out.kartNumber = null;
   return out;
 }

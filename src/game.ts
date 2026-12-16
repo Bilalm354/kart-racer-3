@@ -38,6 +38,7 @@ import type { SteerMode } from './core/input';
 import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
 import { ChallengeFlow } from './ui/challengeFlow';
 import { SetupFlow } from './ui/setupFlow';
+import { Garage } from './ui/garage';
 import { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
 import { LiveFlow, type LiveRaceStart } from './ui/liveFlow';
@@ -159,6 +160,7 @@ export class Game {
   private creator!: CreatorFlow;
   private live!: LiveFlow;
   private setup!: SetupFlow;
+  private garage!: Garage;
   private liveRace: LiveRace | null = null;
 
   private screen: Screen = 'title';
@@ -326,7 +328,7 @@ export class Game {
   }
 
   private kartLook(): KartLook {
-    return { livery: this.settings.kartLivery, number: this.settings.kartNumber };
+    return { livery: this.settings.kartLivery, number: this.settings.kartNumber, plate: this.settings.kartPlate ? this.boardName() : null };
   }
 
   /** Colours for the player and their rivals: the player's pick, then the rest. */
@@ -397,8 +399,14 @@ export class Game {
         }),
       );
 
+    // one kart editor: the setup screen's kart step and the Garage share it
+    this.garage = new Garage(ui, { kartColor: () => this.settings.kartColor, kartLook: () => this.kartLook() });
+    on('[data-action="garage"]', () => this.garage.open());
+    on('#garage [data-action="close"]', () => this.garage.close());
+    this.syncGarageButton();
+
     // the title's mode cards open the setup screen; Play starts the race
-    this.setup = new SetupFlow(ui, {
+    this.setup = new SetupFlow(ui, this.garage, {
       tracks: this.tracks,
       currentTrackId: () => this.world.def.id,
       selectTrack: (id) => this.selectTrack(id),
@@ -415,8 +423,6 @@ export class Game {
           else this.startSeries();
         } else this.startRace(mode);
       },
-      kartColor: () => this.settings.kartColor,
-      kartLook: () => this.kartLook(),
       click: () => {
         this.sound.unlock();
         this.sound.click();
@@ -561,6 +567,7 @@ export class Game {
       if (e.key !== 'Escape') return;
       const top = ui.topDialog();
       if (top === 'setup') this.setup.back();
+      else if (top === 'garage') this.garage.close();
       else if (top === 'how' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
       else if (top === 'live') this.live.leave();
     });
@@ -659,7 +666,8 @@ export class Game {
       this.sound.click();
       this.settings.kartColor = i;
       saveSettings(this.settings);
-      this.setup.previewKart();
+      this.garage.refresh();
+      this.syncGarageButton();
       if (this.screen === 'title') this.setupAttract();
     });
     const liveries = $('.livery-picker');
@@ -673,7 +681,7 @@ export class Game {
         this.settings.kartLivery = b.dataset.livery as Livery;
         saveSettings(this.settings);
         syncLivery();
-        this.setup.previewKart();
+        this.garage.refresh();
       }),
     );
     const numberBox = $<HTMLInputElement>('#kart-number');
@@ -683,7 +691,19 @@ export class Game {
       const n = parseInt(numberBox.value, 10);
       this.settings.kartNumber = n >= 1 && n <= 99 ? n : null;
       saveSettings(this.settings);
-      this.setup.previewKart();
+      this.garage.refresh();
+    });
+
+    const plateBtn = $('[data-toggle="plate"]');
+    plateBtn.setAttribute('aria-pressed', String(this.settings.kartPlate));
+    plateBtn.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.click();
+      this.settings.kartPlate = !this.settings.kartPlate;
+      saveSettings(this.settings);
+      plateBtn.setAttribute('aria-pressed', String(this.settings.kartPlate));
+      this.garage.refresh();
+      if (this.screen === 'title') this.setupAttract();
     });
 
     $('#submit-form').addEventListener('submit', (e) => {
@@ -693,6 +713,11 @@ export class Game {
 
     const link = document.querySelector<HTMLAnchorElement>('#source-link');
     if (link) link.href = 'https://github.com/Bilalm354/kart-racer-3';
+  }
+
+  /** The title's Garage button wears your kart's colour. */
+  private syncGarageButton() {
+    document.querySelectorAll<HTMLElement>('.garage-btn').forEach((b) => b.style.setProperty('--kart', cssColor(this.settings.kartColor)));
   }
 
   /** Switch track from the title screen. */
@@ -773,6 +798,7 @@ export class Game {
     this.screen = 'title';
     this.paused = false;
     window.clearTimeout(this.finishTimer);
+    if (this.garage.isOpen) this.garage.close();
     this.ui.show('title');
     $('#title .start-here').classList.toggle('hidden', this.settings.played);
     this.ui.setRacing(false, this.touch);
@@ -869,6 +895,7 @@ export class Game {
     this.chase.orbit = 0;
     this.chase.snap();
     this.input.clear();
+    if (this.garage.isOpen) this.garage.close();
     this.ui.show('none');
     this.ui.setRacing(true, this.touch);
     this.ui.setHudMode(mode === 'race' || mode === 'live', specs.length, ONE_LAP.includes(mode) ? 'To beat' : 'Best lap');

@@ -59,7 +59,7 @@ export class KartPreview {
 
   setKart(color: number, look: KartLook) {
     if (this.failed) return;
-    const key = `${color}|${look.livery}|${look.number}`;
+    const key = `${color}|${look.livery}|${look.number}|${look.plate ?? ''}`;
     if (key === this.key && this.kart) return;
     this.key = key;
     if (this.kart) {
