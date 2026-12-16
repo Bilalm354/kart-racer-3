@@ -17,7 +17,7 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 
 ## Play
 
-- **Phone (portrait or landscape):** the kart accelerates for you. Drag the stick in the bottom-left to steer, hold **DRIFT** through corners, **BRAKE** to slow down, **BOOST** to fire a stored boost, **LOOK BACK** to see who's behind. Tap **BOOST** right on **GO!** for a rocket start (it pulses during the countdown). Settings offer a fixed or floating stick or arrow buttons. A full-screen button appears where the browser supports it.
+- **Phone (portrait or landscape):** the kart accelerates for you. Drag the stick in the bottom-left to steer, hold **DRIFT** through corners (and to reverse when stuck against a wall), **BOOST** to fire a stored boost, **LOOK BACK** to see who's behind. Tap **BOOST** right on **GO!** for a rocket start (it pulses during the countdown). Settings offer a fixed or floating stick or arrow buttons. A full-screen button appears where the browser supports it.
 - **Desktop:** the kart accelerates for you too. <kbd>←</kbd>/<kbd>→</kbd> steer, <kbd>↓</kbd> brake. Hold <kbd>Space</kbd> while turning to drift and release to boost, <kbd>Shift</kbd> fires a stored boost, <kbd>A</kbd> looks back, <kbd>Esc</kbd> pause, <kbd>R</kbd> restart. A key guide stays in the corner while you race. Press <kbd>Shift</kbd> on **GO!** for a rocket start (too early and you stall).
 - **Sound:** mute from the HUD, pause menu or title screen; separate Music, Engine and Effects volumes.
 
@@ -184,13 +184,13 @@ Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), a
 
 ## Live races
 
-**Play a friend online** (on the title screen; online multiplayer) races up to 3 friends at the same time: two to four phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link; everyone presses Ready and the room starts the countdown on every phone together.
+**Play a friend online** (on the title screen; online multiplayer) races up to 3 friends at the same time: two to four phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link. The track pick goes round the room (the creator first), everyone presses Ready, a 5 s "Race starting" banner counts down and every phone is pulled to the grid together. While waiting you can drive practice laps (a small Paddock or any track, friends on the same map show up) or restyle your kart in the Garage; finish early and you watch the others until everyone is home.
 
 - Each phone runs its own simulation and sends its kart's position 20 times a second, three at a time; the rival is drawn a quarter second behind, interpolated like a ghost. The rooms are a Cloudflare Worker with one Durable Object per room (`party/`), whose rules are shared TypeScript (`src/shared/liveRoom.ts`).
 - At the finish each phone sends its input replay through the room, and the other phones re-simulate it to check the time, the same proof the leaderboard uses.
 - If a rival drops out for 10 seconds, the AI drives their kart to the line and the result says so.
-- In the room anyone can pick the track, or switch to a **live Grand Prix** over every track (10 / 7 / 5 / 3 points). The rival's boosts and drift sparks show as they happen.
-- While you're still racing, a banner says who finished and how far behind you are. Each rival's checked run is kept as a ghost you can race in Time Trial, the lobby shows your record against each friend, and there are quick reactions in the lobby and on the results.
+- Whoever's pick it is chooses a track, or a **live Grand Prix** over every track (10 / 7 / 5 / 3 points). The rival's boosts and drift sparks show as they happen.
+- While you're still racing, a banner says who finished and how far behind you are. Each rival's checked run is kept as a ghost you can race in Time Trial, the lobby shows your record against each friend.
 - Alone in the lobby, **Invite Bilal** pings the game's creator with the room link.
 - After **Challenge Bilal** (from a race against Bilal's ghost or after a Time Trial), the visitor waits in a live room for 10 minutes; the ping (phone push or Discord) carries its link.
 

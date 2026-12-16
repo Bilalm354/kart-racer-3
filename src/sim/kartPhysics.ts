@@ -103,6 +103,8 @@ export const TUNING = {
   grip: 14,
   driftGrip: 4,
   driftMinSpeed: 11,
+  /** holding DRIFT below this forward speed (m/s) reverses, so phones need no BRAKE button to back off a wall */
+  driftReverseBelow: 3,
   driftKeepSpeed: 7,
   /** drift circle radius (m) when steering into the drift, neutral, and out of it */
   driftRadiusIn: 13.5,
@@ -295,10 +297,12 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   cap *= 1 + (T.boostSpeedFactor - 1) * power;
   cap *= env.speedScale ?? 1;
 
-  // --- Longitudinal. Braking always wins, even over a boost.
-  if (input.brake > 0) {
-    if (vF > 0.5) vF -= T.brakeDecel * input.brake * dt;
-    else vF = Math.max(-T.reverseMax, vF - T.reverseAccel * input.brake * dt);
+  // --- Longitudinal. Braking always wins, even over a boost. DRIFT held
+  // while (nearly) stopped and not drifting brakes too, so it reverses.
+  const brake = input.drift && s.driftDir === 0 && vF0 < T.driftReverseBelow ? 1 : input.brake;
+  if (brake > 0) {
+    if (vF > 0.5) vF -= T.brakeDecel * brake * dt;
+    else vF = Math.max(-T.reverseMax, vF - T.reverseAccel * brake * dt);
   } else if (power > 0.01 && vF < cap) {
     vF = Math.min(cap, vF + T.boostAccel * power * dt);
   } else if (s.pedal > 0) {

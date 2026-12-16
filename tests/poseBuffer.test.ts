@@ -28,6 +28,14 @@ describe('rival pose buffer', () => {
     expect(b.sample(5)!.z).toBeCloseTo(10 * MAX_EXTRAPOLATE_S);
   });
 
+  it('holds the oldest pose for a time before it (a clock a little behind the sender\'s)', () => {
+    const b = new PoseBuffer();
+    b.push([at(10, 5)]);
+    expect(b.sample(9)!.x).toBe(5);
+    b.push([at(10.1, 6)]);
+    expect(b.sample(9)!.x).toBe(5);
+  });
+
   it('is empty until the first pose', () => {
     expect(new PoseBuffer().sample(1)).toBeNull();
   });

@@ -6,11 +6,12 @@ import {
   parseClientMsg,
   RECONNECT_GRACE_MS,
   ROOM_IDLE_MS,
+  START_DELAY_MS,
   START_LEAD_MS,
   type ClientMsg,
   type LivePose,
 } from '../src/shared/liveProtocol';
-import { handle, isExpired, roomView, type RoomState } from '../src/shared/liveRoom';
+import { handle, isExpired, nextWake, pickerOf, roomView, type RoomState } from '../src/shared/liveRoom';
 
 const TOK_A = 'aaaaaaaaaaaaaaaa';
 const TOK_B = 'bbbbbbbbbbbbbbbb';
@@ -47,17 +48,26 @@ function host() {
   return api;
 }
 
+/** Ann made the room and picked its track; Bo joined. */
 function twoInLobby() {
   const h = host();
   h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, create: CREATE });
+  h.send('a', { t: 'course', tracks: [CREATE] });
   h.send('b', { t: 'hello', name: 'Bo', token: TOK_B });
   return h;
+}
+
+/** The "Race starting" banner runs out (the host looks again then: here, a ping). */
+function pull(h: ReturnType<typeof host>) {
+  h.tick(START_DELAY_MS);
+  h.send('a', { t: 'ping', c: 0 });
 }
 
 function racing() {
   const h = twoInLobby();
   h.send('a', { t: 'ready', ready: true });
   h.send('b', { t: 'ready', ready: true });
+  pull(h);
   h.tick(START_LEAD_MS + 1);
   return h;
 }
@@ -82,6 +92,8 @@ describe('live room', () => {
     h.send('b', { t: 'ready', ready: true });
     expect(h.state!.phase).toBe('lobby');
     h.send('c', { t: 'ready', ready: true });
+    expect(h.state!.phase).toBe('starting');
+    pull(h);
     expect(h.state!.phase).toBe('countdown');
     h.tick(START_LEAD_MS + 1);
     h.send('a', { t: 'finish', ms: 61_000 });
@@ -100,7 +112,7 @@ describe('live room', () => {
     expect(h.state!.phase).toBe('lobby');
     h.tick(RECONNECT_GRACE_MS + 1);
     h.send('a', { t: 'ready', ready: true });
-    expect(h.state!.phase).toBe('countdown');
+    expect(h.state!.phase).toBe('starting');
     expect(h.state!.slots[2]).toBeNull();
   });
 
@@ -116,16 +128,48 @@ describe('live room', () => {
     expect(host().send('a', { t: 'hello', name: 'Ann', token: TOK_A }).reply).toEqual({ t: 'error', error: 'missing' });
   });
 
-  it('starts a countdown when both are ready, then races', () => {
+  it('both ready: a 5 s banner, then the countdown, then racing', () => {
     const h = twoInLobby();
     h.send('a', { t: 'ready', ready: true });
     expect(h.state!.phase).toBe('lobby');
     h.send('b', { t: 'ready', ready: true });
+    expect(h.state!.phase).toBe('starting');
+    const startAt = h.now + START_DELAY_MS;
+    expect(roomView(h.state!, 0)).toMatchObject({ startAt });
+    expect(nextWake(h.state!)).toBe(startAt);
+    h.tick(START_DELAY_MS - 1);
+    h.send('a', { t: 'ping', c: 1 });
+    expect(h.state!.phase).toBe('starting');
+    h.tick(1);
+    const r = h.send('a', { t: 'ping', c: 1 });
+    expect(r.broadcast).toBe(true);
     expect(h.state!.phase).toBe('countdown');
-    expect(h.state!.goAt).toBe(h.now + START_LEAD_MS);
+    expect(h.state!.goAt).toBe(startAt + START_LEAD_MS);
+    expect(nextWake(h.state!)).toBeNull();
     h.tick(START_LEAD_MS + 1);
     h.send('a', { t: 'ping', c: 1 });
     expect(h.state!.phase).toBe('racing');
+  });
+
+  it('anyone un-readying, leaving or arriving in the banner calls the start off', () => {
+    const h = twoInLobby();
+    const both = () => {
+      h.send('a', { t: 'ready', ready: true });
+      h.send('b', { t: 'ready', ready: true });
+      expect(h.state!.phase).toBe('starting');
+    };
+    both();
+    h.send('b', { t: 'ready', ready: false });
+    expect(h.state).toMatchObject({ phase: 'lobby', startAt: null });
+    both();
+    h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
+    expect(h.state!.phase).toBe('lobby');
+    h.send('c', { t: 'leave' });
+    both();
+    h.close('b');
+    expect(h.state!.phase).toBe('lobby');
+    pull(h);
+    expect(h.state!.phase).toBe('lobby');
   });
 
   it('answers pings with the server clock', () => {
@@ -142,8 +186,11 @@ describe('live room', () => {
     expect(h.state!.slots.filter(Boolean).map((s) => s!.finishMs)).toEqual([61_000, 60_500]);
     const firstGo = h.state!.goAt;
     h.tick(5000);
+    // Bo's pick now
+    h.send('b', { t: 'course', tracks: [CREATE] });
     h.send('a', { t: 'ready', ready: true });
     h.send('b', { t: 'ready', ready: true });
+    pull(h);
     expect(h.state!.phase).toBe('countdown');
     expect(h.state!.goAt).not.toBe(firstGo);
     expect(h.state!.slots.every((s) => !s || s.finishMs === null)).toBe(true);
@@ -272,20 +319,73 @@ describe('changing track and live Grand Prix', () => {
   const readyBoth = (h: ReturnType<typeof host>) => {
     h.send('a', { t: 'ready', ready: true });
     h.send('b', { t: 'ready', ready: true });
+    pull(h);
     h.tick(START_LEAD_MS + 1);
   };
+  const view = (h: ReturnType<typeof host>, you = 0) => roomView(h.state!, you) as Extract<ReturnType<typeof roomView>, { t: 'room' }>;
 
-  it('either racer can pick the next track between races, not during one', () => {
-    const h = racing();
+  it('the pick rotates by seat; nobody can ready until it is made', () => {
+    const h = host();
+    h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, create: CREATE });
+    h.send('b', { t: 'hello', name: 'Bo', token: TOK_B });
+    h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
+    expect(view(h)).toMatchObject({ picker: 0, picked: false });
+    h.send('a', { t: 'ready', ready: true });
+    expect(h.state!.slots[0]!.ready).toBe(false);
+    // only the picker's pick counts
     h.send('b', { t: 'course', tracks: [T('dune')] });
-    expect(h.state!.trackId).toBe('meadow-loop');
-    h.send('a', { t: 'finish', ms: 90_000 });
-    h.send('b', { t: 'finish', ms: 91_000 });
+    expect(view(h)).toMatchObject({ trackId: 'meadow-loop', picked: false });
+    h.send('a', { t: 'course', tracks: [T('dune')] });
+    expect(view(h)).toMatchObject({ trackId: 'dune', picked: true });
+    for (const c of ['a', 'b', 'c']) h.send(c, { t: 'ready', ready: true });
+    pull(h);
+    // no picks mid-race
+    h.send('a', { t: 'course', tracks: [T('alpine')] });
+    expect(h.state!.trackId).toBe('dune');
+    h.tick(START_LEAD_MS + 1);
+    for (const c of ['a', 'b', 'c']) h.send(c, { t: 'finish', ms: 90_000 });
+    // race 2: seat 2 (Bo) picks
+    expect(view(h)).toMatchObject({ phase: 'done', picker: 1, picked: false });
+    h.send('b', { t: 'course', tracks: [T('alpine')] });
+    expect(view(h)).toMatchObject({ trackId: 'alpine', picked: true });
+    // a new course needs everyone to say Ready again
     h.send('a', { t: 'ready', ready: true });
     h.send('b', { t: 'course', tracks: [T('dune')] });
-    expect(h.state).toMatchObject({ trackId: 'dune', ruleset: 'r-dune', gp: null });
-    // a new course needs both to say Ready again
     expect(h.state!.slots[0]!.ready).toBe(false);
+    // Cy is next; if Cy goes, the pick skips to the next seat with someone in it (round to Ann)
+    for (const c of ['a', 'b', 'c']) h.send(c, { t: 'ready', ready: true });
+    pull(h);
+    h.tick(START_LEAD_MS + 1);
+    for (const c of ['a', 'b', 'c']) h.send(c, { t: 'finish', ms: 90_000 });
+    expect(view(h).picker).toBe(2);
+    h.send('c', { t: 'leave' });
+    expect(pickerOf(h.state!)).toBe(0);
+  });
+
+  it('a room made for a creator race or a Grand Prix comes picked', () => {
+    const h = host();
+    h.send('a', { t: 'hello', name: 'Ann', token: TOK_A, create: { ...CREATE, creator: true } });
+    expect(view(h).picked).toBe(true);
+  });
+
+  it('a kart colour change reaches the room', () => {
+    const h = twoInLobby();
+    const r = h.send('b', { t: 'look', color: 7 });
+    expect(r.broadcast).toBe(true);
+    expect(view(h).slots[1]!.color).toBe(7);
+    expect(parseClientMsg(JSON.stringify({ t: 'look', color: 99 }))).toBeNull();
+  });
+
+  it('says who is practising where, until the race starts', () => {
+    const h = twoInLobby();
+    h.send('b', { t: 'practice', map: 'paddock' });
+    expect(view(h).slots[1]!.practice).toBe('paddock');
+    h.send('a', { t: 'ready', ready: true });
+    h.send('b', { t: 'ready', ready: true });
+    pull(h);
+    expect(view(h).slots[1]!.practice).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'practice', map: '../x' }))).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'practice', map: null }))).toEqual({ t: 'practice', map: null });
   });
 
   it('a Grand Prix gives 10 / 7 / 5 / 3 by finishing order', () => {
@@ -294,6 +394,7 @@ describe('changing track and live Grand Prix', () => {
     h.send('b', { t: 'hello', name: 'Bo', token: TOK_B });
     h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
     for (const c of ['a', 'b', 'c']) h.send(c, { t: 'ready', ready: true });
+    pull(h);
     h.tick(START_LEAD_MS + 1);
     h.send('a', { t: 'finish', ms: 95_000 });
     h.send('b', { t: 'finish', ms: 90_000 });
@@ -316,13 +417,20 @@ describe('changing track and live Grand Prix', () => {
     expect(h.state).toMatchObject({ trackId: 'dune', ruleset: 'r-dune' });
     h.send('b', { t: 'leave' });
     expect(h.state!.gp).toMatchObject({ points: [7, 10, 0, 0], raced: 1 });
+    // no picks halfway through a Grand Prix
+    h.send('a', { t: 'course', tracks: [T('alpine')] });
+    expect(h.state!.trackId).toBe('dune');
     h.send('a', { t: 'finish', ms: 80_000 });
     expect(h.state!.gp).toMatchObject({ points: [17, 10, 0, 0], raced: 2, index: 1 });
-    // someone new takes the free seat: they start on 0 points; after the last race a new GP begins
+    // someone new takes the free seat: they start on 0 points
     h.send('c', { t: 'hello', name: 'Cy', token: TOK_C });
     expect(h.state!.gp!.points).toEqual([17, 0, 0, 0]);
+    // the Grand Prix is over: the next seat round picks again (Cy, in the seat after Ann)
+    expect(view(h)).toMatchObject({ picker: 1, picked: false });
+    h.send('c', { t: 'course', tracks: [T('meadow-loop'), T('dune')] });
     h.send('a', { t: 'ready', ready: true });
     h.send('c', { t: 'ready', ready: true });
+    pull(h);
     expect(h.state!.gp).toMatchObject({ index: 0, points: [0, 0, 0, 0], raced: 0 });
     expect(h.state!.trackId).toBe('meadow-loop');
   });

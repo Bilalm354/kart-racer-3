@@ -54,6 +54,22 @@ describe('kart handling', () => {
     expect(forwardSpeed(s)).toBeLessThan(-5);
   });
 
+  it('holding DRIFT while stopped reverses, even with the throttle on (no BRAKE button on phones)', () => {
+    const { s } = run(2, input({ throttle: 1, drift: true }));
+    expect(forwardSpeed(s)).toBeLessThan(-5);
+    // let go and it drives forward again
+    run(2, input({ throttle: 1 }), road, s);
+    expect(forwardSpeed(s)).toBeGreaterThan(5);
+  });
+
+  it('holding DRIFT at speed never brakes', () => {
+    const s = createKartState();
+    run(3, input({ throttle: 1 }), road, s);
+    const before = forwardSpeed(s);
+    run(0.5, input({ throttle: 1, drift: true }), road, s);
+    expect(forwardSpeed(s)).toBeGreaterThan(before * 0.95);
+  });
+
   it('drifting charges up and releasing gives a boost', () => {
     const s = createKartState();
     run(3, input({ throttle: 1 }), road, s);

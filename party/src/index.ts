@@ -7,13 +7,13 @@
  * The room's rules are src/shared/liveRoom.ts; this file is only the host:
  * it stores the room state (so a hibernated room survives), remembers which
  * seat each socket holds (socket attachments), relays pose frames between
- * the two seats and closes rooms that sit idle. It uses the hibernation
+ * the seats and closes rooms that sit idle. It uses the hibernation
  * WebSocket API, so a room waiting in its lobby costs no run time.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { normalizeCode } from '../../src/shared/challengeRules.js';
 import { MAX_FRAME_BYTES, MAX_FRAMES_PER_S, ROOM_IDLE_MS, parseClientMsg, type ServerMsg } from '../../src/shared/liveProtocol.js';
-import { handle, isExpired, roomView, type RoomEvent, type RoomState } from '../../src/shared/liveRoom.js';
+import { handle, isExpired, nextWake, roomView, settle, type RoomEvent, type RoomState } from '../../src/shared/liveRoom.js';
 
 interface Env {
   ROOMS: DurableObjectNamespace<Room>;
@@ -102,11 +102,31 @@ export class Room extends DurableObject<Env> {
   async alarm() {
     const state = await this.ctx.storage.get<RoomState>(KEY);
     if (!state) return;
-    if (isExpired(state, Date.now())) {
+    const now = Date.now();
+    if (isExpired(state, now)) {
       for (const w of this.ctx.getWebSockets()) w.close(1000, 'room closed');
       await this.ctx.storage.deleteAll();
-    } else {
-      await this.ctx.storage.setAlarm(state.touchedAt + ROOM_IDLE_MS + 1000);
+      return;
+    }
+    // the "Race starting" banner ran out: everyone to the grid
+    if (settle(state, now)) {
+      state.touchedAt = now;
+      await this.ctx.storage.put(KEY, state);
+      this.broadcast(state);
+    }
+    await this.wake(state);
+  }
+
+  /** The next alarm: the end of a start banner, else when the room goes idle. */
+  private async wake(state: RoomState) {
+    const idle = state.touchedAt + ROOM_IDLE_MS + 1000;
+    await this.ctx.storage.setAlarm(Math.min(idle, nextWake(state) ?? idle));
+  }
+
+  private broadcast(state: RoomState) {
+    for (const w of this.ctx.getWebSockets()) {
+      const a = w.deserializeAttachment() as Attachment;
+      if (a.slot !== null) safeSend(w, JSON.stringify(roomView(state, a.slot)));
     }
   }
 
@@ -133,17 +153,12 @@ export class Room extends DurableObject<Env> {
     if (r.persist) {
       if (r.state) {
         await this.ctx.storage.put(KEY, r.state);
-        await this.ctx.storage.setAlarm(r.state.touchedAt + ROOM_IDLE_MS + 1000);
+        await this.wake(r.state);
       } else {
         await this.ctx.storage.deleteAll();
       }
     }
-    if (r.broadcast && r.state) {
-      for (const w of this.ctx.getWebSockets()) {
-        const a = w.deserializeAttachment() as Attachment;
-        if (a.slot !== null) safeSend(w, JSON.stringify(roomView(r.state, a.slot)));
-      }
-    }
+    if (r.broadcast && r.state) this.broadcast(r.state);
     if (ws && r.drop) {
       // the seat (if any) is given up: don't report this socket's close as a drop
       att.slot = null;
