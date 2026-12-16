@@ -262,8 +262,8 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .title-corner .icon-btn { height: 48px; width: 48px; }
 .icon-btn.gear svg { stroke-width: 2; }
 .title-head { display: flex; flex-direction: column; align-items: center; }
-/* GO stays in reach while the panel scrolls on small screens */
-.setup-buttons { position: sticky; bottom: 0; padding: 10px 0 6px; background: var(--paper); }
+/* Play stays in reach while the panel scrolls on small screens */
+.setup-buttons { position: sticky; bottom: 0; z-index: 1; padding: 10px 0 6px; background: var(--paper); }
 @media (max-width: 440px) {
   .setup-buttons .btn { padding-left: 0.9em; padding-right: 0.9em; }
 }
@@ -273,7 +273,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 /* every step the same size: the track grid's */
 #setup .panel { width: min(480px, 100%); min-height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
 .setup-step { flex: 1; display: flex; flex-direction: column; }
-.setup-step > .setup-buttons, .setup-step > .setup-more { margin-top: auto; padding-top: 16px; }
+.setup-step > .setup-buttons { margin-top: auto; padding-top: 16px; }
 /* the kart fills whatever height the step has spare, so tall phones get a big kart, not a gap */
 #setup-kart { display: block; flex: 1 1 0; width: 100%; min-height: 150px; margin: 4px auto 0; }
 #setup .segmented { max-width: 340px; margin: 0 auto; background: var(--ink-2); }
@@ -294,13 +294,25 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .setup-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 420px; margin: 14px auto 0; }
 #setup .setup-tracks .track-card { width: auto; padding: 12px 8px 10px; gap: 6px; font-size: 1.05rem; transform: none; }
 #setup .setup-tracks .track-card svg { width: min(120px, 28vw); height: min(120px, 28vw); }
-#setup .setup-tracks .track-card.current { border-color: var(--sun); }
-#setup .setup-tracks .track-card:active { transform: scale(0.97); }
-.setup-more { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; max-width: 420px; margin: 14px auto 0; }
-.setup-more .btn { width: 100%; margin: 0; }
-.setup-all { display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--ink-2); color: #fff; }
-.setup-all, .setup-all:active { box-shadow: 0 5px 0 #141b2e, 0 10px 20px rgba(0, 0, 0, 0.15); }
-.setup-all small { font-size: 0.75rem; font-weight: 600; opacity: 0.85; }
+#setup .setup-tracks .track-card:active, #setup .setup-tile:active { transform: scale(0.97); }
+/* tracks, Grand Prix and Random are one radio group: tap selects, Play starts */
+#setup .setup-tracks .track-card, .setup-tile { border-color: rgba(255, 255, 255, 0.45); position: relative; }
+#setup .setup-tracks .track-card[aria-checked='true'], .setup-tile[aria-checked='true'] { border-color: var(--sun); box-shadow: 0 0 0 3px var(--sun), 0 6px 14px rgba(0, 0, 0, 0.25); }
+#setup .setup-tracks .track-card[aria-checked='true']::after, .setup-tile[aria-checked='true']::after {
+  content: '✓'; position: absolute; top: -10px; right: -10px; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--sun); color: var(--ink); text-shadow: none; font-size: 0.95rem; line-height: 26px; text-align: center;
+}
+.setup-more { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 420px; margin: 12px auto 0; }
+.setup-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 8px 6px;
+  border: 3px solid; border-radius: 16px; background: var(--ink-2); color: #fff;
+  font: inherit; font-weight: 900; font-size: 0.95rem; text-shadow: 0 2px 0 var(--ink); cursor: pointer;
+}
+.setup-tile small { font-size: 0.7rem; font-weight: 600; opacity: 0.85; text-shadow: none; line-height: 1.2; }
+.setup-tile .tile-icon { width: 24px; height: 24px; color: #fff; margin-bottom: 2px; }
+.setup-tile > span { line-height: 1.15; }
+.setup-tile:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.setup-course { width: 100%; padding-bottom: 6px; }
 .setup-board .pb { text-shadow: none; margin: 0 0 4px; }
 .setup-board .lb-tabs { max-width: 260px; margin: 0 auto 6px; }
 .setup-board .lb { max-width: 380px; margin: 0 auto; }

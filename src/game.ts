@@ -397,7 +397,7 @@ export class Game {
         }),
       );
 
-    // the title's mode cards open the setup screen; GO starts the race
+    // the title's mode cards open the setup screen; Play starts the race
     this.setup = new SetupFlow(ui, {
       tracks: this.tracks,
       currentTrackId: () => this.world.def.id,
@@ -425,11 +425,10 @@ export class Game {
     on('[data-action="quick"]', () => this.setup.open('race'));
     on('[data-action="timetrial"]', () => this.setup.open('timetrial'));
     on('#setup [data-action="go"]', () => this.setup.go());
-    on('#setup [data-action="random-track"]', () => this.setup.random());
+    on('#setup [data-action="play"]', () => this.setup.play());
     on('#setup [data-action="close"]', () => this.setup.close());
     on('#setup [data-action="next"]', () => this.setup.next());
     on('#setup [data-action="back"]', () => this.setup.back());
-    on('#setup [data-action="all"]', () => this.setup.pickAll());
     on('[data-action="code"]', () => {
       this.live.open();
       $('#live-code').focus();
