@@ -28,8 +28,8 @@ import { TRACKS } from '../track/tracks.js';
 /** one ping per visitor (device or IP) an hour, and this many a day from everyone */
 export const PING_LIMITS = { perVisitorMs: 60 * 60 * 1000, dayMax: 20 };
 /** a creator key shorter than this counts as not set */
-export const MIN_KEY_LENGTH = 16;
-export const DEFAULT_CREATOR_NAME = 'Bilal';
+const MIN_KEY_LENGTH = 16;
+const DEFAULT_CREATOR_NAME = 'Bilal';
 
 export interface CreatorGhostRow {
   trackId: string;
@@ -93,7 +93,7 @@ function json(status: number, body: unknown): Response {
 }
 
 /** "31.204s", "1:02.500" */
-export function lapText(ms: number): string {
+function lapText(ms: number): string {
   const s = ms / 1000;
   const m = Math.floor(s / 60);
   return m > 0 ? `${m}:${(s - m * 60).toFixed(3).padStart(6, '0')}` : `${s.toFixed(3)}s`;
@@ -109,7 +109,7 @@ export function pingText(o: { player: string; trackId: string; totalMs: number; 
 }
 
 /** The ping for "Invite <owner>" from a live race lobby. */
-export function inviteText(o: { player: string; trackId: string; liveUrl: string }): string {
+function inviteText(o: { player: string; trackId: string; liveUrl: string }): string {
   const track = TRACKS.find((t) => t.id === o.trackId)?.name ?? o.trackId;
   return `🔴 **${o.player}** invites you to a live race on ${track}. They're waiting in the lobby (up to 10 minutes).\n${o.liveUrl}`;
 }
@@ -177,7 +177,7 @@ const RELOAD = 'The game was updated. Reload the page to race';
  * Should this visitor's challenge ping the owner? Checks the off switch, the
  * webhook, and the rate limits (per visitor an hour, everyone a day).
  */
-export async function pingAllowed(
+async function pingAllowed(
   db: CreatorDb, opts: Pick<CreatorOptions, 'pings' | 'notify'>, visitor: { deviceHash: string; ipHash: string }, now: number,
 ): Promise<'ok' | 'off' | 'limited'> {
   if (!opts.notify || opts.pings?.trim().toLowerCase() === 'off') return 'off';

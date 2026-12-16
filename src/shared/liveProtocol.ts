@@ -30,10 +30,10 @@ export const RIVAL_DELAY_S = 0.25;
 export const MAX_FRAME_BYTES = 1024;
 export const MAX_FRAMES_PER_S = 20;
 /** a finished race's input replay (3 laps is ~20-60 KB), relayed once to the rival */
-export const MAX_REPLAY_FRAME_BYTES = 100_000;
-export const MAX_NAME = 16;
+const MAX_REPLAY_FRAME_BYTES = 100_000;
+const MAX_NAME = 16;
 /** kart colours a player can pick (render/kartModel.ts KART_COLORS) */
-export const MAX_COLOR = 15;
+const MAX_COLOR = 15;
 
 /** 'starting': everyone is ready and the race begins at `startAt` (a banner counts down, nobody is on the grid yet) */
 export type RoomPhase = 'lobby' | 'starting' | 'countdown' | 'racing' | 'done';
@@ -62,7 +62,7 @@ export interface CourseTrack {
 }
 
 /** most tracks a live Grand Prix can have */
-export const MAX_GP_TRACKS = 8;
+const MAX_GP_TRACKS = 8;
 /** Grand Prix points for 1st to 4th (nothing for not finishing) */
 export const LIVE_GP_POINTS = [10, 7, 5, 3] as const;
 
@@ -139,7 +139,7 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const ID_RE = /^[a-z0-9-]{1,40}$/;
 const RULESET_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export function cleanLiveName(raw: unknown): string {
+function cleanLiveName(raw: unknown): string {
   const s = typeof raw === 'string' ? raw.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, MAX_NAME) : '';
   return s || 'Player';
 }

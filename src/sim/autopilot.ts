@@ -56,7 +56,7 @@ function speedAllowedAhead(
 }
 
 /** Fastest speed the grip handling can hold on a circle of `radius` metres. */
-export function gripCornerSpeed(radius: number): number {
+function gripCornerSpeed(radius: number): number {
   // Solve v / r = gripYawRate(v) for v: below top speed the turn rate falls
   // linearly with speed; above it, it stays at its top-speed value.
   const T = TUNING;

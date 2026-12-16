@@ -3,7 +3,7 @@ import { load, save } from './storage';
 import { asGhost } from './challenges';
 import type { GhostLap } from '../sim/ghost';
 
-export { cleanName, NAME_MAX } from '../shared/scoreRules';
+export { cleanName } from '../shared/scoreRules';
 export type { ScoreMode } from '../shared/scoreRules';
 
 export interface ScoreEntry {
@@ -56,11 +56,11 @@ export interface LeaderboardService {
 export class ScoreRejected extends Error {}
 
 /** Times below this can't be real for any track; a cheap sanity check. */
-export const MIN_PLAUSIBLE_MS = 10_000;
+const MIN_PLAUSIBLE_MS = 10_000;
 
 const byTotal = (a: ScoreEntry, b: ScoreEntry) => a.totalMs - b.totalMs || a.createdAt.localeCompare(b.createdAt);
 
-export class LocalLeaderboard implements LeaderboardService {
+class LocalLeaderboard implements LeaderboardService {
   readonly kind = 'local' as const;
   readonly label = 'This device';
 
@@ -92,7 +92,7 @@ export class LocalLeaderboard implements LeaderboardService {
 }
 
 /** Global leaderboard through the /api/scores serverless function (api/scores.ts). */
-export class ApiLeaderboard implements LeaderboardService {
+class ApiLeaderboard implements LeaderboardService {
   readonly kind = 'global' as const;
   readonly label = 'Global';
 
@@ -139,7 +139,7 @@ export class ApiLeaderboard implements LeaderboardService {
  * If the server is missing or fails, falls back to local so the game never
  * breaks (e.g. `npm run dev`, which has no /api, or no database configured).
  */
-export class FallbackLeaderboard implements LeaderboardService {
+class FallbackLeaderboard implements LeaderboardService {
   readonly local = new LocalLeaderboard();
   private failed = false;
 

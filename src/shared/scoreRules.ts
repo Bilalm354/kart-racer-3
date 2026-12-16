@@ -20,7 +20,7 @@ export interface TrackRule {
   ai: string;
 }
 
-export const NAME_MAX = 16;
+const NAME_MAX = 16;
 export const MAX_TOTAL_MS = 30 * 60 * 1000;
 export const MAX_REPLAY_BYTES = 120_000;
 
@@ -36,7 +36,7 @@ export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
 export type BotLevel = (typeof BOT_LEVELS)[number];
 
 /** Laps in a race of this mode on a track with this rule. */
-export function lapsFor(mode: ScoreMode, rule: TrackRule): number {
+function lapsFor(mode: ScoreMode, rule: TrackRule): number {
   return mode === 'online' ? LIVE_LAPS : rule.laps;
 }
 

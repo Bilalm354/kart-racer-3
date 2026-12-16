@@ -4,21 +4,10 @@ import {
 } from 'three';
 import type { TrackPath } from '../track/trackPath';
 import { disposeObject3D } from './dispose';
+import { seededRandom } from '../sim/items';
 import { addAlpineProps, type Snowfall } from './alpineScenery';
 import { addCanyonProps } from './canyonScenery';
 import { addJungleProps } from './jungleScenery';
-
-/** Small deterministic PRNG so the scenery is the same on every visit. */
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function skyDome(top: number, horizon: number): Mesh {
   const mat = new ShaderMaterial({
@@ -61,7 +50,7 @@ export interface Scenery {
 export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
   const def = path.def;
   const group = new Group();
-  const rand = mulberry32(1337);
+  const rand = seededRandom(1337);
 
   group.add(skyDome(def.palette.sky, def.palette.horizon));
 

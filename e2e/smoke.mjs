@@ -593,6 +593,8 @@ async function challenge() {
   await bo.screenshot({ path: `${out}challenge-ghost.png` });
   const boLap = await finishTry(bo, 'bo');
   await bo.screenshot({ path: `${out}challenge-results.png` });
+  // Bo is done: close it so its WebGL page stops competing for CPU (CI renders in software)
+  await bo.context().close();
 
   // Cy (another phone) races the creator, then challenges them: a new challenge with Cy's run, and a ping
   for (let i = 0; i < 40 && !apiLog.includes('POST /api/creator/ghost 201'); i++) await new Promise((r) => setTimeout(r, 250));
@@ -602,7 +604,10 @@ async function challenge() {
   await cy.waitForSelector('#challenge:not(.hidden)');
   await cy.fill('#ch-name', 'Cy');
   await cy.tap('[data-action="cr-race"]');
-  await cy.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
+  await cy.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 30000 }).catch(async (e) => {
+    const state = await cy.evaluate(() => ({ phase: window.__game.race?.phase, screen: document.querySelector('.screen:not(.hidden)')?.id }));
+    throw new Error(`Cy's creator race never started: ${JSON.stringify(state)} (${e.message})`);
+  });
   await cy.waitForTimeout(2000);
   const crGhost = await cy.evaluate(() => ({ lap: window.__game.creator.ghost?.lapMs, laps: window.__game.race.config.laps, shown: window.__game.ghostModel.root.visible }));
   if (crGhost.lap !== adaLap || crGhost.laps !== 3 || !crGhost.shown) fail(`Cy is not racing the creator's ghost: ${JSON.stringify(crGhost)}`);

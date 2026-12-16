@@ -42,7 +42,7 @@ export const REPLAY_VERSION = 3;
 export const REPLAY_HZ = 60;
 /** Every race and time trial starts with this countdown, in seconds. */
 export const RACE_COUNTDOWN_S = 3;
-export const REPLAY_STEER_STEPS = 50;
+const REPLAY_STEER_STEPS = 50;
 
 /** Round an input to what a replay can store, so live play and replay match exactly. */
 export function quantizeInput(i: KartInput): KartInput {
