@@ -5,7 +5,7 @@ front door of the site: the owner will share it with friends.
 
 Run these as one PR each, merged before the next starts, in this order.
 
-## 1. Rival alert (branch `claude/daily-rivals-*`, in progress)
+## 1. Rival alert (built, #58)
 
 - Title screen card when someone beats your posted time on today's daily:
   "Ada beat your 0:28.900 on today's daily. You're #4 now." Race back (opens
@@ -32,15 +32,15 @@ on top. Screenshot each screen on a phone.
   link below); one panel size; Share is a dare (labelled "Share", the message
   dares a friend and names who you passed).
 
-## 3. Daily generator v2: busier tracks, from today (2026-12-16)
+## 3. Daily generator v2: busier tracks, from today (2026-12-16) (built)
 
 Why today's was boring: 4 corners, all fast sweepers, no hairpin, long
 straights. Decided:
 - 6-9 corners, 1-2 hairpins guaranteed, short straights, chicanes and S-bends.
 - 1 lap, ~40-50 s.
-- Starts today: a versioned generator path for dates >= 2026-12-16 (today's
-  board resets; it only had a few test times). Dates before stay frozen (the
-  freeze test keeps them; add a v2 freeze test).
+- Starts today: launch day was 2026-12-16, so there were no older boards and
+  the generator was simply replaced (freeze test updated). Today's board
+  resets; it only had a few test times.
 - Check with `scripts/daily-lab.ts --sim` over a year of dates: corner count,
   hairpins, lap time, drift gain; generation time on a phone.
 
