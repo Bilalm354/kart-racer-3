@@ -14,8 +14,8 @@ Applies to any agent (Claude Code, Antigravity, others). The owner works from a 
 - **Make vs discuss:** "make / change X" means build it and ship it. If we're only discussing an idea, show mockups before building.
 - **Vague feedback** ("I don't like this screen"): screenshot the current screen first, then ask with options.
 - **Parallel sessions** may touch the same files: before merging, pull `main`, resolve conflicts and rerun the checks without asking.
-- **New chat** for each unrelated feature or when context is large: save a handoff prompt in `docs/` and give it in one line.
-- **Finished work** ends with: the play link, one phone-sized screenshot of what changed (if visual), 1-3 bullets on what changed from the player's view, 1-2 follow-up ideas, and the rough session cost if the tool can tell.
+- **Queued features** can run back to back in one session (context compacts on its own): one PR each, merged before the next starts, so they never conflict. Save each handoff prompt in `docs/` first so nothing depends on the chat's memory. Give the owner one line to start.
+- **Finished work** ends with: the play link, one phone-sized screenshot of what changed (if visual), 1-3 bullets on what changed from the player's view, and 1-2 follow-up ideas. No session cost.
 - Short answers, no em dashes. Setup steps for the owner: numbered, a direct link for every step, only the ones an agent can't do.
 
 ## Commands
