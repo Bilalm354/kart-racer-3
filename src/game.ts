@@ -661,6 +661,16 @@ export class Game {
       ui.setSteerSettings(this.settings.steerMode);
     };
     applySteer();
+    const applyBrake = () => {
+      this.input.showBrake(this.settings.brakeButton);
+      ui.setToggle('brake', this.settings.brakeButton);
+    };
+    applyBrake();
+    on('[data-toggle="brake"]', () => {
+      this.settings.brakeButton = !this.settings.brakeButton;
+      saveSettings(this.settings);
+      applyBrake();
+    });
     on('[data-steer-mode]', (el) => {
       this.settings.steerMode = el.dataset.steerMode as SteerMode;
       saveSettings(this.settings);
