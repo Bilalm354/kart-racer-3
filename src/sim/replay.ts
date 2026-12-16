@@ -109,9 +109,9 @@ export function replayProblem(r: unknown, trackId: string, maxSteps: number): st
 }
 
 export interface RunReplayOptions {
-  /** laps in the race (default: the track's own; challenges are 1 lap) */
+  /** laps in the race (default: the track's own) */
   laps?: number;
-  /** also record the run's best lap as a ghost, the way the game does */
+  /** also record the whole run as a ghost, the way the game does */
   ghost?: boolean;
   /** a live race: where on a grid of `size` karts this one started */
   grid?: { size: number; slot: number };
@@ -146,10 +146,9 @@ export function runReplay(
   const dt = 1 / replay.hz;
   let step = 0;
   const runs = replay.runs;
-  // ghost of the fastest lap: sampled after each racing step, as game.ts does
+  // ghost of the whole run: sampled after each racing step, as game.ts does
   const rec = opts.ghost ? new GhostRecorder() : null;
   let ghost: GhostLap | undefined;
-  let laps = 0;
   for (let r = 0; r + 2 < runs.length && you.finishTime === null && step < maxSteps; r += 3) {
     const count = runs[r]!;
     const buttons = runs[r + 1]!;
@@ -163,19 +162,15 @@ export function runReplay(
     for (let i = 0; i < count && you.finishTime === null && step < maxSteps; i++, step++) {
       if (step === replay.startPress) sim.pressStart(you);
       sim.step(dt, input);
-      if (!rec) continue;
-      const done = you.race.lapTimes;
-      if (done.length > laps) {
-        const lapMs = done[laps++]!;
-        if (!ghost || lapMs < ghost.lapMs) ghost = rec.finish(lapMs);
-        rec.reset();
-      }
-      if (you.race.phase === 'racing') {
+      if (rec && you.race.phase === 'racing') {
         const k = you.kart;
-        rec.record(you.race.currentLapTime, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir });
+        rec.record(you.race.raceTime, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir });
       }
     }
   }
   const lapTimes = [...you.race.lapTimes];
-  return { finished: you.finishTime !== null, lapTimes, totalMs: lapTimes.reduce((a, b) => a + b, 0), steps: step, ghost };
+  const totalMs = lapTimes.reduce((a, b) => a + b, 0);
+  const finished = you.finishTime !== null;
+  if (rec && finished) ghost = rec.finish(totalMs, lapTimes);
+  return { finished, lapTimes, totalMs, steps: step, ghost };
 }

@@ -1,9 +1,9 @@
 /**
  * Race the creator (docs/multiplayer-plan.md, phase 2), everything around
- * the lap that isn't driving: fetch the owner's ghost for a track, show the
+ * the run that isn't driving: fetch the owner's ghost for a track, show the
  * result against it, and "Challenge <owner>" (a normal challenge with this
- * lap as try 1, plus a Discord ping on the server). On the owner's device
- * (?creator=<key>) laps are uploaded instead. Game (game.ts) starts the
+ * 3-lap run as try 1, plus a ping on the server). On the owner's device
+ * (?creator=<key>) runs are uploaded instead. Game (game.ts) starts the
  * race in mode 'creator' and reports the finish.
  */
 import type { ChallengeView } from '../shared/challengesApi';
@@ -32,9 +32,9 @@ const rulesetOf = (trackId: string) => TRACK_RULES[trackId]?.ruleset ?? 'dev';
 
 export class CreatorFlow {
   private readonly client = new CreatorClient();
-  /** the creator's lap being raced */
+  /** the creator's run being raced */
   view: CreatorView | null = null;
-  private last: { trackId: string; lapMs: number; replay: Replay } | null = null;
+  private last: { trackId: string; lapTimes: number[]; replay: Replay } | null = null;
   private busy = false;
 
   constructor(private readonly ui: UI, private readonly host: CreatorHost) {}
@@ -43,8 +43,9 @@ export class CreatorFlow {
     return asGhost(this.view?.ghost);
   }
 
-  get lapMs(): number | null {
-    return this.view?.lapMs ?? null;
+  /** the owner's 3-lap total being raced */
+  get totalMs(): number | null {
+    return this.view?.totalMs ?? null;
   }
 
   /** true on the owner's device */
@@ -71,7 +72,7 @@ export class CreatorFlow {
         return false;
       }
       if (!asGhost(v.ghost) && !v.creator) {
-        status(`${v.name} hasn't set a lap on ${this.trackName(trackId)} yet. Pick another track!`);
+        status(`${v.name} hasn't set a time on ${this.trackName(trackId)} yet. Pick another track!`);
         return false;
       }
       this.view = v;
@@ -95,52 +96,53 @@ export class CreatorFlow {
     try {
       const v = await this.client.get(trackId);
       if (!v.creator) forgetCreatorKey();
-      this.host.toast(v.creator ? 'This is now the creator device: your laps become the ghost visitors race' : 'That creator key is not right');
+      this.host.toast(v.creator ? 'This is now the creator device: your best runs become the ghost visitors race' : 'That creator key is not right');
     } catch (e) {
       this.host.toast(message(e));
     }
   }
 
-  /** A lap against the creator is done: compare, then upload (owner) or offer the challenge (visitor). */
-  async finished(lapMs: number, replay: Replay | undefined) {
+  /** A run against the creator is done: compare, then upload (owner) or offer the challenge (visitor). */
+  async finished(lapTimes: number[], replay: Replay | undefined) {
     const v = this.view;
     if (!v) return;
     const name = v.name;
-    const target = v.lapMs;
-    this.last = replay ? { trackId: v.trackId, lapMs, replay } : null;
-    this.ui.showChallengeResults(v.creator ? 'Your lap' : `You vs ${name}`, lapMs, [], '');
-    this.ui.fillVersus('#results-laps', [{ label: 'You', ms: lapMs, you: true }, ...(v.creator ? [] : [{ label: name, ms: target }])]);
+    const target = v.totalMs;
+    const totalMs = sum(lapTimes);
+    this.last = replay ? { trackId: v.trackId, lapTimes, replay } : null;
+    this.ui.showChallengeResults(v.creator ? 'Your time' : `You vs ${name}`, totalMs, [], '');
+    this.ui.fillVersus('#results-laps', [{ label: 'You', ms: totalMs, you: true }, ...(v.creator ? [] : [{ label: name, ms: target }])]);
     if (v.creator) {
       this.ui.resultButtons('Race again', false);
-      $('#submit-status').textContent = 'Uploading your lap…';
-      const up = await this.upload(v.trackId, lapMs, replay);
+      $('#submit-status').textContent = 'Uploading your run…';
+      const up = await this.upload(v.trackId, lapTimes, replay);
       $('#submit-status').textContent = up;
       return;
     }
     let verdict = '';
     if (target !== null) {
-      const d = lapMs - target;
+      const d = totalMs - target;
       verdict = d < 0 ? `You beat ${name} by ${secs(-d)}!` : d > 0 ? `${name} was ${secs(d)} faster.` : `Dead level with ${name}!`;
     }
-    $('#submit-status').textContent = `${verdict} Challenge ${name} to beat your lap, 3 tries each.`;
+    $('#submit-status').textContent = `${verdict} Challenge ${name} to beat your time.`;
     $('#results-badge').textContent = `Beat ${name}!`;
-    $('#results-badge').classList.toggle('hidden', !(target !== null && lapMs < target));
+    $('#results-badge').classList.toggle('hidden', !(target !== null && totalMs < target));
     this.ui.resultButtons('Race again', false, this.last ? `Challenge ${name}` : null);
   }
 
   /**
    * After a Time Trial (not on the owner's device): offer "Challenge <owner>"
-   * with its first lap, a lap from a standing start like theirs, if they have
-   * a lap on this track.
+   * with this run, if they have a time on this track.
    */
-  async offerFromTimeTrial(trackId: string, firstLapMs: number, replay: Replay | undefined, stillShowing: () => boolean) {
+  async offerFromTimeTrial(trackId: string, lapTimes: number[], replay: Replay | undefined, stillShowing: () => boolean) {
     if (this.isCreator || !replay) return;
     try {
       const v = await this.client.get(trackId);
-      if (v.ruleset !== rulesetOf(trackId) || v.lapMs === null || !stillShowing()) return;
-      this.last = { trackId, lapMs: firstLapMs, replay };
-      const d = firstLapMs - v.lapMs;
-      const note = d < 0 ? `Your first lap beat ${v.name}'s best by ${secs(-d)}!` : `Your first lap: ${secs(firstLapMs)}. ${v.name}'s best: ${secs(v.lapMs)}.`;
+      if (v.ruleset !== rulesetOf(trackId) || v.totalMs === null || !stillShowing()) return;
+      this.last = { trackId, lapTimes, replay };
+      const totalMs = sum(lapTimes);
+      const d = totalMs - v.totalMs;
+      const note = d < 0 ? `You beat ${v.name}'s best by ${secs(-d)}!` : `${v.name}'s best here: ${secs(v.totalMs)}.`;
       const status = $('#submit-status');
       status.textContent = [status.textContent, `${note} Challenge ${v.name} to beat it.`].filter(Boolean).join(' ');
       this.ui.resultButtons('Race again', false, `Challenge ${v.name}`);
@@ -149,25 +151,25 @@ export class CreatorFlow {
     }
   }
 
-  /** On the owner's device, after any 1-lap run or Time Trial: keep the server's ghost up to date. */
-  async offer(trackId: string, lapMs: number, replay: Replay | undefined) {
+  /** On the owner's device, after a challenge run or Time Trial: keep the server's ghost up to date. */
+  async offer(trackId: string, lapTimes: number[], replay: Replay | undefined) {
     if (!this.isCreator || !replay) return;
     try {
-      const r = await this.client.offer(trackId, rulesetOf(trackId), lapMs, replay);
-      if (r?.stored) this.host.toast(`New creator lap on ${this.trackName(trackId)}: ${secs(r.lapMs)}`);
+      const r = await this.client.offer(trackId, rulesetOf(trackId), lapTimes, replay);
+      if (r?.stored) this.host.toast(`New creator time on ${this.trackName(trackId)}: ${secs(r.totalMs)}`);
     } catch (e) {
-      this.host.toast(`Creator lap not uploaded: ${message(e)}`);
+      this.host.toast(`Creator time not uploaded: ${message(e)}`);
     }
   }
 
-  private async upload(trackId: string, lapMs: number, replay: Replay | undefined): Promise<string> {
-    if (!replay) return 'No replay was recorded for this lap';
+  private async upload(trackId: string, lapTimes: number[], replay: Replay | undefined): Promise<string> {
+    if (!replay) return 'No replay was recorded for this run';
     try {
-      const r = await this.client.offer(trackId, rulesetOf(trackId), lapMs, replay);
+      const r = await this.client.offer(trackId, rulesetOf(trackId), lapTimes, replay);
       // refresh what the next run races against
       this.view = await this.client.get(trackId);
-      if (!r) return `Your best here stays ${secs(this.view.lapMs ?? lapMs)}.`;
-      return r.stored ? 'Saved: visitors now race this lap.' : `Your best here stays ${secs(r.lapMs)}.`;
+      if (!r) return `Your best here stays ${secs(this.view.totalMs ?? sum(lapTimes))}.`;
+      return r.stored ? 'Saved: visitors now race this run.' : `Your best here stays ${secs(r.totalMs)}.`;
     } catch (e) {
       return message(e);
     }
@@ -190,7 +192,7 @@ export class CreatorFlow {
     try {
       // a live room to wait in, in case the owner sees the ping straight away
       const liveCode = randomCode();
-      const ch: CreatorChallenge = await this.client.challenge(last.trackId, rulesetOf(last.trackId), player, last.lapMs, last.replay, liveCode);
+      const ch: CreatorChallenge = await this.client.challenge(last.trackId, rulesetOf(last.trackId), player, last.lapTimes, last.replay, liveCode);
       this.last = null;
       const name = ch.creatorName;
       if (ch.ping === 'sent') {
@@ -209,6 +211,8 @@ export class CreatorFlow {
     }
   }
 }
+
+const sum = (laps: number[]) => laps.reduce((a, l) => a + l, 0);
 
 const secs = (ms: number) => {
   const s = ms / 1000;

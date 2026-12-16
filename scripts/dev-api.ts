@@ -21,25 +21,15 @@ type ScoreRun = ScoreRow & { trackId: string; ruleset: string; ai: string | null
 
 class MemoryScoreDb implements Db {
   rows: ScoreRun[] = [];
-  async top(trackId: string, ruleset: string, limit: number) {
-    const best = new Map<string, ScoreRun>();
-    for (const r of this.rows) {
-      if (r.trackId !== trackId || r.ruleset !== ruleset || r.mode !== 'tt') continue;
-      const k = r.name.toLowerCase();
-      if (!best.has(k) || r.totalMs < best.get(k)!.totalMs) best.set(k, r);
-    }
-    return [...best.values()].sort((a, b) => a.totalMs - b.totalMs).slice(0, limit)
-      .map(({ id, mode, name, totalMs, bestLapMs, createdAt }) => ({ id, mode, name, totalMs, bestLapMs, createdAt }));
-  }
-  async laps(trackId: string, ruleset: string, ai: string, limit: number) {
+  async top(trackId: string, ruleset: string, ai: string, limit: number) {
     const best = new Map<string, ScoreRun>();
     for (const r of this.rows) {
       if (r.trackId !== trackId || r.ruleset !== ruleset || (r.mode === 'bots' && r.ai !== ai)) continue;
       const k = r.name.toLowerCase();
-      if (!best.has(k) || r.bestLapMs < best.get(k)!.bestLapMs) best.set(k, r);
+      if (!best.has(k) || r.totalMs < best.get(k)!.totalMs) best.set(k, r);
     }
-    return [...best.values()].sort((a, b) => a.bestLapMs - b.bestLapMs).slice(0, limit)
-      .map(({ mode, name, totalMs, bestLapMs, createdAt }) => ({ mode, name, totalMs, bestLapMs, createdAt }));
+    return [...best.values()].sort((a, b) => a.totalMs - b.totalMs).slice(0, limit)
+      .map(({ id, mode, name, totalMs, bestLapMs, createdAt }) => ({ ...(mode === 'tt' ? { id } : {}), mode, name, totalMs, bestLapMs, createdAt }));
   }
   async countSince(ipHash: string, since: Date) {
     return this.rows.filter((r) => r.ipHash === ipHash && r.at > since.getTime()).length;

@@ -25,7 +25,7 @@ export interface MyChallenge {
 const MINE_KEY = 'challenges';
 const MINE_MAX = 20;
 
-/** A random id for this device: a challenge allows 3 attempts per device. Never personal data. */
+/** A random id for this device: a challenge board has one row per device. Never personal data. */
 export function deviceId(): string {
   let id = load<string | null>('device', null);
   if (!id || !/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
@@ -55,7 +55,7 @@ export function leaderGhost(v: ChallengeView | null): GhostLap | null {
   return asGhost(v?.leader?.ghost);
 }
 
-/** A ghost lap from the server, if it looks like one. */
+/** A ghost run from the server, if it looks like one. */
 export function asGhost(raw: unknown): GhostLap | null {
   const g = raw as Partial<GhostLap> | null | undefined;
   if (!g || typeof g.lapMs !== 'number' || typeof g.interval !== 'number' || !Array.isArray(g.data) || g.interval <= 0) return null;
@@ -80,8 +80,9 @@ export class ChallengeClient {
     return this.call(this.base, { trackId, ruleset, name, deviceId: deviceId() });
   }
 
-  attempt(code: string, ruleset: string, name: string, lapMs: number, replay: unknown): Promise<ChallengeView> {
-    return this.call(`${this.base}/attempt`, { code, ruleset, name, deviceId: deviceId(), lapMs, replay });
+  /** a 3-lap run: its lap times and replay */
+  attempt(code: string, ruleset: string, name: string, lapTimes: number[], replay: unknown): Promise<ChallengeView> {
+    return this.call(`${this.base}/attempt`, { code, ruleset, name, deviceId: deviceId(), lapTimes, replay });
   }
 
   private async call(url: string, body: unknown): Promise<ChallengeView> {

@@ -120,7 +120,7 @@ export function savePersonalBest(trackId: string, ruleset: string, pb: PersonalB
   save(`pb:${trackId}:${ruleset}`, pb);
 }
 
-/** A rival's best lap from an online race, kept to race again in Time Trial. */
+/** A rival's whole run from an online race, kept to race again in Time Trial. */
 export interface SavedGhost {
   name: string;
   lap: GhostLap;
@@ -132,17 +132,18 @@ export interface SavedGhost {
 export const SAVED_GHOSTS = 5;
 
 export function loadSavedGhosts(trackId: string, ruleset: string): SavedGhost[] {
-  const list = load<SavedGhost[]>(`ghosts:${trackId}:${ruleset}`, []);
+  // ghostruns: (ghosts: once held best laps)
+  const list = load<SavedGhost[]>(`ghostruns:${trackId}:${ruleset}`, []);
   return Array.isArray(list) ? list.filter((g) => g && typeof g.name === 'string' && g.lap && Array.isArray(g.lap.data)) : [];
 }
 
-/** One per name: a faster lap replaces theirs; newest first, at most SAVED_GHOSTS. */
+/** One per name: a faster run replaces theirs; newest first, at most SAVED_GHOSTS. */
 export function addSavedGhost(trackId: string, ruleset: string, g: SavedGhost): void {
   const list = loadSavedGhosts(trackId, ruleset);
   const same = list.find((x) => x.name.toLowerCase() === g.name.toLowerCase());
   if (same && same.lap.lapMs <= g.lap.lapMs) return;
   const rest = list.filter((x) => x !== same);
-  save(`ghosts:${trackId}:${ruleset}`, [g, ...rest].slice(0, SAVED_GHOSTS));
+  save(`ghostruns:${trackId}:${ruleset}`, [g, ...rest].slice(0, SAVED_GHOSTS));
 }
 
 /** Wins and losses against each friend in online races, by name. */

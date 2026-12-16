@@ -1,5 +1,5 @@
 import { formatTime } from '../services/storage';
-import type { BoardKind, ScoreEntry } from '../services/leaderboard';
+import type { ScoreEntry } from '../services/leaderboard';
 import { KART_COLORS } from '../render/kartModel';
 import { TrackPath } from '../track/trackPath';
 import type { TrackDef } from '../track/tracks';
@@ -27,7 +27,7 @@ const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'effects', label: 'Effects' },
 ];
 const KART_COLOR_NAMES = ['Red', 'Blue', 'Green', 'Purple', 'Orange', 'Pink', 'Navy', 'Lime', 'Teal', 'White'];
-/** Leaderboard row tags: where the lap was set. */
+/** Leaderboard row tags: where the run was set. */
 const MODE_TAGS = { tt: 'TT', bots: 'Bots', online: 'Online' } as const;
 const MODE_NAMES = { tt: 'Time Trial', bots: 'Race against the bots', online: 'Online race' } as const;
 
@@ -63,7 +63,7 @@ export function syncRovingTabindex(root: HTMLElement) {
 export class UI {
   private calloutTimer = 0;
   private toastTimer = 0;
-  private lastHud = { lap: '', time: '', lapTime: '', speed: '', best: '', drift: -1 };
+  private lastHud = { lap: '', time: '', speed: '', best: '', drift: -1 };
 
   readonly hud = $('#hud');
   readonly touch = $('#touch');
@@ -238,8 +238,9 @@ export class UI {
   }
 
   updateHud(d: {
-    lap: number; laps: number; raceMs: number; lapMs: number; speedKmh: number;
-    bestLapMs: number | null; driftLevel: number;
+    lap: number; laps: number; raceMs: number; speedKmh: number;
+    /** the time to beat: your PB total, or a challenge leader's / the creator's */
+    targetMs: number | null; driftLevel: number;
   }) {
     const set = (key: keyof typeof this.lastHud, sel: string, value: string) => {
       if (this.lastHud[key] !== value) {
@@ -250,9 +251,8 @@ export class UI {
     set('lap', '#hud-lap', String(Math.min(d.lap, d.laps)));
     $('#hud-laps').textContent = String(d.laps);
     set('time', '#hud-time', formatTime(d.raceMs));
-    set('lapTime', '#hud-laptime', formatTime(d.lapMs));
     set('speed', '#hud-speed', String(Math.round(d.speedKmh)));
-    set('best', '#hud-best', formatTime(d.bestLapMs));
+    set('best', '#hud-best', formatTime(d.targetMs));
     if (this.lastHud.drift !== d.driftLevel) {
       this.lastHud.drift = d.driftLevel;
       const meter = $('.drift-meter');
@@ -308,13 +308,25 @@ export class UI {
     return `${n}${suffix}`;
   }
 
-  /** Race mode shows your position; time trial shows your best lap. */
-  setHudMode(race: boolean, count: number, bestLabel = 'Best lap') {
+  /** Race mode shows your position; a solo run, the time to beat (and splits against it). */
+  setHudMode(race: boolean, count: number, bestLabel = 'PB') {
+    this.setSplit(null);
     $('#hud-pos-wrap').classList.toggle('hidden', !race);
     $('#hud-gaps').classList.toggle('hidden', !race);
     $('#hud-best-wrap').classList.toggle('hidden', race);
     $('#hud-best-label').textContent = bestLabel;
     $('#hud-count').textContent = String(count);
+  }
+
+  /** "−0.42" (ahead, green) / "+1.10" (behind) against the run being chased, after each lap; null hides it. */
+  setSplit(ms: number | null) {
+    const el = $('#hud-split');
+    el.classList.toggle('hidden', ms === null);
+    if (ms === null) return;
+    const ahead = ms < 0;
+    el.textContent = `${ahead ? '−' : '+'}${(Math.abs(ms) / 1000).toFixed(2)}`;
+    el.classList.toggle('ahead', ahead || ms === 0);
+    el.setAttribute('aria-label', `${(Math.abs(ms) / 1000).toFixed(2)} seconds ${ahead ? 'ahead' : 'behind'}`);
   }
 
   private lastPlace = 0;
@@ -400,7 +412,8 @@ export class UI {
   }
 
   /**
-   * A board: 'tt' lists 3-lap totals, 'laps' best laps tagged with their mode.
+   * A board of 3-lap totals; a row from a Quick Race or online race is tagged
+   * with its mode (`tags`: tag every row, Time Trials too, if any isn't one).
    * `highlight`: your row (name and its time on this board).
    * `ghosts` (Time Trial): a Ghost button on each time with a stored run, pressed on the one being raced.
    */
@@ -409,26 +422,26 @@ export class UI {
     entries: ScoreEntry[],
     highlight?: { name: string; ms: number },
     ghosts?: { picked: number | null; onPick: (e: ScoreEntry) => void },
-    board: BoardKind = 'tt',
   ) {
     const list = $(listSel);
     list.innerHTML = '';
     if (!entries.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = board === 'laps' ? 'No laps yet. Be the first!' : 'No times yet. Be the first!';
+      li.textContent = 'No times yet. Be the first!';
       list.appendChild(li);
       return;
     }
+    const tags = entries.some((e) => (e.mode ?? 'tt') !== 'tt');
     for (const e of entries) {
       const li = document.createElement('li');
-      const ms = board === 'laps' ? e.bestLapMs : e.totalMs;
+      const ms = e.totalMs;
       if (highlight && e.name.toLowerCase() === highlight.name.toLowerCase() && ms === highlight.ms) li.className = 'me';
       const n = document.createElement('span');
       n.className = 'n';
       n.textContent = e.name;
       li.appendChild(n);
-      if (board === 'laps') {
+      if (tags) {
         const tag = document.createElement('span');
         const mode = e.mode ?? 'tt';
         tag.className = `tag ${mode}`;
@@ -586,14 +599,13 @@ export class UI {
     }
   }
 
+  /** The run's splits: each lap's time, in order. */
   private fillLaps(lapTimes: number[]) {
-    const best = Math.min(...lapTimes);
     const laps = $('#results-laps');
     laps.innerHTML = '';
     lapTimes.forEach((ms, i) => {
       const li = document.createElement('li');
       li.textContent = `Lap ${i + 1}  ${formatTime(ms)}`;
-      if (ms === best) li.className = 'best';
       laps.appendChild(li);
     });
   }
@@ -614,7 +626,7 @@ export class UI {
   }
 
   /**
-   * "Race again" (null hides it, for a challenge with no tries left), whether
+   * "Race again" (null hides it, for a closed challenge), whether
    * Share shows, and "Challenge <creator>" after racing the creator (null hides it).
    */
   resultButtons(again: string | null, share: boolean, challengeCreator: string | null = null, changeTrack = false) {
@@ -629,7 +641,7 @@ export class UI {
     if (challengeCreator !== null) cr.textContent = challengeCreator;
   }
 
-  /** "You  0:31.204" / "Bilal  0:30.902": a lap against the creator's, the faster highlighted. */
+  /** "You  1:31.204" / "Bilal  1:30.902": a run against the creator's, the faster highlighted. */
   fillVersus(sel: string, rows: { label: string; ms: number | null; you?: boolean }[]) {
     const list = $(sel);
     list.innerHTML = '';
@@ -645,47 +657,49 @@ export class UI {
   }
 
   /**
-   * A finished challenge attempt: the lap, this device's attempts so far, and
-   * (once the server has checked the lap) the board. Status says what's happening.
+   * A finished challenge attempt: the total, this device's attempts so far, and
+   * (once the server has checked the run) the board. Status says what's happening.
    */
-  showChallengeResults(title: string, lapMs: number, mine: number[], status: string) {
+  showChallengeResults(title: string, totalMs: number, mine: number[], status: string) {
     $('#results-title').textContent = title;
     this.challengeFriend(false);
     this.showSeries(null);
     $('#results-podium').classList.add('hidden');
     $('#results-standings').classList.add('hidden');
     document.body.classList.remove('winner');
-    $('#results-total').textContent = formatTime(lapMs);
+    $('#results-total').textContent = formatTime(totalMs);
     $('#results-badge').classList.add('hidden');
-    this.fillAttempts('#results-laps', mine, lapMs);
+    this.fillAttempts('#results-laps', mine, totalMs);
     this.hideBoard();
     $('#submit-status').textContent = status;
     this.resultButtons(null, false);
     this.show('results');
   }
 
-  /** "Attempt 1  0:31.204" for each of this device's laps, best highlighted. */
-  fillAttempts(sel: string, mine: number[], current?: number) {
+  /** "Try 4  1:31.204" for this device's latest tries (the best always shown), best highlighted. */
+  fillAttempts(sel: string, mine: number[], current?: number, max = 5) {
     const list = $(sel);
     list.innerHTML = '';
     const best = Math.min(...mine);
+    const bestAt = mine.indexOf(best);
     mine.forEach((ms, i) => {
+      if (i < mine.length - max && i !== bestAt) return;
       const li = document.createElement('li');
-      li.textContent = `Attempt ${i + 1}  ${formatTime(ms)}`;
+      li.textContent = `Try ${i + 1}  ${formatTime(ms)}`;
       if (ms === best && mine.length > 1) li.className = 'best';
       if (ms === current && i === mine.length - 1) li.setAttribute('aria-current', 'true');
       list.appendChild(li);
     });
   }
 
-  /** A challenge board: rank, name, best lap (yours highlighted). */
-  renderChallengeBoard(sel: string, board: { name: string; laps: number[]; you: boolean }[], max = 10) {
+  /** A challenge board: rank, name, tries, best 3-lap total (yours highlighted). */
+  renderChallengeBoard(sel: string, board: { name: string; totalMs: number; tries: number; you: boolean }[], max = 10) {
     const list = $(sel);
     list.innerHTML = '';
     if (!board.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'No laps yet. Set the first!';
+      li.textContent = 'No times yet. Set the first!';
       list.appendChild(li);
       return;
     }
@@ -704,10 +718,10 @@ export class UI {
       n.textContent = r.you ? `${r.name} (you)` : r.name;
       const tries = document.createElement('span');
       tries.className = 'tries';
-      tries.textContent = '•'.repeat(r.laps.length);
-      tries.setAttribute('aria-label', `${r.laps.length} ${r.laps.length === 1 ? 'try' : 'tries'}`);
+      tries.textContent = `×${r.tries}`;
+      tries.setAttribute('aria-label', `${r.tries} ${r.tries === 1 ? 'try' : 'tries'}`);
       const t = document.createElement('span');
-      t.textContent = formatTime(r.laps[0]);
+      t.textContent = formatTime(r.totalMs);
       li.append(n, tries, t);
       list.appendChild(li);
     });

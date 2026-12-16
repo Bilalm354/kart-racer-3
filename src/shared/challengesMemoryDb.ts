@@ -13,7 +13,7 @@ export class MemoryChallengeDb implements ChallengeDb {
 
   async getChallenge(code: string) {
     const c = this.challenges.get(code);
-    return c ? { code: c.code, trackId: c.trackId, ruleset: c.ruleset, creatorName: c.creatorName, createdAt: c.createdAt, expiresAt: c.expiresAt } : null;
+    return c ? { code: c.code, trackId: c.trackId, ruleset: c.ruleset, creatorName: c.creatorName, createdAt: c.createdAt, expiresAt: c.expiresAt, laps: c.laps } : null;
   }
 
   async createChallenge(row: ChallengeRow & { creatorHash: string; ipHash: string }) {
@@ -25,7 +25,7 @@ export class MemoryChallengeDb implements ChallengeDb {
   async attempts(code: string): Promise<AttemptRow[]> {
     return this.rows
       .filter((r) => r.code === code)
-      .map(({ id, name, deviceHash, attempt, lapMs, createdAt }) => ({ id, name, deviceHash, attempt, lapMs, createdAt }));
+      .map(({ id, name, deviceHash, attempt, totalMs, createdAt }) => ({ id, name, deviceHash, attempt, totalMs, createdAt }));
   }
 
   async ghost(id: number) {

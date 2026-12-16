@@ -1,25 +1,25 @@
 /**
  * Race the creator (docs/multiplayer-plan.md, phase 2): the owner's best
- * 1-lap run per track, and a "Challenge <owner>" that pings them on Discord.
+ * 3-lap run per track (by total), and a "Challenge <owner>" that pings them on Discord.
  * Written against a small CreatorDb so it can be unit tested; api/creator/*
  * plug in Neon and the env.
  *
- *   GET  /api/creator?t=TRACK        owner's name, lap and ghost on that track
+ *   GET  /api/creator?t=TRACK        owner's name, total and whole-run ghost on that track
  *                                    (+ `creator: true` if x-creator-key is right)
- *   POST /api/creator/ghost          { trackId, ruleset, lapMs, replay } with x-creator-key:
- *                                    kept if it's the owner's fastest lap there
- *   POST /api/creator/challenge      { trackId, ruleset, name, deviceId, lapMs, replay, liveCode? }:
- *                                    a normal challenge with that lap as attempt 1, then a ping
+ *   POST /api/creator/ghost          { trackId, ruleset, lapTimes, replay } with x-creator-key:
+ *                                    kept if it's the owner's fastest total there
+ *   POST /api/creator/challenge      { trackId, ruleset, name, deviceId, lapTimes, replay, liveCode? }:
+ *                                    a normal challenge with that run as attempt 1, then a ping
  *                                    (with a ?r= link to the live room the visitor waits in, if given)
  *   POST /api/creator/invite         { trackId, liveCode, name, deviceId }: ping the owner to join a
  *                                    live room (no lap needed; same rate limits as challenges)
  *
- * Every lap is re-simulated (verifyReplay.ts), so neither the owner's ghost
+ * Every run is re-simulated (verifyReplay.ts), so neither the owner's ghost
  * nor a visitor's time can be faked. Imports use .js: Node runs this file.
  */
 import { CHALLENGE_LAPS, normalizeCode } from './challengeRules.js';
-import { handleChallenges, type ChallengeDb, type ChallengeView } from './challengesApi.js';
-import { cleanName, MAX_REPLAY_BYTES, MAX_TOTAL_MS } from './scoreRules.js';
+import { handleChallenges, plausibleLaps, type ChallengeDb, type ChallengeView } from './challengesApi.js';
+import { cleanName, MAX_REPLAY_BYTES } from './scoreRules.js';
 import { clientIp, hashIp } from './scoresApi.js';
 import { TRACK_RULES } from './trackRules.js';
 import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
@@ -34,15 +34,17 @@ export const DEFAULT_CREATOR_NAME = 'Bilal';
 export interface CreatorGhostRow {
   trackId: string;
   ruleset: string;
-  lapMs: number;
+  /** the run's 3-lap total */
+  totalMs: number;
   replay: unknown;
   ghost: unknown;
   updatedAt: string;
 }
 
 export interface CreatorDb {
-  getGhost(trackId: string, ruleset: string): Promise<{ lapMs: number; ghost: unknown } | null>;
-  /** stores it only if there's no lap yet or it's faster; true if stored */
+  /** the owner's best CHALLENGE_LAPS run (older 1-lap rows don't count) */
+  getGhost(trackId: string, ruleset: string): Promise<{ totalMs: number; ghost: unknown } | null>;
+  /** stores it only if there's no run yet or it's faster; true if stored */
   putGhost(row: CreatorGhostRow): Promise<boolean>;
   addPing(row: { code: string; deviceHash: string; ipHash: string; createdAt: string }): Promise<void>;
   /** pings sent since then, from this visitor (device or IP) if given, else from everyone */
@@ -76,7 +78,8 @@ export interface CreatorView {
   trackId: string;
   /** the rules the server runs on this track now */
   ruleset: string | null;
-  lapMs: number | null;
+  /** the owner's best 3-lap total */
+  totalMs: number | null;
   ghost: unknown;
   /** the x-creator-key header was right */
   creator: boolean;
@@ -97,12 +100,12 @@ export function lapText(ms: number): string {
 }
 
 /** The Discord message. Only the name the player typed, no other personal data. */
-export function pingText(o: { player: string; trackId: string; lapMs: number; creatorLapMs: number; url: string; liveUrl?: string }): string {
+export function pingText(o: { player: string; trackId: string; totalMs: number; creatorTotalMs: number; url: string; liveUrl?: string }): string {
   const track = TRACKS.find((t) => t.id === o.trackId)?.name ?? o.trackId;
-  const diff = o.lapMs - o.creatorLapMs;
+  const diff = o.totalMs - o.creatorTotalMs;
   const vs = diff < 0 ? `${lapText(-diff)} faster than you` : diff > 0 ? `${lapText(diff)} behind you` : 'dead level with you';
   const live = o.liveUrl ? `\n🔴 Race them live in the next 10 minutes: ${o.liveUrl}` : '';
-  return `🏁 **${o.player}** challenged you on ${track}: ${lapText(o.lapMs)} (${vs}). 3 tries each, 7 days.\n${o.url}${live}`;
+  return `🏁 **${o.player}** challenged you on ${track}: ${lapText(o.totalMs)} over 3 laps (${vs}). Unlimited tries, 7 days.\n${o.url}${live}`;
 }
 
 /** The ping for "Invite <owner>" from a live race lobby. */
@@ -202,7 +205,7 @@ export async function handleCreator(
       if (!rule) return json(404, { error: 'Unknown track' });
       const g = await db.getGhost(trackId, rule.ruleset);
       const view: CreatorView = {
-        name: creatorName, trackId, ruleset: rule.ruleset, lapMs: g?.lapMs ?? null, ghost: g?.ghost ?? null,
+        name: creatorName, trackId, ruleset: rule.ruleset, totalMs: g?.totalMs ?? null, ghost: g?.ghost ?? null,
         creator: await isCreator(req, opts.key),
       };
       return json(200, view);
@@ -261,31 +264,29 @@ export async function handleCreator(
     const rule = trackId ? TRACK_RULES[trackId] : undefined;
     if (!trackId || !rule) return json(422, { error: 'Unknown track' });
     if (b.ruleset !== rule.ruleset) return json(422, { error: RELOAD });
-    const lapMs = b.lapMs;
-    if (!Number.isInteger(lapMs) || (lapMs as number) < rule.minLapMs || (lapMs as number) > MAX_TOTAL_MS) {
-      return json(422, { error: 'Lap time is not plausible' });
-    }
+    const lapTimes = plausibleLaps(b.lapTimes, rule.minLapMs);
+    if (!lapTimes) return json(422, { error: Array.isArray(b.lapTimes) ? 'Lap times are not plausible' : RELOAD });
+    const totalMs = lapTimes.reduce((a, l) => a + l, 0);
 
     if (isGhost) {
       if (!opts.key || opts.key.length < MIN_KEY_LENGTH) return json(503, { error: 'CREATOR_KEY is not set up on the server' });
       if (!(await isCreator(req, opts.key))) return json(401, { error: 'Wrong creator key' });
-      // A time trial's replay is accepted too: its first lap is a lap from a standing start.
-      const verdict = verify(trackId, [lapMs as number], b.replay, { laps: CHALLENGE_LAPS, ghost: true });
+      // a Time Trial, a challenge run or a creator run: all are 3 laps alone
+      const verdict = verify(trackId, lapTimes, b.replay, { laps: CHALLENGE_LAPS, ghost: true });
       if (!verdict.ok) return json(422, { error: verdict.error });
       if (!verdict.ghost) return json(422, { error: 'No ghost came out of that replay' });
       const stored = await db.putGhost({
-        trackId, ruleset: rule.ruleset, lapMs: lapMs as number, replay: b.replay, ghost: verdict.ghost, updatedAt: new Date(now).toISOString(),
+        trackId, ruleset: rule.ruleset, totalMs, replay: b.replay, ghost: verdict.ghost, updatedAt: new Date(now).toISOString(),
       });
       const best = await db.getGhost(trackId, rule.ruleset);
-      return json(stored ? 201 : 200, { stored, lapMs: best?.lapMs ?? null });
+      return json(stored ? 201 : 200, { stored, totalMs: best?.totalMs ?? null });
     }
 
-    // challenge: only after a lap against the owner's ghost on this track
+    // challenge: only after a run against the owner's ghost on this track
     const target = await db.getGhost(trackId, rule.ruleset);
-    if (!target) return json(409, { error: `${creatorName} hasn't set a lap on this track yet` });
-    if (JSON.stringify(b.replay ?? null).length > 50_000) return json(413, { error: 'Replay too large' });
-    // the lap is checked once here; the challenge handler then trusts this verdict
-    const verdict = verify(trackId, [lapMs as number], b.replay, { laps: CHALLENGE_LAPS, ghost: true });
+    if (!target) return json(409, { error: `${creatorName} hasn't set a time on this track yet` });
+    // the run is checked once here; the challenge handler then trusts this verdict
+    const verdict = verify(trackId, lapTimes, b.replay, { laps: CHALLENGE_LAPS, ghost: true });
     if (!verdict.ok) return json(422, { error: verdict.error });
     const chOpts = { salt, now: clock, newCode: opts.newCode, verify: (() => verdict) as VerifyReplay };
     // only the headers the client IP comes from (not the old content-length)
@@ -304,7 +305,7 @@ export async function handleCreator(
     const made = await forward('/api/challenges', { ...common, trackId });
     if (made.status !== 201) return made;
     const ch = (await made.json()) as ChallengeView;
-    const tried = await forward('/api/challenges/attempt', { ...common, code: ch.code, lapMs, replay: b.replay });
+    const tried = await forward('/api/challenges/attempt', { ...common, code: ch.code, lapTimes, replay: b.replay });
     if (tried.status !== 201) return tried;
     const view = (await tried.json()) as ChallengeView;
 
@@ -317,7 +318,7 @@ export async function handleCreator(
       const live = normalizeCode(b.liveCode);
       const liveUrl = live ? `${url.origin}/?r=${live}` : undefined;
       // tapping the push opens the live room while it's waiting, else the challenge
-      const sent = await opts.notify!(pingText({ player: view.board[0]?.name ?? 'Someone', trackId, lapMs: lapMs as number, creatorLapMs: target.lapMs, url: link, liveUrl }), liveUrl ?? link);
+      const sent = await opts.notify!(pingText({ player: view.board[0]?.name ?? 'Someone', trackId, totalMs, creatorTotalMs: target.totalMs, url: link, liveUrl }), liveUrl ?? link);
       if (sent) await db.addPing({ code: view.code, ...visitor, createdAt: new Date(now).toISOString() });
       ping = sent ? 'sent' : 'failed';
     } else {

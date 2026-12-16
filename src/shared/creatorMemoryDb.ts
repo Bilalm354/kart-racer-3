@@ -7,13 +7,13 @@ export class MemoryCreatorDb implements CreatorDb {
 
   async getGhost(trackId: string, ruleset: string) {
     const g = this.ghosts.get(`${trackId}:${ruleset}`);
-    return g ? { lapMs: g.lapMs, ghost: g.ghost } : null;
+    return g ? { totalMs: g.totalMs, ghost: g.ghost } : null;
   }
 
   async putGhost(row: CreatorGhostRow) {
     const key = `${row.trackId}:${row.ruleset}`;
     const old = this.ghosts.get(key);
-    if (old && old.lapMs <= row.lapMs) return false;
+    if (old && old.totalMs <= row.totalMs) return false;
     this.ghosts.set(key, { ...row });
     return true;
   }
