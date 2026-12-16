@@ -14,6 +14,8 @@ Owner's decisions (grilled Dec 2026):
 
 ## Tickets
 
+Built: 1 to 3 (Dec 2026). Easy speed is an `easy` option on `RaceSim` (`sim/easy.ts`), set for Quick Race / Grand Prix on Easy and in their replays; its rules are in the bot-race (`ai`) fingerprint, so Time Trial boards were not reset. 80% speed: a clean non-drifter makes every corner with no barrier hit (tested); a laggy on/off steerer still clips a few, and the nudge + soft barriers cut those by ~90%. A stronger Easy rubber band was tried and dropped: the bots bunched round the player and bumped them.
+
 1. **Speed class in the sim.** `RaceSim` option `speedClass: 'easy' | 'normal'`, scaling `maxSpeed` / `accel` (and boost caps) for every kart. Part of the ruleset (Easy gets its own fingerprint), replay header and `verifyOptionsFor` (bot rows with `difficulty: 'easy'` re-run at Easy speed). Regenerate `trackRules.ts`.
 2. **Tune Easy.** New test: a non-drifting `driveLike` driver finishes every track at Easy speed without touching a wall and beats Easy rivals. Use `sim-lab.ts` / `race-lab.ts` to find the factor.
 3. **Easy wall help.** Steering nudge (deterministic, from `racingLine.ts` curvature ahead) and softer wall response in `core/physics.ts`, both only under Easy speed. Test: hits cost less speed than Normal; nudge never overrides a full opposite steer.

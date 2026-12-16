@@ -115,7 +115,7 @@ export interface RunReplayOptions {
   ghost?: boolean;
   /** a live race: where on a grid of `size` karts this one started */
   grid?: { size: number; slot: number };
-  /** a race against the bots at this difficulty: they are re-simulated too (contact, boxes, Easy's rubber band) */
+  /** a race against the bots at this difficulty: they are re-simulated too (contact, boxes, Easy's rubber band, speed and soft walls) */
   rivals?: Difficulty;
 }
 
@@ -139,6 +139,7 @@ export function runReplay(
     laps: opts.laps ?? def.laps,
     gridSize: opts.grid?.size,
     rubberBand: opts.rivals === 'easy',
+    easy: opts.rivals === 'easy',
     checkpoints: RACE_CHECKPOINTS,
     countdown,
   });

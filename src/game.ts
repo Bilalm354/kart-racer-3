@@ -337,7 +337,7 @@ export class Game {
     return [mine, ...KART_COLORS.map((_, i) => i).filter((i) => i !== mine)];
   }
 
-  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; gridSize?: number }) {
+  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; easy?: boolean; gridSize?: number }) {
     const w = this.world;
     this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, ...opts });
     for (const m of this.models) {
@@ -877,6 +877,7 @@ export class Game {
       laps,
       countdown: RACE_COUNTDOWN_S,
       rubberBand: mode === 'race' && difficulty === 'easy',
+      easy: mode === 'race' && difficulty === 'easy',
       gridSize: liveStart?.gridSize,
     });
     this.liveGridSize = liveStart?.gridSize ?? 2;
