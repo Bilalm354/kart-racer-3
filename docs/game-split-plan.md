@@ -1,12 +1,14 @@
 # Plan: split `src/game.ts`
 
-**Why:** `game.ts` is 2,056 lines and almost every session reads it, which costs tokens and time. Goal: `game.ts` under ~1,000 lines, holding just the loop, sim and race glue, with each other part in a module a session can read alone.
+**Why:** `game.ts` is ~2,250 lines and almost every session reads it, which costs tokens and time. Goal: `game.ts` under ~1,000 lines, holding just the loop, sim and race glue, with each other part in a module a session can read alone.
 
 **Rule:** no behaviour change. Move code only: no renames of DOM ids, no tuning, no sim changes. The ruleset fingerprint (`npx tsx scripts/gen-track-rules.ts`) must come out unchanged, and so must every e2e result.
 
 ## Pattern to follow
 
 The existing flows (`ui/setupFlow.ts`, `ui/challengeFlow.ts`, `ui/liveFlow.ts`, `ui/garage.ts`) each take a small `Host` interface that `Game` implements. Do the same: each new module gets a `XxxHost` interface listing exactly what it needs from `Game` (getters and callbacks), not the whole `Game`.
+
+Line numbers below are from an earlier ~2,050-line version: find code by method name. Methods added since (practice, spectating: `startPractice`, `feedPractice`, `sendPracticePose`, `startWatching`, `watchNext`, `stopWatching`) go with the live race glue in step 4.
 
 ## Extractions, in order (one commit each, all checks green after each)
 
