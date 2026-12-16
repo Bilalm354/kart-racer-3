@@ -1,5 +1,7 @@
 # Plan: split `src/game.ts`
 
+**Status: done.** game.ts is ~1,100 lines; the five modules below exist (see the AGENTS.md map). Bundle ~201 KB gzipped.
+
 **Why:** `game.ts` is ~2,250 lines and almost every session reads it, which costs tokens and time. Goal: `game.ts` under ~1,000 lines, holding just the loop, sim and race glue, with each other part in a module a session can read alone.
 
 **Rule:** no behaviour change. Move code only: no renames of DOM ids, no tuning, no sim changes. The ruleset fingerprint (`npx tsx scripts/gen-track-rules.ts`) must come out unchanged, and so must every e2e result.

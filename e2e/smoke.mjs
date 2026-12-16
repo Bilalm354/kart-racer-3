@@ -249,7 +249,7 @@ async function resultsNaming() {
     g.lastResult = { board: { mode: 'bots', difficulty: 'normal' }, lapTimes: [lapMs + 1000, lapMs, lapMs + 2000], totalMs: 3 * lapMs + 3000 };
     g.screen = 'finished';
     g.ui.show('results');
-    g.offerBoard();
+    g.board.offerBoard();
     await new Promise((r) => setTimeout(r, 800));
   }, { name, lapMs });
   const shown = (sel) => page.evaluate((sel) => !document.querySelector(sel).classList.contains('hidden'), sel);
@@ -665,7 +665,7 @@ async function challenge() {
   // a friend's ghost saved from an online race shows under the board and can be raced
   await dee.evaluate(() => {
     const g = window.__game;
-    localStorage.setItem(`kart-racer:ghostruns:${g.world.def.id}:${g.world.ruleset}`, JSON.stringify([{ name: 'Friend', lap: g.rung.lap, at: Date.now() }]));
+    localStorage.setItem(`kart-racer:ghostruns:${g.world.def.id}:${g.world.ruleset}`, JSON.stringify([{ name: 'Friend', lap: g.board.rung.lap, at: Date.now() }]));
     g.toTitle();
   });
   await openSetupTracks(dee, 'timetrial', true);
@@ -805,7 +805,7 @@ async function liveRace() {
     await Promise.all([bo, di].map((p) => p.waitForFunction(() => window.__game.gameMode === 'practice' && window.__game.world.def.id === 'paddock', null, { timeout: 10000 })))
       .catch(() => fail('practice on the Paddock did not start'));
     if (!(await bo.isVisible('#live-mini'))) fail('no lobby panel while practising');
-    await bo.waitForFunction(() => window.__game.practice?.rivals.some((r) => window.__game.models[r.racer.index].root.visible), null, { timeout: 10000 })
+    await bo.waitForFunction(() => window.__game.liveGlue.practice?.rivals.some((r) => window.__game.models[r.racer.index].root.visible), null, { timeout: 10000 })
       .catch(() => fail('Bo does not see Di practising on the same map'));
     await bo.screenshot({ path: `${out}live-practice-phone.png` });
 
@@ -909,7 +909,7 @@ async function liveRace() {
         await p.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
         // each sees the other cross the line, whoever finished first (the AI must not "take over" a rival who is still there)
         const seen = await p.waitForFunction(() => window.__game.racers[1].finishTime !== null, null, { timeout: 20000 }).then(() => true, () => false);
-        const ai = await p.evaluate(() => window.__game.liveRace?.ai);
+        const ai = await p.evaluate(() => window.__game.liveGlue.race?.ai);
         if (!seen || ai) fail(`${who}: never saw the rival finish (ai: ${ai})`);
         await p.waitForFunction(() => /checked|didn't/.test(document.querySelector('#submit-status').textContent), null, { timeout: 60000 }).catch(() => {});
         const note = await p.textContent('#submit-status');
@@ -1005,7 +1005,7 @@ async function allTracksTrial() {
     seen.push(st.track);
     if (st.mode !== 'timetrial') fail(`track ${i + 1} is a ${st.mode}`);
     // skip the driving: this track's results with a made-up time
-    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.showSeriesResults([30000, 30000, 30000], undefined); });
+    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.board.showSeriesResults([30000, 30000, 30000], undefined); });
     if (await page.isHidden('#results-series')) fail('no All tracks panel on the results');
     const label = await page.textContent('#results-again');
     if (label !== (i === tracks.length - 1 ? 'New run' : 'Next track')) fail(`track ${i + 1} button reads ${label}`);
@@ -1015,7 +1015,7 @@ async function allTracksTrial() {
       await page.evaluate(() => window.__game.setPaused(true));
       await page.click('#pause [data-action="restart"]');
       if ((await page.evaluate(() => window.__game.world.def.id)) !== tracks[0]) fail('Restart did not go back to the first track');
-      await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.showSeriesResults([30000, 30000, 30000], undefined); });
+      await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.ui.showResults(90000, [30000, 30000, 30000], false, ''); g.board.showSeriesResults([30000, 30000, 30000], undefined); });
     }
     if (i < tracks.length - 1) await page.click('#results-again');
   }
