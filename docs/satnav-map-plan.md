@@ -17,6 +17,13 @@ Control style mockups (same positions unless noted):
 - K2. Chunky toy: solid buttons with a pressable bottom edge like the menu `.btn`; ink stick base, yellow knob.
 - K3. Slider + compact: the stick only steers left/right (`Input.steerTo` reads x only), so a horizontal slider; smaller buttons in an arc.
 
+Round 3 (owner: none looked symmetrical; wants more control styles and placements, with recommendations):
+- Layouts, all mirror-symmetric: A. Twin maps (whole map left, satnav right, place + speed centre); B. Dashboard (satnav bottom centre between the thumbs with speed inside, whole map top centre, gaps left / place right; recommended); C. Centre column (satnav top centre with speed, whole map bottom centre).
+- In all three: stick bottom left and DRIFT bottom right at the same size and height, LOOK BACK above the stick, BOOST above DRIFT.
+- Styles on layout B: 1. Sticker, 2. Arcade rings, 3. Light glass, 4. Controller pads (each side's buttons on a dark capsule, flat colours: LOOK BACK blue, BOOST pink, DRIFT yellow; recommended).
+- Defaults agreed: ~200 m zoom, rivals as rim arrows, Satnav toggle in Settings.
+- Open question: LOOK BACK moves to the left thumb in every symmetric layout.
+
 Build notes (once picked):
 - Satnav: a second SVG; one `<g>` transform per frame (translate + rotate about the kart), path built once. Smooth the heading so a drift doesn't spin it.
 - Add its spot to `hudAreas` in `ui/touchLayout.ts` so buttons avoid it; touchLayout test on 9 phones both ways.
