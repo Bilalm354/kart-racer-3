@@ -384,6 +384,13 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     saveSettings(settings);
     host.applyTrackMap();
   });
+  ui.setToggle('satnav', settings.satnav);
+  on('[data-toggle="satnav"]', () => {
+    settings.satnav = !settings.satnav;
+    ui.setToggle('satnav', settings.satnav);
+    saveSettings(settings);
+    host.applyTrackMap();
+  });
   on('[data-toggle="ghost"]', () => {
     settings.ghost = !settings.ghost;
     ui.setToggle('ghost', settings.ghost);

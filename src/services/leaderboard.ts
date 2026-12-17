@@ -32,6 +32,8 @@ export interface ScoreSubmit {
   lapTimes: number[];
   /** input replay (sim/replay.ts) so the server can keep proof of the run */
   replay?: unknown;
+  /** the made-up "Racer 1234" this device posted under before: its rows take the new name */
+  was?: string;
   /** the All tracks board: every track's run, each with its replay */
   runs?: { trackId: string; lapTimes: number[]; replay: unknown }[];
 }
@@ -77,11 +79,15 @@ export interface RecentPost {
   bestLapMs: number;
   /** epoch ms */
   at: number;
+  /** the made-up name this post took over: hidden from a board the CDN cached before */
+  was?: string;
 }
 
 /** The board with this device's recent post in it, if the board (maybe a cached copy) has an older time for that name. */
 export function withRecentPost(entries: ScoreEntry[], post: RecentPost | null, limit: number, now = Date.now()): ScoreEntry[] {
   if (!post || now - post.at > RECENT_POST_MS || now < post.at) return entries;
+  const was = post.was?.toLowerCase();
+  if (was) entries = entries.filter((e) => e.name.toLowerCase() !== was);
   const key = post.name.toLowerCase();
   const had = entries.find((e) => e.name.toLowerCase() === key);
   if (had && had.totalMs <= post.totalMs) return entries;
@@ -108,7 +114,8 @@ class LocalLeaderboard implements LeaderboardService {
     const name = cleanName(entry.name);
     if (!name || entry.totalMs < MIN_PLAUSIBLE_MS) throw new Error('Invalid score');
     const key = `lb:${trackId}:${entry.ruleset}`;
-    const all = load<ScoreEntry[]>(key, []);
+    const was = entry.was?.toLowerCase();
+    const all = load<ScoreEntry[]>(key, []).map((e) => (was && e.name.toLowerCase() === was ? { ...e, name } : e));
     all.push({ mode: entry.mode, name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, createdAt: new Date().toISOString() });
     // keep the best 50
     save(key, all.sort(byTotal).slice(0, 50));
@@ -159,7 +166,7 @@ class ApiLeaderboard implements LeaderboardService {
       const had = load<RecentPost | null>(key, null);
       // keep the better of two recent posts under one name
       if (!had || had.name.toLowerCase() !== name.toLowerCase() || Date.now() - had.at > RECENT_POST_MS || entry.totalMs < had.totalMs) {
-        save(key, { mode: entry.mode, name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, at: Date.now() } satisfies RecentPost);
+        save(key, { mode: entry.mode, name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, at: Date.now(), ...(entry.was ? { was: entry.was } : {}) } satisfies RecentPost);
       }
       return;
     }

@@ -29,6 +29,7 @@ const errors = [];
 /** The setup screen's visible step's Next / Play (every step has its own). */
 const NEXT = '#setup .setup-step:not(.hidden) [data-action="next"]';
 const GO = '#setup .setup-step:not(.hidden) [data-action="go"]';
+const BACK = '#setup .setup-step:not(.hidden) [data-action="back"]';
 
 /**
  * Title card (Quick race / Time Trial) → track step: tap selects, Next →
@@ -108,6 +109,9 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
     if (mode === 'race') {
       const rows = await page.locator('#results-standings li').count();
       if (rows !== 4) errors.push(`${name}: results show ${rows} racers, expected 4`);
+      // CPU times are filled in at once (re-run in the background), nobody left "racing…"
+      await page.waitForFunction(() => ![...document.querySelectorAll('#results-standings li')].some((l) => /racing/.test(l.textContent)), null, { timeout: 5000 })
+        .catch(() => errors.push(`${name}: CPU times not filled in on the results`));
       if (!(await page.isVisible('#results-podium'))) errors.push(`${name}: no podium`);
     }
     // a race's total goes on the board too, checked by the same verifier as the server
@@ -405,8 +409,13 @@ async function keyboardAndA11y() {
 
   // Time Trial (its own title card): track, then the track's leaderboard
   await openSetupTracks(page, 'timetrial');
-  if (await page.isVisible('#setup .setup-daily-row')) fail('Time Trial shows the Daily row');
-  await page.click('#setup .setup-tracks .track-card.current');
+  // the Daily row is here too: today's daily goes to its 1-lap board with the day's map
+  if (await page.isHidden('#setup .setup-daily-row')) fail('Time Trial hides the Daily row');
+  await page.click('#setup [data-choice="daily"]');
+  await page.click(NEXT);
+  await page.waitForSelector('#daily-extras:not(.hidden)');
+  await page.click(BACK);
+  await page.click('#setup .setup-tracks .track-card');
   await page.click(NEXT);
   await page.waitForSelector('#lb-list li');
   if ((await focused()) !== 'go') fail(`focus on the board step is on ${await focused()}, expected Play`);
@@ -1332,11 +1341,13 @@ async function paddockFreeDrive() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily, paddock, landscape, controls or phone) runs just that part
+// ONLY=live (or challenge, gp, daily, paddock, landscape, controls or phone) runs just that part;
+// ONLY=core runs everything but the challenge and live parts
 const only = process.env.ONLY;
-if (!only || only === 'daily') await dailyTrackRun();
-if (!only || only === 'daily') await rivalAlertRun();
-if (!only) {
+const core = !only || only === 'core';
+if (core || only === 'daily') await dailyTrackRun();
+if (core || only === 'daily') await rivalAlertRun();
+if (core) {
   await keyboardAndA11y();
   await resultsNaming();
   await pwa();
@@ -1362,7 +1373,7 @@ if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
 }
-const liveServer = only === 'gp' || only === 'daily' || only === 'paddock' ? null : await startLiveServer();
+const liveServer = only === 'gp' || only === 'daily' || only === 'paddock' || only === 'core' ? null : await startLiveServer();
 try {
   if (!only || only === 'challenge') await challenge();
   if (!only || only === 'live') await liveRace();

@@ -76,6 +76,12 @@ class FakeDb implements Db {
   async insert(r: Parameters<Db['insert']>[0]) {
     this.rows.push({ ...r, id: this.rows.length + 1, createdAt: new Date().toISOString(), at: Date.now() });
   }
+  async rename(trackId: string, ruleset: string, from: string, to: string, ipHash: string, replay: unknown) {
+    for (const r of this.rows) {
+      const same = r.ipHash === ipHash || JSON.stringify(r.replay) === JSON.stringify(replay);
+      if (r.trackId === trackId && r.ruleset === ruleset && r.name === from && same) r.name = to;
+    }
+  }
   async run(id: number) {
     const r = this.rows.find((x) => x.id === id);
     return r ? { trackId: r.trackId, ruleset: r.ruleset, mode: r.mode, lapTimes: r.lapTimes, replay: r.replay } : null;
@@ -123,6 +129,21 @@ describe('/api/scores re-simulates every replay', () => {
     db.rows[0]!.ruleset = TRACK_RULES[def.id]!.ruleset;
     db.rows[0]!.mode = 'bots';
     expect((await handleScores(new Request('https://x/api/scores?run=1'), db)).status).toBe(404);
+  });
+
+  it('naming yourself after an auto-post renames that row instead of adding a second one', async () => {
+    const db = new FakeDb();
+    const named = (name: string, was?: string, ip = '1.2.3.4') =>
+      post({ trackId: def.id, ruleset: TRACK_RULES[def.id]!.ruleset, name, lapTimes: run.lapTimes, totalMs: run.lapTimes.reduce((a, b) => a + b, 0), replay: run.replay, ...(was ? { was } : {}) }, ip);
+    await handleScores(named('Racer 7851'), db);
+    await handleScores(named('Racer 1111', undefined, '9.9.9.9'), db);
+    expect((await handleScores(named('Test', 'Racer 7851', '5.5.5.5'), db)).status).toBe(201);
+    // same replay from another IP still counts; someone else's Racer row stays theirs
+    expect(db.rows.map((r) => r.name).sort()).toEqual(['Racer 1111', 'Test', 'Test']);
+    // only made-up names can be taken over
+    await handleScores(named('Bilal'), db);
+    await handleScores(named('Thief', 'Bilal'), db);
+    expect(db.rows.filter((r) => r.name === 'Bilal')).toHaveLength(1);
   });
 
   it('rejects an edited time, and a score with no replay, with a reason', async () => {

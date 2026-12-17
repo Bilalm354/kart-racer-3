@@ -3,10 +3,12 @@
  * to #touch as CSS variables by `wireTouchLayout`.
  *
  * Sizes scale with the screen's short side. DRIFT sits in the bottom-right corner, BOOST on
- * the arc a right thumb sweeps around it (left of DRIFT, raised just enough to clear the
- * stick, and the speedometer when the phone is on its side), LOOK BACK above BOOST and the
- * optional BRAKE above DRIFT. No button ever overlaps the stick, and the steering zone stops
- * short of the buttons where it can.
+ * the arc a right thumb sweeps around it, and the optional BRAKE in the nearest free spot.
+ * Upright the controls mirror each other: the stick bottom left is DRIFT's size and height,
+ * BOOST sits above DRIFT and LOOK BACK above the stick. On its side BOOST sits left of DRIFT
+ * (raised just enough to clear the stick and the speedometer) with LOOK BACK above it.
+ * No button ever overlaps the stick, and the steering zone stops short of the right-hand
+ * buttons where it can.
  */
 
 export interface Insets { top: number; right: number; bottom: number; left: number }
@@ -17,6 +19,8 @@ export interface TouchLayout {
   boost: Circle;
   look: Circle;
   brake: Circle;
+  /** where BRAKE pops up while you're stuck (with BRAKE off in Settings): a right-thumb spot */
+  pop: Circle;
   /** steering zone, in screen px */
   zone: { top: number; right: number };
 }
@@ -33,22 +37,22 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
   // short upright screens (an SE in Safari) scale by height too, so the arc still fits
   const s = w > h ? h : Math.min(w, h * 0.62);
   const land = w > h;
-  const drift = clamp(s * (land ? 0.34 : 0.31), 96, 150) / 2;
+  // upright, the stick and DRIFT are one size, mirrored
+  const pad = clamp(s * 0.35, 104, 150) / 2;
+  const drift = land ? clamp(s * 0.34, 96, 150) / 2 : pad;
   const boost = clamp(s * (land ? 0.28 : 0.26), 80, 124) / 2;
   const look = clamp(s * (land ? 0.17 : 0.16), 54, 76) / 2;
   const brake = clamp(s * 0.2, 64, 90) / 2;
-  const stick = clamp(s * (land ? 0.46 : 0.4), 140, 200) / 2;
+  const stick = land ? clamp(s * 0.46, 140, 200) / 2 : pad;
   const m = Math.round(s * 0.05) + 4;
 
-  // the stick rests low on the left (the zone starts 30% down the screen)
   const zoneTop = h * 0.3;
-  const stickC: Circle = {
-    x: safe.left + 26 + stick,
-    y: zoneTop + Math.min((h - zoneTop) * 0.72, h - zoneTop - stick - 26 - safe.bottom),
-    r: stick,
-  };
-
   const driftC: Circle = { x: w - safe.right - m - drift, y: h - safe.bottom - m - drift - 6, r: drift };
+  // on its side the stick rests low on the left (the zone starts 30% down the screen); upright it mirrors DRIFT
+  const stickC: Circle = land
+    ? { x: safe.left + 26 + stick, y: zoneTop + Math.min((h - zoneTop) * 0.72, h - zoneTop - stick - 26 - safe.bottom), r: stick }
+    : { x: safe.left + m + stick, y: driftC.y, r: stick };
+
   const hud = hudAreas(w, h, safe);
   const fits = (c: Circle) =>
     c.x - c.r >= safe.left && c.x + c.r <= w - safe.right && c.y - c.r >= 0 && c.y + c.r <= h - safe.bottom &&
@@ -66,16 +70,34 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
     for (let x = c.x; x <= maxX; x += 2) if (fits({ x, y, r: look })) return { x, y, r: look };
     return { x: c.x, y, r: look };
   };
-  // BOOST as low on the arc as it goes while it, and LOOK BACK above it, clear the stick and the HUD
-  let deg = land ? 175 : 170;
-  const ok = (d: number) => {
-    const bc = onArc(boost, d), lc = lookOver(bc);
-    return fits(bc) && fits(lc) && apart(bc, stickC) && apart(lc, stickC);
-  };
-  while (deg > 95 && !ok(deg)) deg -= 1;
-  const boostC = onArc(boost, deg);
-  const lookC = lookOver(boostC);
-  // BRAKE (on by default, Settings can hide it): the free spot nearest DRIFT
+  let boostC: Circle;
+  let lookC: Circle;
+  if (land) {
+    // BOOST as low on the arc as it goes while it, and LOOK BACK above it, clear the stick and the HUD
+    const ok = (d: number) => {
+      const bc = onArc(boost, d), lc = lookOver(bc);
+      return fits(bc) && fits(lc) && apart(bc, stickC) && apart(lc, stickC);
+    };
+    let deg = 175;
+    while (deg > 95 && !ok(deg)) deg -= 1;
+    boostC = onArc(boost, deg);
+    lookC = lookOver(boostC);
+  } else {
+    // upright: BOOST right above DRIFT and LOOK BACK right above the stick, one height, each
+    // nudged toward its edge (then up) if your kart is in the way
+    const over = (base: Circle, r: number, dir: 1 | -1, y: number): Circle => {
+      const edge = dir > 0 ? w - safe.right - 4 - r : safe.left + 4 + r;
+      for (let x = base.x; dir > 0 ? x <= edge : x >= edge; x += 2 * dir) if (fits({ x, y, r })) return { x, y, r };
+      return { x: base.x, y, r };
+    };
+    let y = driftC.y - drift - TOUCH_GAP - 1 - boost;
+    const pair = (y: number) => [over(driftC, boost, 1, y), over(stickC, look, -1, y)] as const;
+    let [b, l] = pair(y);
+    while (y > h * 0.3 && !(fits(b) && fits(l))) [b, l] = pair((y -= 4));
+    boostC = b;
+    lookC = l;
+  }
+  // BRAKE (off by default, Settings can show it): the free spot nearest DRIFT
   let brakeC: Circle = { x: driftC.x, y: driftC.y - drift - TOUCH_GAP - brake, r: brake };
   let best = Infinity;
   for (let y = brake; y <= h - brake; y += 4)
@@ -88,45 +110,57 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
       }
     }
 
-  // the steering zone ends a gap short of the leftmost button, but always holds the whole stick
-  // (buttons sit above it, so a tap on one never steers)
-  const left = Math.min(...[driftC, boostC, lookC, brakeC].map((c) => c.x - c.r));
+  // the steering zone ends a gap short of the leftmost right-hand button, but always holds the whole
+  // stick (buttons sit above it, so a tap on one never steers)
+  const right = land ? [driftC, boostC, lookC, brakeC] : [driftC, boostC, brakeC];
+  const left = Math.min(...right.map((c) => c.x - c.r));
   return {
     stick: stickC,
     drift: driftC,
     boost: boostC,
     look: lookC,
     brake: brakeC,
+    // stuck: on its side BRAKE takes LOOK BACK's place (right thumb); upright LOOK BACK is on the left,
+    // so BRAKE pops up in its own spot by DRIFT, where you can hold it and still steer
+    pop: land ? { ...lookC, r: look } : brakeC,
     zone: { top: zoneTop, right: Math.max(stickC.x + stickC.r + TOUCH_GAP, Math.min(w / 2, left - TOUCH_GAP)) },
   };
 }
 
 export interface Rect { left: number; top: number; right: number; bottom: number }
 
+/** Upright: the whole map's and the satnav's size, px (style.css `--map`). */
+export const mapSize = (w: number) => Math.min(w * 0.3, 132);
+/** On its side and on desktop: each map's size, side by side at the top centre (style.css). */
+export const sideMapSize = (h: number) => clamp(h * 0.23, 76, 160);
+/** Upright: how far down the maps' row starts, under the lap times (style.css). */
+export const MAP_TOP = 92;
+/** Upright: half the width and the bottom of the centre column (place, speed, boosts, gaps). */
+export const CENTRE_HALF = 95;
+export const CENTRE_BOTTOM = 300;
+
 /**
- * Screen areas the race HUD uses (style.css): the top bar, the place and gaps under its
- * right end, the track map, the speedometer (bottom centre on its side, under the top bar upright), the
- * toast on its side, and your own kart upright.
+ * Screen areas the race HUD uses (style.css). On its side: the top bar, the place and gaps
+ * under its right end, both maps at the top centre, the speedometer at the bottom centre and
+ * the toast. Upright: the top bar, the whole map (left) and satnav (right) under it, the centre
+ * column between them, and your own kart.
  */
 export function hudAreas(w: number, h: number, safe: Insets = NO_INSETS): Rect[] {
-  const areas: Rect[] = [
-    { left: 0, top: 0, right: w, bottom: safe.top + 64 },
-    { left: w - safe.right - 130, top: 0, right: w, bottom: safe.top + 160 },
-  ];
-  // the track map (.track-map): top centre on its side, under the lap times upright
+  const areas: Rect[] = [{ left: 0, top: 0, right: w, bottom: safe.top + 64 }];
   if (w > h) {
-    const m = clamp(h * 0.25, 96, 168);
-    areas.push({ left: w / 2 - m / 2, top: 0, right: w / 2 + m / 2, bottom: safe.top + 10 + m });
-  } else {
-    const m = Math.min(w * 0.27, 150, w / 2 - 82);
-    areas.push({ left: 0, top: 0, right: safe.left + 12 + m, bottom: safe.top + 92 + m });
-  }
-  if (w > h) {
+    areas.push({ left: w - safe.right - 130, top: 0, right: w, bottom: safe.top + 160 });
+    // the track map and satnav side by side (.track-map, .satnav): top centre
+    const m = sideMapSize(h);
+    areas.push({ left: w / 2 - m - 4, top: 0, right: w / 2 + m + 4, bottom: safe.top + 10 + m });
     areas.push({ left: w / 2 - SPEEDO_HALF, top: h - safe.bottom - 100, right: w / 2 + SPEEDO_HALF, bottom: h });
     // the toast ("Boost ready! Tap BOOST", #toast): on its side it sits left, under the lap
     areas.push({ left: safe.left, top: h * 0.22 - 4, right: safe.left + 20 + 300, bottom: h * 0.22 + 44 });
   } else {
-    areas.push({ left: w / 2 - SPEEDO_HALF, top: safe.top + 160, right: w / 2 + SPEEDO_HALF, bottom: safe.top + 252 });
+    const m = mapSize(w);
+    const bottom = safe.top + MAP_TOP + m;
+    areas.push({ left: 0, top: 0, right: safe.left + 12 + m, bottom });
+    areas.push({ left: w - safe.right - 12 - m, top: 0, right: w, bottom });
+    areas.push({ left: w / 2 - CENTRE_HALF, top: 0, right: w / 2 + CENTRE_HALF, bottom: safe.top + CENTRE_BOTTOM });
     // your own kart, in the middle of the road
     areas.push({ left: w / 2 - 48, top: h * 0.45, right: w / 2 + 48, bottom: h * 0.63 });
   }
@@ -166,12 +200,13 @@ export function wireTouchLayout(root: HTMLElement, onStick: (size: number) => vo
     set('--stick', l.stick.r * 2);
     set('--stick-x', l.stick.x);
     set('--stick-y', l.stick.y - l.zone.top);
-    for (const k of ['drift', 'boost', 'look', 'brake'] as const) {
+    for (const k of ['drift', 'boost', 'look', 'brake', 'pop'] as const) {
       const c = l[k];
       set(`--${k}-size`, c.r * 2);
       set(`--${k}-x`, c.x - c.r);
       set(`--${k}-y`, c.y - c.r);
     }
+    root.dataset.pop = w > h ? 'look' : 'brake';
     onStick(l.stick.r * 2);
   };
   apply();
