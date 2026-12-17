@@ -1,7 +1,7 @@
 import { atan2, cos, sin } from '../core/detMath.js';
 import { hashString, ITEM_RULES } from './items.js';
 import { forwardSpeed, TUNING, type KartInput } from './kartPhysics.js';
-import { RACE_CHECKPOINTS, RaceSim } from './raceSim.js';
+import { RACE_CHECKPOINTS, RaceSim, UNSTICK, GLANCE } from './raceSim.js';
 import { REPLAY_VERSION } from './replay.js';
 import { DIFFICULTIES, rivalSpecs } from './rivals.js';
 import { EASY_RULES } from './easy.js';
@@ -30,7 +30,7 @@ import { computeWalls } from '../track/walls.js';
 export function rulesetId(def: TrackDef): string {
   // what drives the race, not how it looks (undefined fields drop out of JSON)
   const shape = { ...def, name: undefined, palette: undefined, theme: undefined, scenery: undefined };
-  const config = JSON.stringify({ shape, TUNING, ITEM_RULES, RACE_CHECKPOINTS, REPLAY_VERSION });
+  const config = JSON.stringify({ shape, TUNING, ITEM_RULES, RACE_CHECKPOINTS, REPLAY_VERSION, UNSTICK, GLANCE });
   return (hashString(`${config}|${probe(def)}`) >>> 0).toString(16).padStart(8, '0');
 }
 

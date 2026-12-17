@@ -75,7 +75,7 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
   while (deg > 95 && !ok(deg)) deg -= 1;
   const boostC = onArc(boost, deg);
   const lookC = lookOver(boostC);
-  // BRAKE (off by default): the free spot nearest DRIFT
+  // BRAKE (on by default, Settings can hide it): the free spot nearest DRIFT
   let brakeC: Circle = { x: driftC.x, y: driftC.y - drift - TOUCH_GAP - brake, r: brake };
   let best = Infinity;
   for (let y = brake; y <= h - brake; y += 4)

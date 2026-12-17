@@ -40,7 +40,7 @@ export interface Settings {
   muted: boolean;
   volumes: Volumes;
   steerMode: SteerMode;
-  /** show the BRAKE touch button (off: DRIFT reverses when stopped, and drifts take the hairpins) */
+  /** always show the BRAKE touch button (off: it pops up only when stuck on a wall; DRIFT also reverses when stopped) */
   brakeButton: boolean;
   ghost: boolean;
   /** the whole-track map in the race HUD */

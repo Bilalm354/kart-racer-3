@@ -41,6 +41,7 @@ import type { Garage } from './ui/garage';
 import { bindMenus, type MenuMode } from './ui/menuBindings';
 import { LiveRaceGlue } from './liveRace';
 import { DriftTip, driftTipText } from './ui/driftTip';
+import { StuckTip, stuckTip } from './ui/stuckTip';
 import { DailyFlow } from './ui/dailyFlow';
 import { namesOf } from './ui/dailyRivals';
 import { RivalAlert } from './ui/rivalAlert';
@@ -180,6 +181,9 @@ export class Game {
   private readonly dailyFlow: DailyFlow;
   /** the first-race "Hold DRIFT + steer" tip */
   private readonly driftTip = new DriftTip();
+  private readonly stuckTip = new StuckTip();
+  /** the player's kart blinks until then (this.time) after being put back on the road */
+  private blinkUntil = 0;
   private lastResult: FinishedRun | null = null;
   /** input replay of the current time trial, sent with the score */
   private replay: ReplayRecorder | null = null;
@@ -687,6 +691,7 @@ export class Game {
     this.liveGridSize = liveStart?.gridSize ?? 2;
     this.liveEasy = !!liveStart?.easy;
     this.driftTip.reset(this.world.path, !this.settings.driftTip && !BOT && !practice);
+    this.stuckTip.reset();
     this.ui.setDriftTip(null);
     this.livePauseMenu = false;
     $('#results-gp').classList.add('hidden');
@@ -850,13 +855,24 @@ export class Game {
     this.time += dt;
   }
 
-  /** First race only: "Hold DRIFT + steer" as the first hairpin comes up. */
+  /** First race only: "Hold DRIFT + steer" as the first hairpin comes up. Any race: "Hold BRAKE to reverse" when stuck. */
   private updateDriftTip(dt: number) {
     const p = this.player;
     const on = this.screen === 'race' && !this.paused && p.race.phase === 'racing' && p.race.lap === 1;
     if (on && this.driftTip.update(this.sim.progress(p), p.kart.driftDir !== 0, dt)) {
       this.settings.driftTip = true;
       saveSettings(this.settings);
+    }
+    // stopped mid-race (nosed into a barrier): how to reverse, every time; it wins over the drift tip
+    const k = p.kart;
+    const live = this.screen === 'race' && !this.paused && p.race.phase === 'racing' && p.finishTime === null && !BOT && !this.paddock.active;
+    const stuck = this.stuckTip.update(Math.hypot(k.vx, k.vz), live, dt);
+    // BRAKE pops up while stuck, and stays while it's held or the kart backs off
+    this.input.popBrake(live && (stuck || this.input.brakeHeld || forwardSpeed(k) < -0.5));
+    if (stuck) {
+      const tip = stuckTip(this.input.touchActive);
+      this.ui.setDriftTip(tip.text, tip.cue, true);
+      return;
     }
     this.ui.setDriftTip(on && this.driftTip.showing ? driftTipText(this.input.touchActive) : null);
   }
@@ -889,6 +905,13 @@ export class Game {
         if (mine && this.screen === 'race') {
           this.sound.bump(ev.impact);
           this.chase.addShake(Math.min(1, ev.impact / (ev.withKart ? 15 : 25)));
+        }
+        break;
+      case 'unstick':
+        if (mine && this.screen === 'race') {
+          this.chase.snap();
+          this.blinkUntil = this.time + 0.9;
+          this.ui.toast('Back on track', 1400);
         }
         break;
     }
@@ -1115,6 +1138,11 @@ export class Game {
       const model = this.models[r.index]!;
       if (this.screen === 'race') this.paddock.adjustView(r, v);
       model.update(v, dt, this.time);
+      if (r === this.player && this.blinkUntil > 0) {
+        const off = this.time < this.blinkUntil && !this.reducedMotion && Math.floor(this.time * 10) % 2 === 0;
+        model.setVisible(!off);
+        if (this.time >= this.blinkUntil) this.blinkUntil = 0;
+      }
       // a practice kart for a seat that isn't on this map stays hidden, effects too
       if (dt > 0 && model.root.visible) this.effects.emitEffects(r, v, model, dt);
     }

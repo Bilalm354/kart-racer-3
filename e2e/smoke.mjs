@@ -255,6 +255,33 @@ async function phoneDrive() {
   await page.evaluate(() => { window.__game.sim.player.items = 1; });
   await page.waitForFunction(() => document.querySelector('[data-touch="item"] .item-tip.show')?.textContent === 'TAP!', null, { timeout: 6000 })
     .catch(() => errors.push('phone-drive: no TAP! bubble on BOOST while holding a boost'));
+  // stopped against a barrier (engine stalled so the wall glance can't drive it off): BRAKE pops up
+  // in LOOK BACK's place, pulsing, with "Hold BRAKE to reverse"; holding it backs off
+  await page.evaluate(() => {
+    const g = window.__game, r = g.sim.player, path = g.sim.path, s = r.proj.s, f = path.frameAt(s);
+    const lat = path.def.width / 2;
+    Object.assign(r.kart, { x: f.x + f.rx * lat, z: f.z + f.rz * lat, vx: 0, vz: 0, yaw: path.yawAt(s) - Math.PI / 2, stallTime: 30 });
+    r.world.teleport(r.kart.x, 0, r.kart.z);
+  });
+  await page.waitForFunction(() => document.querySelector('#drift-tip')?.textContent === 'Hold BRAKE to reverse', null, { timeout: 5000 })
+    .catch(() => errors.push('phone-drive: no "Hold BRAKE to reverse" tip when stuck on a wall'));
+  const pop = await page.evaluate(() => {
+    const b = document.querySelector('[data-touch="brake"]');
+    return { shown: !b.classList.contains('hidden'), cued: b.classList.contains('drift-cue'), look: getComputedStyle(document.querySelector('[data-touch="look"]')).visibility };
+  });
+  if (!pop.shown) errors.push('phone-drive: BRAKE did not pop up when stuck');
+  if (!pop.cued) errors.push('phone-drive: BRAKE button not cued when stuck');
+  if (pop.look !== 'hidden') errors.push('phone-drive: LOOK BACK still shows under the popped-up BRAKE');
+  await page.screenshot({ path: `${out}phone-stuck-tip.png` });
+  const brakeBtn = (type) => page.evaluate((t) => document.querySelector('[data-touch="brake"]').dispatchEvent(new PointerEvent(t, { bubbles: true, pointerType: 'touch' })), type);
+  await brakeBtn('pointerdown');
+  await page.waitForTimeout(700);
+  const backing = await page.evaluate(() => { const g = window.__game; return Math.sin(g.kart.yaw) * g.kart.vx + Math.cos(g.kart.yaw) * g.kart.vz; });
+  await brakeBtn('pointerup');
+  if (backing > -1) errors.push(`phone-drive: holding BRAKE did not reverse (speed ${backing.toFixed(1)})`);
+  await page.evaluate(() => { window.__game.sim.player.kart.stallTime = 0; });
+  await page.waitForFunction(() => document.querySelector('[data-touch="brake"]').classList.contains('hidden'), null, { timeout: 6000 })
+    .catch(() => errors.push('phone-drive: BRAKE did not hide again once driving'));
   await browser.close();
 }
 
@@ -433,7 +460,7 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#settings:not(.hidden)');
   await axeScan(page, 'settings');
-  // the BRAKE touch button is off by default; the Settings switch brings it back
+  // the BRAKE touch button is off by default (it pops up when stuck); the Settings switch keeps it on
   const brakeShown = () => page.evaluate(() => !document.querySelector('[data-touch="brake"]').classList.contains('hidden'));
   if (await brakeShown()) fail('the BRAKE button shows by default');
   await page.click('[data-toggle="brake"]');
@@ -1316,7 +1343,7 @@ async function paddockFreeDrive() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily, paddock, landscape, controls) runs just that part
+// ONLY=live (or challenge, gp, daily, paddock, landscape, controls or phone) runs just that part
 const only = process.env.ONLY;
 if (!only || only === 'daily') await dailyTrackRun();
 if (!only || only === 'daily') await rivalAlertRun();
@@ -1340,6 +1367,7 @@ if (!only) {
 }
 if (only === 'landscape') await landscapeMenus();
 if (only === 'controls') await phoneControls();
+if (only === 'phone') await phoneDrive();
 if (only === 'paddock') await paddockFreeDrive();
 if (only === 'gp') {
   await randomAndGrandPrix();

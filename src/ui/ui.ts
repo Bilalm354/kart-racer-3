@@ -814,12 +814,17 @@ export class UI {
   }
 
   /** The first-race drift tip (null hides it); on touch the DRIFT button pulses too. */
-  setDriftTip(text: string | null) {
+  /** The coaching bubble (#drift-tip): the first-race drift tip or "Hold BRAKE to reverse"; `cue` pulses that button. */
+  setDriftTip(text: string | null, cue: 'drift' | 'brake' | null = 'drift', high = false) {
     const el = $('#drift-tip');
-    if ((el.textContent || null) === text && el.classList.contains('hidden') === !text) return;
+    const on = text ? cue : null;
+    if ((el.textContent || null) === text && el.classList.contains('hidden') === !text && el.dataset.cue === String(on)) return;
+    el.classList.toggle('high', high);
     el.textContent = text ?? '';
+    el.dataset.cue = String(on);
     el.classList.toggle('hidden', !text);
-    $('[data-touch="drift"]').classList.toggle('drift-cue', !!text);
+    $('[data-touch="drift"]').classList.toggle('drift-cue', on === 'drift');
+    $('[data-touch="brake"]').classList.toggle('drift-cue', on === 'brake');
   }
 
   /** Pulse the BOOST button during the countdown: press it on GO. */
