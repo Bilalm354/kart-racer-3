@@ -529,7 +529,8 @@ async function phoneControls() {
   console.log('phone-controls: fixed stick', ghost);
   if (!(ghost.opacity >= 0.7)) errors.push(`phone-controls: fixed stick not clearly visible (opacity ${ghost.opacity})`);
   if (!(ghost.y > 150 && ghost.x < 200)) errors.push('phone-controls: fixed stick is not bottom-left');
-  if (Math.round(ghost.w) !== 156) errors.push(`phone-controls: stick is ${ghost.w}px wide, expected the large 156px`);
+  // the stick scales with the screen (ui/touchLayout.ts): at least the old fixed 156 px on this phone
+  if (!(ghost.w >= 150)) errors.push(`phone-controls: stick is ${ghost.w}px wide, expected about 156px or more`);
   await page.screenshot({ path: `${out}phone-controls-ghost.png` });
 
   // sound starts off; the HUD button turns it on
@@ -1265,7 +1266,7 @@ async function dailyTrackRun() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, or gp, or daily) runs just that part
+// ONLY=live (or challenge, gp, daily, landscape, controls) runs just that part
 const only = process.env.ONLY;
 if (!only || only === 'daily') await dailyTrackRun();
 if (!only || only === 'daily') await rivalAlertRun();
@@ -1287,6 +1288,7 @@ if (!only) {
   await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
 }
 if (only === 'landscape') await landscapeMenus();
+if (only === 'controls') await phoneControls();
 if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
