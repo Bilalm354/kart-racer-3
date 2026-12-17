@@ -23,8 +23,7 @@ export class StuckTip {
   }
 }
 
-/** Which control reverses: BRAKE when it shows, else DRIFT (held while stopped); ↓ on a keyboard. */
-export function stuckTip(touch: boolean, brakeButton: boolean): { text: string; cue: 'brake' | 'drift' | null } {
-  if (!touch) return { text: 'Hold ↓ to reverse', cue: null };
-  return brakeButton ? { text: 'Hold BRAKE to reverse', cue: 'brake' } : { text: 'Hold DRIFT to reverse', cue: 'drift' };
+/** What reverses: BRAKE on touch (it pops up when stuck), ↓ on a keyboard. */
+export function stuckTip(touch: boolean): { text: string; cue: 'brake' | null } {
+  return touch ? { text: 'Hold BRAKE to reverse', cue: 'brake' } : { text: 'Hold ↓ to reverse', cue: null };
 }

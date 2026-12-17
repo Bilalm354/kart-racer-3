@@ -815,10 +815,11 @@ export class UI {
 
   /** The first-race drift tip (null hides it); on touch the DRIFT button pulses too. */
   /** The coaching bubble (#drift-tip): the first-race drift tip or "Hold BRAKE to reverse"; `cue` pulses that button. */
-  setDriftTip(text: string | null, cue: 'drift' | 'brake' | null = 'drift') {
+  setDriftTip(text: string | null, cue: 'drift' | 'brake' | null = 'drift', high = false) {
     const el = $('#drift-tip');
     const on = text ? cue : null;
     if ((el.textContent || null) === text && el.classList.contains('hidden') === !text && el.dataset.cue === String(on)) return;
+    el.classList.toggle('high', high);
     el.textContent = text ?? '';
     el.dataset.cue = String(on);
     el.classList.toggle('hidden', !text);

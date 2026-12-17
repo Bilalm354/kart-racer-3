@@ -24,33 +24,56 @@ function drive(faceWall: boolean, input: (sim: RaceSim) => KartInput, seconds: n
   return { sim, you, unsticks: events.filter((e) => e.kind === 'unstick').length };
 }
 
+/** cosine between the kart's heading and the track's direction where it is */
+function alongTrack(sim: RaceSim) {
+  const you = sim.racers[0]!;
+  const t = path.frameAt(you.proj.s);
+  return Math.sin(you.kart.yaw) * t.tx + Math.cos(you.kart.yaw) * t.tz;
+}
+
+describe('wall glance', () => {
+  it('a kart driven square into a barrier turns along it, the way the track runs, and drives on', () => {
+    const { sim, you, unsticks } = drive(true, () => ({ ...NO_INPUT, throttle: 1 }), 5);
+    expect(unsticks).toBe(0);
+    expect(alongTrack(sim)).toBeGreaterThan(0.8);
+    expect(forwardSpeed(you.kart)).toBeGreaterThan(10);
+  });
+
+  it('works on both sides of the road', () => {
+    const sim = newSim(false);
+    sim.racers[0]!.kart.yaw += Math.PI / 2;
+    for (let i = 0; i < 60 * 6; i++) sim.step(1 / 60, { ...NO_INPUT, throttle: 1 });
+    expect(alongTrack(sim)).toBeGreaterThan(0.8);
+  });
+});
+
 describe('unstick', () => {
-  it('a kart nosed into a barrier is put back on the road after a few seconds', () => {
-    // nose into the barrier, pinned there by the throttle
-    const { you, unsticks } = drive(true, () => ({ ...NO_INPUT, throttle: 1 }), UNSTICK.seconds + 3);
-    expect(unsticks).toBeGreaterThan(0);
+  it('a kart stopped mid-race is put back on the middle of the road, facing along it', () => {
+    let at = -1;
+    const sim = newSim(false);
+    const you = sim.racers[0]!;
+    // off to one side and skewed, sitting still after GO
+    const f = path.frameAt(you.proj.s);
+    you.kart.x += f.rx * 3;
+    you.kart.z += f.rz * 3;
+    you.kart.yaw += 0.6;
+    you.world.teleport(you.kart.x, 0, you.kart.z);
+    for (let i = 0; i < 60 * 10 && at < 0; i++) {
+      if (sim.step(1 / 60, NO_INPUT).some((e) => e.kind === 'unstick')) at = sim.time;
+    }
+    // GO after the 1 s countdown, then UNSTICK.seconds still
+    expect(at).toBeGreaterThan(1 + UNSTICK.seconds - 0.1);
+    expect(at).toBeLessThan(1 + UNSTICK.seconds + 0.1);
+    expect(Math.abs(you.proj.lateral)).toBeLessThan(0.5);
+    expect(forwardSpeed(you.kart)).toBe(0);
+    expect(alongTrack(sim)).toBeGreaterThan(0.99);
     expect(you.finishTime).toBeNull();
   });
 
-  it('lands in the middle of the road, facing along it, stopped', () => {
-    let fired = false;
-    const sim = newSim(true);
-    const you = sim.racers[0]!;
-    for (let i = 0; i < 60 * 12 && !fired; i++) {
-      fired = sim.step(1 / 60, { ...NO_INPUT, throttle: 1 }).some((e) => e.kind === 'unstick');
-    }
-    expect(fired).toBe(true);
-    expect(Math.abs(you.proj.lateral)).toBeLessThan(0.5);
-    expect(forwardSpeed(you.kart)).toBe(0);
-    const t = path.frameAt(you.proj.s);
-    expect(Math.sin(you.kart.yaw) * t.tx + Math.cos(you.kart.yaw) * t.tz).toBeGreaterThan(0.99);
-  });
-
-  it('never fires on a normal lap, or while reversing off the wall', () => {
+  it('never fires on a normal lap, or while reversing', () => {
     const { unsticks } = drive(false, (sim) => sim.driveLike(sim.racers[0]!, { drift: true, pace: 0.95 }), 40);
     expect(unsticks).toBe(0);
-    // stopped, then holding brake: reversing keeps it moving, so no reset
-    const rev = drive(true, (sim) => (sim.time < 3 ? { ...NO_INPUT, throttle: 1 } : { ...NO_INPUT, brake: 1 }), UNSTICK.seconds + 3);
+    const rev = drive(false, (sim) => (sim.time < 1.5 ? NO_INPUT : { ...NO_INPUT, brake: 1 }), UNSTICK.seconds + 2);
     expect(rev.unsticks).toBe(0);
   });
 

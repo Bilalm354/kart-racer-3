@@ -1,4 +1,4 @@
-import { cos, hypot, sin } from '../core/detMath.js';
+import { atan2, cos, hypot, sin } from '../core/detMath.js';
 import { PhysicsWorld } from '../core/physics.js';
 import type { BoostPadSpot } from '../track/pads.js';
 import { onBoostPad } from '../track/pads.js';
@@ -114,7 +114,15 @@ export type SimEvent =
  * against a barrier who never found reverse can still finish. In the sim, so
  * replays and the ruleset see it. Not in the Paddock (no road to put you on).
  */
-export const UNSTICK = { speed: 1.5, seconds: 4 } as const;
+export const UNSTICK = { speed: 1.5, seconds: 3 } as const;
+
+/**
+ * Nosing into a barrier turns the kart along it, the way the track runs,
+ * instead of pinning it there: while touching a wall and facing into it, the
+ * heading swings toward the wall's line at `turn` rad/s times how square the
+ * hit is (at least `min` of it, so it finishes the turn and drives off).
+ */
+export const GLANCE = { turn: 3, min: 0.3 } as const;
 
 /** Checkpoints per lap used by every race in the game (and replays). */
 export const RACE_CHECKPOINTS = 16;
@@ -315,6 +323,7 @@ export class RaceSim {
       const res = r.world.move(desired);
       const impact = applyResolvedMovement(k, desired, res.moved, res.grounded, dt, res.wallNormal, this.opts.easy ? EASY_RULES.wallKeep : 0);
       if (impact > 6) events.push({ racer: r.index, kind: 'bump', impact, withKart: false });
+      if (res.wallNormal) this.glance(r, res.wallNormal, dt);
       this.checkStuck(r, dt, events);
     }
 
@@ -339,6 +348,19 @@ export class RaceSim {
     this.updatePlaces();
     if (this.opts.rubberBand) this.rubberBand();
     return events;
+  }
+
+  /** Facing into a barrier: swing the heading along it, toward the way the track runs. */
+  private glance(r: Racer, n: { x: number; z: number }, dt: number) {
+    const k = r.kart;
+    const facing = sin(k.yaw) * n.x + cos(k.yaw) * n.z;
+    if (facing >= 0) return;
+    const f = this.path.frameAt(r.proj.s);
+    const side = n.z * f.tx - n.x * f.tz >= 0 ? 1 : -1;
+    const target = atan2(side * n.z, -side * n.x);
+    const diff = atan2(sin(target - k.yaw), cos(target - k.yaw));
+    const step = GLANCE.turn * Math.max(GLANCE.min, -facing) * dt;
+    k.yaw += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
   }
 
   /** Count time spent stopped mid-race; past `UNSTICK.seconds`, back to the middle of the road. */

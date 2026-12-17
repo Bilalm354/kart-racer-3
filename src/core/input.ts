@@ -33,6 +33,8 @@ export class Input {
   private touchSteer = 0;
   private touchDrift = false;
   private touchBrake = false;
+  private brakeAlways = false;
+  private brakePopped = false;
   private touchItem = false;
   private touchLook = false;
   private steerMode: SteerMode = 'fixed';
@@ -124,9 +126,28 @@ export class Input {
     this.range = px * (STICK.range / STICK.size);
   }
 
-  /** Show or hide the BRAKE touch button (Settings). */
+  /** Show or hide the BRAKE touch button for good (Settings). */
   showBrake(on: boolean) {
+    this.brakeAlways = on;
+    this.applyBrake();
+  }
+
+  /** Stuck on a wall: BRAKE pops up (in LOOK BACK's place) even when Settings hides it. */
+  popBrake(on: boolean) {
+    if (on === this.brakePopped) return;
+    this.brakePopped = on;
+    this.applyBrake();
+  }
+
+  /** BRAKE is held on screen */
+  get brakeHeld(): boolean {
+    return this.touchBrake;
+  }
+
+  private applyBrake() {
+    const on = this.brakeAlways || this.brakePopped;
     this.root?.querySelector('[data-touch="brake"]')?.classList.toggle('hidden', !on);
+    this.root?.classList.toggle('brake-pop', this.brakePopped && !this.brakeAlways);
     if (!on) this.touchBrake = false;
   }
 

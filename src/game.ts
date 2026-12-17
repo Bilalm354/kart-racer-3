@@ -182,6 +182,8 @@ export class Game {
   /** the first-race "Hold DRIFT + steer" tip */
   private readonly driftTip = new DriftTip();
   private readonly stuckTip = new StuckTip();
+  /** the player's kart blinks until then (this.time) after being put back on the road */
+  private blinkUntil = 0;
   private lastResult: FinishedRun | null = null;
   /** input replay of the current time trial, sent with the score */
   private replay: ReplayRecorder | null = null;
@@ -863,10 +865,13 @@ export class Game {
     }
     // stopped mid-race (nosed into a barrier): how to reverse, every time; it wins over the drift tip
     const k = p.kart;
-    const live = this.screen === 'race' && !this.paused && p.race.phase === 'racing' && p.finishTime === null && !BOT;
-    if (this.stuckTip.update(Math.hypot(k.vx, k.vz), live, dt)) {
-      const tip = stuckTip(this.input.touchActive, this.settings.brakeButton);
-      this.ui.setDriftTip(tip.text, tip.cue);
+    const live = this.screen === 'race' && !this.paused && p.race.phase === 'racing' && p.finishTime === null && !BOT && !this.paddock.active;
+    const stuck = this.stuckTip.update(Math.hypot(k.vx, k.vz), live, dt);
+    // BRAKE pops up while stuck, and stays while it's held or the kart backs off
+    this.input.popBrake(live && (stuck || this.input.brakeHeld || forwardSpeed(k) < -0.5));
+    if (stuck) {
+      const tip = stuckTip(this.input.touchActive);
+      this.ui.setDriftTip(tip.text, tip.cue, true);
       return;
     }
     this.ui.setDriftTip(on && this.driftTip.showing ? driftTipText(this.input.touchActive) : null);
@@ -905,6 +910,7 @@ export class Game {
       case 'unstick':
         if (mine && this.screen === 'race') {
           this.chase.snap();
+          this.blinkUntil = this.time + 0.9;
           this.ui.toast('Back on track', 1400);
         }
         break;
@@ -1132,6 +1138,11 @@ export class Game {
       const model = this.models[r.index]!;
       if (this.screen === 'race') this.paddock.adjustView(r, v);
       model.update(v, dt, this.time);
+      if (r === this.player && this.blinkUntil > 0) {
+        const off = this.time < this.blinkUntil && !this.reducedMotion && Math.floor(this.time * 10) % 2 === 0;
+        model.setVisible(!off);
+        if (this.time >= this.blinkUntil) this.blinkUntil = 0;
+      }
       // a practice kart for a seat that isn't on this map stays hidden, effects too
       if (dt > 0 && model.root.visible) this.effects.emitEffects(r, v, model, dt);
     }

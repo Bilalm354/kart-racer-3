@@ -588,6 +588,8 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   animation: tip-pop 0.6s ease-in-out infinite alternate;
 }
 @keyframes tip-pop { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -6px); } }
+/* "Hold BRAKE to reverse": higher, over the kart, clear of the buttons */
+#drift-tip.high { top: 33%; }
 body.reduce-motion #drift-tip { animation: none; }
 .touch-btn.drift-cue { animation: chain-pulse 0.4s ease-in-out infinite alternate; }
 body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #fff; }
@@ -726,6 +728,13 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   background: #fff;
   box-shadow: 0 5px 0 #c9cfdb;
 }
+/* stuck on a wall with BRAKE off in Settings: BRAKE pops up in LOOK BACK's place (ui/stuckTip.ts) */
+#touch.brake-pop .touch-btn.small {
+  --size: var(--look-size, 58px);
+  left: var(--look-x, calc(100% - 210px));
+  top: var(--look-y, calc(100% - 318px));
+}
+#touch.brake-pop .touch-btn.tiny, #touch.brake-pop .item-tip { visibility: hidden; }
 .touch-btn.tiny {
   --size: var(--look-size, 58px);
   left: var(--look-x, calc(100% - 210px));
