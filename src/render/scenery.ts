@@ -8,6 +8,9 @@ import { seededRandom } from '../sim/items';
 import { addAlpineProps, type Snowfall } from './alpineScenery';
 import { addCanyonProps } from './canyonScenery';
 import { addJungleProps } from './jungleScenery';
+import { addBeachProps } from './beachScenery';
+import { addVolcanoProps, type Smoke } from './volcanoScenery';
+import { addAutumnProps } from './autumnScenery';
 
 function skyDome(top: number, horizon: number): Mesh {
   const mat = new ShaderMaterial({
@@ -89,7 +92,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
       const x = cx + (rand() - 0.5) * spanX;
       const z = cz + (rand() - 0.5) * spanZ;
       const p = path.project(x, z);
-      if (Math.abs(p.lateral) < minClear) continue;
+      if (tooClose(p.lateral)) continue;
       treeSpots.push({ x, z, s: 0.7 + rand() * 0.9 });
     }
     const trunkGeo = new CylinderGeometry(0.35, 0.5, 2.4, 5);
@@ -132,7 +135,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
       for (let k = 0; k < 20; k++) {
         x = cx + (rand() - 0.5) * spanX;
         z = cz + (rand() - 0.5) * spanZ;
-        if (Math.abs(path.project(x, z).lateral) > minClear) break;
+        if (!tooClose(path.project(x, z).lateral)) break;
       }
       d.position.set(x, 0.2, z);
       d.rotation.set(rand() * 3, rand() * 3, rand() * 3);
@@ -161,9 +164,18 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
   }
 
   const minClear = def.width / 2 + def.verge + 4;
+  // an open infield (the Paddock) has its own things inside the loop: trees only outside it (right of travel)
+  const tooClose = (lateral: number) => (def.openInfield ? lateral < minClear : Math.abs(lateral) < minClear);
   const area = { cx, cz, spanX, spanZ, minClear, rand, lowDetail };
   let snow: Snowfall | null = null;
-  if (def.theme === 'canyon') {
+  let smoke: Smoke | null = null;
+  if (def.theme === 'beach') {
+    addBeachProps(group, path, area);
+  } else if (def.theme === 'volcano') {
+    smoke = addVolcanoProps(group, path, area);
+  } else if (def.theme === 'autumn') {
+    addAutumnProps(group, path, area);
+  } else if (def.theme === 'canyon') {
     addCanyonProps(group, path, area);
   } else if (def.theme === 'jungle') {
     addJungleProps(group, path, area);
@@ -199,6 +211,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
     update(time: number, camera: Vector3) {
       clouds.rotation.y = time * 0.004;
       snow?.update(time, camera);
+      smoke?.update(time);
     },
     dispose() {
       disposeObject3D(group);

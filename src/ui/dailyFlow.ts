@@ -1,12 +1,13 @@
 /**
  * The daily track in the game (docs/daily-track-plan.md): the Time Trial
- * board step's extras (a day picker for the archive), the
+ * board step's extras (the day's map and a day picker for the archive), the
  * and the share card after a run. game.ts and
  * BoardFlow ask it; it never imports them.
  */
 import { formatTime } from '../services/storage';
-import { dailyArchive, dailyDate, dailyId, dailyLabel, todayUtc } from '../track/daily';
-import { $ } from './ui';
+import { dailyArchive, dailyDate, dailyId, dailyLabel, dailyTrack, THEME_NAMES, todayUtc } from '../track/daily';
+import { TrackPath } from '../track/trackPath';
+import { $, miniMap } from './ui';
 
 export interface DailyHost {
   selectTrack(id: string): void;
@@ -84,6 +85,30 @@ export class DailyFlow {
       days.forEach((d, i) => select.add(new Option(i === 0 ? `Today, ${dailyLabel(d)}` : dailyLabel(d), d)));
     }
     select.value = date;
+    this.renderMap(date);
+  }
+
+  private mapDate = '';
+
+  /** The day's outline beside the picker: theme, length and corner count, so the run holds no surprises. */
+  private renderMap(date: string) {
+    if (date === this.mapDate) return;
+    this.mapDate = date;
+    const map = $('#daily-board-map');
+    try {
+      const t = dailyTrack(date);
+      const metres = Math.round(new TrackPath(t.def).length);
+      const theme = t.def.theme ? `${THEME_NAMES[t.def.theme]} · ` : '';
+      // no-break spaces inside each fact, so a narrow screen wraps only between them
+      const facts = `${theme}${metres}\u00a0m · ${t.corners.length}\u00a0corners`;
+      map.innerHTML = miniMap(t.def, true);
+      map.setAttribute('aria-label', `Track map, ${facts}`);
+      $('#daily-facts').textContent = facts;
+    } catch {
+      map.innerHTML = '';
+      map.removeAttribute('aria-label');
+      $('#daily-facts').textContent = '';
+    }
   }
 
 

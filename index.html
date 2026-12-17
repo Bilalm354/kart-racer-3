@@ -56,9 +56,7 @@
           <div class="boost-meter" id="boost-meter" aria-hidden="true"><div id="boost-fill"></div></div>
           <div class="hud-items" id="hud-items" aria-label="Stored boosts"><span class="label">BOOSTS</span><i></i><i></i><i></i><span class="item-tip" aria-hidden="true"></span></div>
         </div>
-        <div class="race-strip" aria-hidden="true">
-          <div class="strip-track"><div id="strip-laps"></div><div id="strip-dots"></div></div>
-        </div>
+        <div class="track-map" id="track-map" aria-hidden="true"></div>
       </div>
 
       <div id="rival-tag" class="rival-tag hidden" aria-hidden="true"></div>
@@ -69,6 +67,7 @@
       <div id="start-hint" class="hidden"></div>
       <div id="drift-tip" class="hidden" role="status"></div>
       <div id="toast"></div>
+      <div id="paddock-hud" class="hidden" aria-live="polite"><div id="paddock-drift" class="hidden"></div><div id="paddock-game" class="hidden"></div></div>
       <div id="live-banner" class="live-banner hidden" role="status"><b>Race starting</b> <span id="live-banner-s">5</span></div>
       <div id="live-mini" class="live-mini hidden" aria-label="Online race lobby">
         <span class="live-mini-code" id="live-mini-code"></span>
@@ -234,17 +233,19 @@
           <h3>Game</h3>
           <div class="toggles">
             <button class="chip" data-toggle="ghost" aria-pressed="true">Ghost</button>
+            <button class="chip" data-toggle="map" aria-pressed="true">Track map</button>
             <button class="chip" data-toggle="quality">Quality: auto</button>
             <button class="chip" data-toggle="motion" aria-pressed="false">Reduce motion</button>
             <button class="chip hidden" data-action="install">Install app</button>
             <button class="chip fs-btn" data-action="fullscreen">Full screen</button>
           </div>
-          <div class="menu-row settings-help">
-            <button class="btn small" data-action="how">How to play</button>
-          </div>
           </section>
           </div>
           <div class="menu setup-buttons">
+            <div class="menu-row settings-help">
+              <button class="btn small" data-action="how">How to play</button>
+              <button class="btn small" data-action="free-drive">Free drive</button>
+            </div>
             <button class="btn primary" data-action="close">Done</button>
           </div>
         </div>
@@ -311,7 +312,11 @@
               <h3 id="setup-lb-title">Leaderboard <small id="lb-source"></small></h3>
               <p class="lb-note hidden" id="lb-modes-note">3-lap totals from every race. TT = Time Trial, CPU = Quick race, Online = a friend online.</p>
               <div id="daily-extras" class="daily-extras hidden">
-                <label class="daily-day">Day <select id="daily-day"></select></label>
+                <div id="daily-board-map" class="daily-board-map" role="img"></div>
+                <div class="daily-side">
+                  <label class="daily-day">Day <select id="daily-day"></select></label>
+                  <p id="daily-facts" class="daily-facts"></p>
+                </div>
               </div>
               <p class="pb hidden">Your best: <strong id="title-pb">--:--.---</strong></p>
               <ol id="lb-list" class="lb compact"></ol>

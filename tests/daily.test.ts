@@ -1,27 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { hashString } from '../src/sim/items';
 import {
-  DAILY_LAUNCH, DAILY_V3_FROM, dailyArchive, dailyDate, dailyDef, dailyId, dailyLabel, dailyProblem, dailyTrack, dailyVersion, isOpenDaily, pacingProblem, todayUtc,
+  DAILY_LAUNCH, dailyArchive, dailyDate, dailyDef, dailyId, dailyLabel, dailyProblem, dailyTrack, fromSaved, generateDaily, isOpenDaily, pacingProblem, savedOf, todayUtc,
 } from '../src/track/daily';
+import { SAVED_DAILIES } from '../src/track/dailySaved';
 import { layoutPoints, TrackPath } from '../src/track/trackPath';
 
 const day = (n: number) => new Date(Date.parse(`${DAILY_LAUNCH}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 describe('daily track generator', () => {
-  it('builds the same track for a date every time (frozen: changing it would move every past board)', () => {
+  it('saved days rebuild exactly as they were raced (changing them would move their boards)', () => {
     const shape = (d: string) => (hashString(JSON.stringify(dailyTrack(d).def)) >>> 0).toString(16);
-    expect([shape(day(0)), shape(day(1)), shape(day(2)), shape(day(100))]).toEqual(FROZEN);
+    expect([shape(day(0)), shape(day(1))]).toEqual(FROZEN);
   });
 
-  it('v2 until v3 starts', () => {
-    expect(dailyVersion(day(1))).toBe(2);
-    expect(dailyVersion(DAILY_V3_FROM)).toBe(3);
-    expect(day(2)).toBe(DAILY_V3_FROM);
-  });
-
-  it('v2 dates keep every rule', () => {
-    for (let n = 0; n < 2; n++) {
-      const date = day(n);
+  it('saved days run from launch with no gaps, and keep every rule', () => {
+    const dates = Object.keys(SAVED_DAILIES).sort();
+    expect(dates.length).toBeGreaterThanOrEqual(2);
+    dates.forEach((date, n) => {
+      expect(date).toBe(day(n));
       const t = dailyTrack(date);
       const def = t.def;
       const path = new TrackPath(def);
@@ -29,23 +26,26 @@ describe('daily track generator', () => {
       expect(def.laps).toBe(1);
       expect(layoutPoints(def.layout!).gap, date).toBeLessThan(1);
       expect(dailyProblem(def, path), date).toBeNull();
-      expect(path.length).toBeGreaterThan(1400);
-      expect(path.length).toBeLessThan(2000);
-      // busy, never boring: 6-9 named corners (plus the closing one)
-      expect(t.corners.length).toBeGreaterThanOrEqual(6);
+      expect(t.corners.length, date).toBeGreaterThanOrEqual(5);
       const at = t.corners.map((c) => c.at);
       expect([...at].sort((a, b) => a - b), date).toEqual(at);
-      // a long straight to boost on: the start straight
-      expect((def.layout![0] as { straight: number }).straight).toBeGreaterThanOrEqual(120);
+    });
+  });
+
+  it('saved data rebuilds a generated day exactly', () => {
+    for (const date of [day(2), day(40), day(200)]) {
+      const t = generateDaily(date);
+      expect(JSON.stringify(fromSaved(date, savedOf(t)).def)).toBe(JSON.stringify(t.def));
     }
   });
 
-  it('v3 keeps every rule for a year of dates, quickly: short, no long straights, room after hairpins', () => {
+  it('the generator keeps every rule for a year of dates, quickly: short, no long straights, room after hairpins', () => {
     let slowest = 0;
+    const themes = new Set<string>();
     for (let n = 2; n < 367; n++) {
       const date = day(n);
       const t0 = performance.now();
-      const t = dailyTrack(date);
+      const t = generateDaily(date);
       slowest = Math.max(slowest, performance.now() - t0);
       const def = t.def;
       const path = new TrackPath(def);
@@ -65,13 +65,16 @@ describe('daily track generator', () => {
       expect(Math.max(...straights.slice(1)), date).toBeLessThanOrEqual(60);
       expect(straights[0]).toBeGreaterThanOrEqual(55);
       expect(straights[0]).toBeLessThanOrEqual(80);
+      themes.add(def.theme!);
     }
+    // the three daily-only themes join the four from the fixed tracks
+    expect([...themes].sort()).toEqual(['alpine', 'autumn', 'beach', 'canyon', 'jungle', 'meadow', 'volcano']);
     // a phone is a few times slower than this; once per day per device
     expect(slowest).toBeLessThan(400);
   }, 60_000);
 
   it('pacing: a straight after every hairpin, at most two tight corners in a row', () => {
-    // 17 Dec 2026 (v2): a hairpin, 13 m, then a chicane
+    // 17 Dec 2026 (the old generator): a hairpin, 13 m, then a chicane
     expect(pacingProblem(dailyTrack('2026-12-17').def.layout!)).toBe('no straight after a hairpin');
     const ok = [{ straight: 60 }, { turn: 180, r: 17.5 }, { straight: 30 }, { turn: -55, r: 28 }, { straight: 5 }, { turn: 55, r: 28 }, { straight: 30 }, { turn: 180, r: 45 }];
     expect(pacingProblem(ok)).toBeNull();
@@ -101,6 +104,5 @@ describe('daily track generator', () => {
   });
 });
 
-// v2 (busier: 6-9 corners, 1-2 hairpins) replaced v1 on launch day, 2026-12-16, before any older board existed;
-// v3 (shorter, short straights, pacing) from 2026-12-18, before anyone raced it
-const FROZEN = ['50035332', '270c1145', '6208f292', '978bc188'];
+// 16 and 17 Dec 2026, built by the old (longer, busier) generator, now saved as data
+const FROZEN = ['50035332', '270c1145'];

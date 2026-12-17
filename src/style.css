@@ -143,6 +143,14 @@ body.muted .slider-row input[type='range'] { opacity: 0.5; }
   .settings-grid { grid-template-columns: 1fr 1fr; align-items: start; }
   #settings h3 { margin-top: 4px; }
 }
+/* wide screens: two columns, nothing to scroll; the bottom bar is one row with Done on the right */
+@media (min-width: 760px) {
+  #settings .panel { width: min(760px, 100%); }
+  .settings-grid { grid-template-columns: 1fr 1fr; align-items: start; }
+  #app #settings .setup-buttons { flex-direction: row; align-items: stretch; }
+  #app #settings .settings-help { flex: 2 1 0; }
+  #app #settings .setup-buttons > .btn.primary { flex: 1 1 0; width: auto; order: 1; }
+}
 .setting-note { font-size: 0.85rem; opacity: 0.8; margin: 6px 0 0; min-height: 1.2em; }
 #pause .menu-row { justify-content: center; margin-top: 6px; }
 .touch-only-inline, .desktop-only-inline { display: none; }
@@ -287,7 +295,6 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   .setup-buttons .btn { padding-left: 0.9em; padding-right: 0.9em; }
 }
 #settings .chip:not([aria-pressed='true']), .kart-editor .chip:not([aria-pressed='true']) { background: var(--ink-2); border-color: var(--ink-2); color: #fff; }
-.settings-help .btn { flex: 0 0 auto; }
 /* setup screen between the title and a race */
 /* every step the same size: the track grid's */
 #setup .panel { width: min(480px, 100%); min-height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
@@ -358,7 +365,12 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .setup-board .pb { text-shadow: none; margin: 0 0 4px; }
 .setup-board .lb { max-width: 380px; margin: 0 auto; }
 .setup-buttons { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
-.settings-help { justify-content: center; margin-top: 12px; }
+/* How to play and Free drive: two small buttons side by side in the bottom bar, beside Done on wide screens */
+#app #settings .settings-help { flex-direction: row; gap: 10px; margin: 0; order: 0; }
+#app #settings .settings-help .btn { flex: 1 1 0; width: auto; }
+/* the bar sits on the panel's bottom edge, so nothing scrolls into view under it */
+#app #settings .panel { padding-bottom: 0; }
+#app #settings .setup-buttons { padding-bottom: 14px; }
 .menu-row { display: flex; gap: 10px; }
 .menu-row .btn { flex: 1; }
 .btn.small { font-size: 0.95rem; padding: 0.6em 1em; }
@@ -516,12 +528,11 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .boost-meter.on { opacity: 1; }
 #boost-fill { height: 100%; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #ff5a5f, #ffb020, #ffe14d, #4cd97b, #4ab3ff, #b57bff); }
 
-/* Race strip: every kart's progress through the whole race, laps marked */
-.race-strip { position: absolute; top: calc(14px + var(--safe-top)); left: 50%; transform: translateX(-50%); width: min(360px, 44vw); }
-.strip-track { position: relative; height: 8px; border-radius: 4px; background: rgba(31, 42, 68, 0.4); box-shadow: 0 2px 0 rgba(31, 42, 68, 0.35); }
-#strip-laps i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.7); border-radius: 1px; }
-#strip-dots i { position: absolute; top: 50%; left: 0; width: 13px; height: 13px; border-radius: 50%; transform: translate(-50%, -50%); border: 2px solid var(--ink); }
-#strip-dots i.you { width: 19px; height: 19px; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink); }
+/* Track map: the whole track top down, every kart, the next tight corner in red.
+   Landscape and desktop: top centre, in the sky. Portrait: under the lap times. */
+.track-map { position: absolute; top: calc(10px + var(--safe-top)); left: 50%; transform: translateX(-50%); width: clamp(96px, 25vh, 168px); aspect-ratio: 1; padding: 4px; border-radius: 16px; background: rgba(31, 42, 68, 0.32); pointer-events: none; }
+.track-map svg { display: block; width: 100%; height: 100%; }
+.track-map.hidden { display: none; }
 /* gaps to the kart just ahead and just behind, under the position */
 .hud-gaps { display: grid; gap: 3px; justify-items: end; font-size: 0.85rem; }
 .hud-gaps .gap { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 8px; background: rgba(31, 42, 68, 0.45); }
@@ -594,7 +605,8 @@ body.reduce-motion #drift-tip { animation: none; }
 body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #fff; }
 #toast {
   position: absolute;
-  top: 22%;
+  /* below the track map when that sits top centre */
+  top: max(22%, calc(clamp(96px, 25vh, 168px) + 22px + var(--safe-top)));
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
@@ -652,7 +664,8 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
 
 /* ---------- Touch controls ---------- */
 #touch { position: absolute; inset: 0; z-index: 11; pointer-events: none; }
-.steer-zone { position: absolute; left: 0; top: 30%; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
+/* Sizes and places come from ui/touchLayout.ts (CSS variables on #touch); these are fallbacks. */
+.steer-zone { position: absolute; left: 0; top: var(--zone-top, 30%); bottom: 0; width: var(--zone-w, 50%); pointer-events: auto; touch-action: none; }
 /* the stick rests in the lower third (clear of the home bar and the screen edge) */
 #touch { --stick: 156px; --stick-y: min(66%, calc(100% - var(--stick) / 2 - 30px - var(--safe-bottom))); }
 .steer-hint {
@@ -673,7 +686,7 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
 /* The stick rests low on the left; a floating stick follows the thumb while held. */
 .stick {
   position: absolute;
-  left: calc(var(--stick) / 2 + 26px + var(--safe-left));
+  left: var(--stick-x, calc(var(--stick) / 2 + 26px + var(--safe-left)));
   top: var(--stick-y);
   width: var(--stick);
   height: var(--stick);
@@ -694,38 +707,52 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   25% { transform: translate(-95%, -50%); }
   75% { transform: translate(-5%, -50%); }
 }
-.touch-buttons {
-  position: absolute;
-  right: calc(20px + var(--safe-right));
-  bottom: calc(20px + var(--safe-bottom));
-  display: flex;
-  align-items: flex-end;
-  gap: 14px;
-  pointer-events: auto;
-}
-.touch-col { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.touch-buttons { position: absolute; inset: 0; pointer-events: none; }
+.touch-col { display: contents; }
+/* DRIFT in the corner, BOOST on the thumb's arc left of it, LOOK BACK above BOOST, BRAKE in the nearest free spot */
 .touch-btn {
-  width: 104px;
-  height: 104px;
+  --size: var(--drift-size, 104px);
+  position: absolute;
+  left: var(--drift-x, calc(100% - 128px));
+  top: var(--drift-y, calc(100% - 134px));
+  width: var(--size);
+  height: var(--size);
   border-radius: 50%;
   border: 0;
   background: var(--sun);
   color: var(--ink);
   font-weight: 900;
-  font-size: 1.05rem;
+  font-size: calc(var(--size) * 0.16);
   box-shadow: 0 6px 0 #d69e00;
+  pointer-events: auto;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
-.touch-btn.small { width: 74px; height: 74px; font-size: 0.8rem; background: #fff; box-shadow: 0 5px 0 #c9cfdb; margin-bottom: 40px; }
-.touch-btn.tiny { width: 58px; height: 58px; font-size: 0.62rem; line-height: 1.05; background: rgba(31, 42, 68, 0.6); color: #fff; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3); }
+.touch-btn.small {
+  --size: var(--brake-size, 74px);
+  left: var(--brake-x, calc(100% - 222px));
+  top: var(--brake-y, calc(100% - 114px));
+  font-size: calc(var(--size) * 0.17);
+  background: #fff;
+  box-shadow: 0 5px 0 #c9cfdb;
+}
+.touch-btn.tiny {
+  --size: var(--look-size, 58px);
+  left: var(--look-x, calc(100% - 210px));
+  top: var(--look-y, calc(100% - 318px));
+  font-size: calc(var(--size) * 0.17);
+  line-height: 1.05;
+  background: rgba(31, 42, 68, 0.6);
+  color: #fff;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+}
 .touch-btn.item {
-  position: relative;
-  width: 84px;
-  height: 84px;
-  font-size: 0.78rem;
+  --size: var(--boost-size, 84px);
+  left: var(--boost-x, calc(100% - 220px));
+  top: var(--boost-y, calc(100% - 240px));
+  font-size: calc(var(--size) * 0.15);
   color: #fff;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
   background: conic-gradient(from 30deg, #ff5a5f, #ffb020, #ffe14d, #4cd97b, #4ab3ff, #b57bff, #ff5a5f);
@@ -743,7 +770,7 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
 .touch-btn.item[data-level='2'] { background: radial-gradient(circle, #ff8fc4, #ff4fa3); box-shadow: 0 5px 0 #b8306f; }
 .touch-btn.item[data-level='3'] { background: radial-gradient(circle, #d6b4ff, #8a4dff); box-shadow: 0 5px 0 #5a2bb0; }
 .touch-btn.item.empty[data-level='2'], .touch-btn.item.empty[data-level='3'] { filter: none; opacity: 0.85; }
-.touch-btn.item.chain .item-label { font-size: 1.35rem; }
+.touch-btn.item.chain .item-label { font-size: calc(var(--size) * 0.26); }
 .touch-btn.item.chain, .touch-btn.item.cue { animation: chain-pulse 0.4s ease-in-out infinite alternate; }
 .touch-btn.item.cue.empty { filter: none; opacity: 1; }
 @keyframes chain-pulse { from { transform: scale(1); } to { transform: scale(1.12); } }
@@ -761,11 +788,9 @@ body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue
 @media (orientation: portrait) and (pointer: coarse) {
   .credit { display: none; }
 }
-/* Narrow portrait: LOOK BACK sits above BOOST, clear of the speedometer. */
 @media (orientation: portrait) {
-  /* the top row is full (lap times, buttons): the strip goes under the lap times */
-  .race-strip { top: calc(132px + var(--safe-top)); left: calc(20px + var(--safe-left)); transform: none; width: 52vw; }
-  .touch-btn.tiny { position: absolute; right: 23px; bottom: calc(100% + 12px); }
+  /* the top row is full (lap times, buttons): the map goes under the lap times, clear of the speedo */
+  .track-map { top: calc(92px + var(--safe-top)); left: calc(12px + var(--safe-left)); transform: none; width: min(27vw, 150px, calc(50vw - 82px)); }
 }
 
 .touch-only { display: none; }
@@ -795,11 +820,6 @@ body.is-touch #hint { display: none !important; }
   .panel { padding: 16px 20px; }
   .panel h2 { font-size: 1.5rem; margin-bottom: 6px; }
   .result-total { font-size: 2rem; }
-  .touch-btn { width: 88px; height: 88px; }
-  .touch-btn.small { width: 64px; height: 64px; margin-bottom: 30px; }
-  .touch-btn.item { width: 70px; height: 70px; }
-  .touch-btn.tiny { width: 50px; height: 50px; }
-  .touch-col { gap: 10px; }
 }
 @media (max-width: 600px) {
   .hud-lap { font-size: 1.7rem; }
@@ -977,6 +997,12 @@ body.is-touch .hud-items .item-tip { display: none; }
 /* Phones upright: speed and boosts sit under the top bar, clear of the thumbs */
 @media (orientation: portrait) {
   body.is-touch .hud-bottom { top: calc(170px + var(--safe-top)); bottom: auto; }
+  /* the toast goes under the speedometer, not over it, and under the buttons */
+  body.is-touch #hud:not(.hidden) ~ #toast { top: calc(258px + var(--safe-top)); z-index: 10; }
+}
+/* phones on their side: the toast sits left, under the lap, clear of LOOK BACK (ui/touchLayout.ts) */
+@media (orientation: landscape) {
+  body.is-touch #hud:not(.hidden) ~ #toast { left: calc(20px + var(--safe-left)); transform: none; max-width: 300px; white-space: normal; }
 }
 
 .lb-note { margin: 4px auto 0; max-width: 360px; font-size: 0.82rem; color: var(--ink-2); }
@@ -1019,7 +1045,7 @@ body.is-touch .hud-items .item-tip { display: none; }
   .live-mini-players span { display: none; }
 }
 /* practice: no race to time (the Paddock keeps no lap time either) */
-body.practising .hud-lap, body.practising #hud-time, body.practising .race-strip,
+body.practising .hud-lap, body.practising #hud-time,
 body.practising #hud-pos-wrap, body.practising #hud-gaps { display: none; }
 body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap { display: none; }
 /* finished first in a live race: the results in a corner while you watch the others */
@@ -1042,7 +1068,13 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 
 /* Time Trial's track step shows three tiles: All tracks, Daily, Random */
 /* the daily's board step: day picker and the day's corners (ui/dailyFlow.ts) */
-.daily-extras { margin: 0 0 8px; }
+.daily-extras { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 10px; }
+.daily-extras.hidden { display: none; }
+/* the day's track outline, so the corners are known before the run */
+.daily-board-map { flex: none; width: 132px; height: 132px; }
+.daily-board-map svg { width: 100%; height: 100%; display: block; }
+.daily-side { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.daily-facts { margin: 0; font-weight: 700; opacity: 0.8; font-size: 0.92rem; }
 .daily-day { display: inline-flex; align-items: center; gap: 8px; font-weight: 900; }
 .daily-day select { font: inherit; font-weight: 800; padding: 6px 10px; border-radius: 10px; border: 2px solid #c9cfdb; background: #fff; color: var(--ink); }
 .daily-day select:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -1080,6 +1112,36 @@ body.reduce-motion .beaten { animation: none; }
 .modal .panel > .btn:last-child { margin-top: auto; width: 100%; }
 
 
+/* Paddock: the drift chain and the mini game running, top left (practice shows no timing there) */
+#paddock-hud {
+  position: absolute;
+  top: calc(16px + var(--safe-top));
+  left: calc(16px + var(--safe-left));
+  z-index: 11;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-family: var(--font);
+  font-weight: 900;
+  text-align: left;
+}
+#paddock-drift {
+  font-size: clamp(24px, 5vw, 40px);
+  color: var(--sun);
+  text-shadow: 0 3px 0 var(--ink), 0 0 12px rgba(0, 0, 0, 0.35);
+  font-variant-numeric: tabular-nums;
+}
+#paddock-game {
+  font-size: 1.05rem;
+  color: #fff;
+  background: var(--ink);
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 /* A fade above the pinned buttons, so a panel that scrolls shows there is more under them */
 .modal .setup-buttons::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 14px; background: linear-gradient(rgba(255, 250, 240, 0), var(--paper)); pointer-events: none; }
 
@@ -1138,22 +1200,30 @@ body.reduce-motion .beaten { animation: none; }
 
   /* Settings: tighter, Done pinned at the bottom */
   #settings .name-note, #settings .brake-note { display: none; }
-  /* two balanced columns: name + sound, then touch + game */
-  #app #settings .settings-grid { display: block; columns: 2; column-gap: 28px; }
-  #settings .settings-grid > section { break-inside: avoid; }
+  /* name over sound on the left; touch over game on the right, wider so the chips sit three to a row */
+  #app #settings .settings-grid {
+    grid-template-columns: 4fr 5fr; grid-template-areas: 'name touch' 'sound game'; gap: 2px 24px; align-items: start;
+  }
+  #settings .settings-grid > section:nth-child(1) { grid-area: name; }
+  #settings .settings-grid > section:nth-child(2) { grid-area: sound; }
+  #settings .settings-grid > section:nth-child(3) { grid-area: touch; }
+  #settings .settings-grid > section:nth-child(4) { grid-area: game; }
+  #settings .segmented button { white-space: nowrap; }
   #settings .sound-settings { gap: 2px; margin: 4px auto 0; }
   #settings .slider-row input[type='range'] { height: 24px; }
   #settings .field input { padding-top: 0.35em; padding-bottom: 0.35em; }
   #settings #steer-note { display: none; }
-  #settings .toggles { gap: 6px; }
-  #settings .toggles .chip { font-size: 0.85rem; padding: 4px 10px; }
-  #app #settings .settings-help { margin-top: 6px; }
-  #app #settings h3 { margin: 2px 0 2px; }
+  #settings .toggles { gap: 5px; }
+  #settings .toggles .chip { font-size: 0.78rem; padding: 3px 8px; }
+  #app #settings h3 { margin: 2px 0 2px; font-size: 1.05rem; }
   #settings .setting-note { font-size: 0.8rem; margin-top: 4px; }
-  #settings .settings-help { margin-top: 8px; }
-  #settings .settings-help .btn { font-size: 0.9rem; padding: 0.45em 1em; }
-  #app #settings .setup-buttons .btn { flex: 0 1 320px; }
-  #settings .setup-buttons { justify-content: center; }
+  /* one row: How to play, Free drive, then Done on the right */
+  #app #settings .setup-buttons { flex-wrap: nowrap; }
+  #app #settings .settings-help { flex: 2 1 0; }
+  #app #settings .setup-buttons > .btn.primary { flex: 1 1 0; }
+  #app #settings .settings-help .btn { font-size: 0.95rem; }
+  /* nothing scrolls under the bar here, so no fade over the last slider */
+  #settings .setup-buttons::before { display: none; }
 }
 /* the shortest phones on their side (iPhone SE, Pixel 5): a little tighter still */
 @media (max-height: 360px) and (orientation: landscape) {
@@ -1166,4 +1236,8 @@ body.reduce-motion .beaten { animation: none; }
   #setup .setup-tracks, .setup-more { margin-top: 6px; }
   .setup-tile { padding: 4px; }
   #live .live-sub { display: none; }
+  #settings .toggles { gap: 4px; }
+  #settings .toggles .chip { font-size: 0.72rem; padding: 2px 7px; }
+  #settings .sound-settings { gap: 0; }
+  #settings .segmented button { padding-top: 0.3em; padding-bottom: 0.3em; }
 }

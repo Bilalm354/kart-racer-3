@@ -529,7 +529,8 @@ async function phoneControls() {
   console.log('phone-controls: fixed stick', ghost);
   if (!(ghost.opacity >= 0.7)) errors.push(`phone-controls: fixed stick not clearly visible (opacity ${ghost.opacity})`);
   if (!(ghost.y > 150 && ghost.x < 200)) errors.push('phone-controls: fixed stick is not bottom-left');
-  if (Math.round(ghost.w) !== 156) errors.push(`phone-controls: stick is ${ghost.w}px wide, expected the large 156px`);
+  // the stick scales with the screen (ui/touchLayout.ts): at least the old fixed 156 px on this phone
+  if (!(ghost.w >= 150)) errors.push(`phone-controls: stick is ${ghost.w}px wide, expected about 156px or more`);
   await page.screenshot({ path: `${out}phone-controls-ghost.png` });
 
   // sound starts off; the HUD button turns it on
@@ -580,10 +581,12 @@ async function landscapeMenus() {
   await page.waitForTimeout(250);
   await openSetupTracks(page, 'trial', true);
   await fits('track step (Time Trial)', '#setup');
-  await close(); await page.waitForTimeout(250);
+  await close();
+  await page.waitForTimeout(250);
   await openSetupTracks(page, 'race', true);
   await fits('track step (Quick race)', '#setup');
-  await page.tap(NEXT); await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
+  await page.tap(NEXT);
+  await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
   await fits('kart step', '#setup');
   // Back and the yellow button side by side, the yellow one on the right
   const row = await page.evaluate(() => {
@@ -592,7 +595,8 @@ async function landscapeMenus() {
   });
   if (!row) errors.push('landscape: setup buttons are not side by side with the yellow one on the right');
   await page.screenshot({ path: `${out}landscape-setup.png` });
-  await page.tap(NEXT); await page.waitForSelector('#setup [data-step="difficulty"]:not(.hidden)');
+  await page.tap(NEXT);
+  await page.waitForSelector('#setup [data-step="difficulty"]:not(.hidden)');
   await fits('difficulty step', '#setup');
   await page.tap(GO);
   await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
@@ -601,6 +605,15 @@ async function landscapeMenus() {
   const callout = await page.evaluate(() => { const el = document.querySelector('#callout'); return { fs: parseFloat(getComputedStyle(el).fontSize), w: el.scrollWidth }; });
   if (callout.fs > 342 * 0.2 || callout.w > 750) errors.push(`landscape: TRIPLE BOOST! is too big (${callout.fs}px font, ${callout.w}px wide)`);
   await page.screenshot({ path: `${out}landscape-callout.png` });
+  // the shortest phone on its side: Settings still fits, with nothing to scroll
+  const se = await browser.newContext({ ...devices['iPhone SE landscape'] });
+  const sp = await se.newPage();
+  await sp.goto(`${base}?test`);
+  await sp.waitForSelector('#title:not(.hidden)');
+  await sp.tap('#title [data-action="settings"]');
+  await sp.waitForTimeout(250);
+  const over = await sp.evaluate(() => { const p = document.querySelector('#settings .panel'); return p.scrollHeight - p.clientHeight; });
+  if (over > 2) errors.push(`landscape: Settings scrolls ${over}px on an iPhone SE on its side`);
   await browser.close();
 }
 
@@ -1265,7 +1278,45 @@ async function dailyTrackRun() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, or gp, or daily) runs just that part
+// The Paddock as a free drive from Settings (no room): it opens, the kart drives onto the plaza,
+// a boosted run off the pond ramp clears it (SENT IT), and Quit goes back to the title.
+async function paddockFreeDrive() {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await ctx.newPage();
+  const fail = (m) => errors.push(`paddock: ${m}`);
+  page.on('pageerror', (e) => fail(e.message));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)');
+  await page.tap('#title [data-action="settings"]');
+  await page.tap('#settings [data-action="free-drive"]');
+  await page.waitForFunction(() => window.__game.gameMode === 'practice' && window.__game.world.def.id === 'paddock', null, { timeout: 10000 })
+    .catch(() => fail('Free drive did not open the Paddock'));
+  // (empty until a drift or a game starts, so check the class, not the size)
+  if (await page.evaluate(() => document.querySelector('#paddock-hud').classList.contains('hidden'))) fail('the Paddock HUD is hidden');
+  if (await page.isVisible('#live-mini')) fail('a free drive shows the live room panel');
+  // a boosted run at the pond ramp
+  await page.evaluate(() => {
+    const g = window.__game; const r = g.player; const yaw = Math.PI / 2;
+    Object.assign(r.kart, { x: 70, z: 47, yaw, vx: 45, vz: 0, boostTime: 2, boostPower: 1, boostStrength: 1 });
+    r.world.teleport(70, 0, 47); r.prev.x = 70; r.prev.z = 47; r.prev.yaw = yaw; g.chase.snap();
+  });
+  await page.waitForFunction(() => window.__game.paddock.games.airborne, null, { timeout: 5000 }).catch(() => fail('the ramp did not launch the kart'));
+  await page.waitForFunction(() => document.querySelector('#callout').textContent === 'SENT IT!', null, { timeout: 5000, polling: 50 })
+    .catch(() => fail('a boosted jump did not clear the pond'));
+  await page.screenshot({ path: `${out}paddock-sent-it.png` });
+  // Settings from the pause menu: no Free drive mid-drive; Quit goes to the title (no room to go back to)
+  await page.tap('#pause-btn');
+  await page.tap('#pause [data-action="settings"]');
+  if (await page.isVisible('#settings [data-action="free-drive"]')) fail('Free drive offered from the pause menu');
+  await page.tap('#settings [data-action="close"]');
+  await page.tap('#pause [data-action="quit"]');
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 5000 }).catch(() => fail('Quit from a free drive did not reach the title'));
+  if (!(await page.evaluate(() => document.querySelector('#paddock-hud').classList.contains('hidden')))) fail('the Paddock HUD stayed on the title');
+  await browser.close();
+}
+
+// ONLY=live (or challenge, gp, daily, paddock, landscape, controls) runs just that part
 const only = process.env.ONLY;
 if (!only || only === 'daily') await dailyTrackRun();
 if (!only || only === 'daily') await rivalAlertRun();
@@ -1278,6 +1329,7 @@ if (!only) {
   await phoneDrive();
   await phoneControls();
   await landscapeMenus();
+  await paddockFreeDrive();
   await keyboardDrift();
   await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
   await run('desktop-tt', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1', mode: 'timetrial' });
@@ -1287,11 +1339,13 @@ if (!only) {
   await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
 }
 if (only === 'landscape') await landscapeMenus();
+if (only === 'controls') await phoneControls();
+if (only === 'paddock') await paddockFreeDrive();
 if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
 }
-const liveServer = only === 'gp' || only === 'daily' ? null : await startLiveServer();
+const liveServer = only === 'gp' || only === 'daily' || only === 'paddock' ? null : await startLiveServer();
 try {
   if (!only || only === 'challenge') await challenge();
   if (!only || only === 'live') await liveRace();
