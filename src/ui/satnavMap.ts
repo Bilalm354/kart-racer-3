@@ -10,12 +10,12 @@ export interface SatnavKart {
 }
 
 const NS = 'http://www.w3.org/2000/svg';
-/** metres from the centre to the rim: the map shows ~200 m across */
-export const SATNAV_RADIUS = 100;
+/** metres from the centre to the edge: the map shows ~300 m across */
+export const SATNAV_RADIUS = 150;
 /** you sit this far below the centre, so the map shows more road ahead (~62% down) */
-const YOU_DROP = 24;
-/** rivals further than this from the centre become arrows on the rim */
-const RIM = SATNAV_RADIUS - 13;
+const YOU_DROP = 36;
+/** your arrow's scale: drawn in map metres, so it grows with the zoom */
+const ME_SCALE = SATNAV_RADIUS / 100;
 /** how fast the map turns after you (1/s): a little lag, so a drift's sideways yaw doesn't spin it */
 const TURN_RATE = 5;
 
@@ -39,16 +39,16 @@ export function turnToward(from: number, to: number, t: number): number {
 }
 
 /**
- * A satnav: the road around you, heading up (it turns with you), ~200 m
- * across, you in the lower third, the next tight corner in red, rivals as dots
- * and, off the map, as arrows on the rim. Pure DOM like TrackMap; the path is
- * built once and each frame only moves one group.
+ * A satnav: the road around you, heading up (it turns with you), ~300 m
+ * across, you in the lower third, the next tight corner in red. Bare on
+ * purpose: no rim or background (the edge fades out in CSS), the road
+ * see-through, only your own arrow (the whole map shows the pack). Pure DOM
+ * like TrackMap; the path is built once and each frame only moves one group.
  */
 export class SatnavMap {
   private svg: SVGSVGElement;
   private world: SVGGElement;
   private corner: SVGPathElement;
-  private rivals: { dot: SVGCircleElement; arrow: SVGPathElement; i: number }[] = [];
   private path: TrackPath | null = null;
   private spans: CornerSpan[] = [];
   private cornerPaths: string[] = [];
@@ -66,8 +66,8 @@ export class SatnavMap {
     this.corner = document.createElementNS(NS, 'path');
   }
 
-  /** A new race: the road and one marker per kart (`color` is CSS). */
-  setup(path: TrackPath, karts: { color: string; you: boolean }[]) {
+  /** A new race: the road and your arrow (`karts` says which one is you). */
+  setup(path: TrackPath, karts: { you: boolean }[]) {
     this.path = path;
     const R = SATNAV_RADIUS;
     const P = (x: number, z: number) => `${(-x).toFixed(1)},${(-z).toFixed(1)}`;
@@ -83,6 +83,8 @@ export class SatnavMap {
     const clip = document.createElementNS(NS, 'g');
     clip.setAttribute('clip-path', 'url(#satnav-clip)');
     this.world = document.createElementNS(NS, 'g');
+    // see-through, so the scene shows under it
+    this.world.setAttribute('opacity', '0.75');
     this.world.innerHTML =
       `<path d="${d}" fill="none" stroke="rgba(31,42,68,0.9)" stroke-width="${(W + 7).toFixed(1)}" stroke-linejoin="round"/>` +
       `<path d="${d}" fill="none" stroke="rgba(255,255,255,0.92)" stroke-width="${W.toFixed(1)}" stroke-linejoin="round"/>` +
@@ -110,27 +112,10 @@ export class SatnavMap {
     this.shown = -2;
 
     this.you = karts.findIndex((k) => k.you);
-    this.rivals = [];
-    karts.forEach((k, i) => {
-      if (k.you) return;
-      const dot = document.createElementNS(NS, 'circle');
-      dot.setAttribute('r', '7');
-      dot.setAttribute('fill', k.color);
-      dot.setAttribute('stroke', '#fff');
-      dot.setAttribute('stroke-width', '2.5');
-      const arrow = document.createElementNS(NS, 'path');
-      arrow.setAttribute('d', 'M9,0L-6,7.5L-3,0L-6,-7.5Z');
-      arrow.setAttribute('fill', k.color);
-      arrow.setAttribute('stroke', '#fff');
-      arrow.setAttribute('stroke-width', '2.5');
-      arrow.setAttribute('stroke-linejoin', 'round');
-      svg.appendChild(dot);
-      svg.appendChild(arrow);
-      this.rivals.push({ dot, arrow, i });
-    });
     // you: fixed in the lower third, pointing up
     const me = document.createElementNS(NS, 'path');
     me.setAttribute('d', 'M0,-13L10,10L0,4L-10,10Z');
+    me.setAttribute('transform', `scale(${ME_SCALE})`);
     me.setAttribute('fill', '#ffd23f');
     me.setAttribute('stroke', '#1f2a44');
     me.setAttribute('stroke-width', '3');
@@ -152,33 +137,6 @@ export class SatnavMap {
     if (v !== this.last) {
       this.last = v;
       this.world.setAttribute('transform', v);
-    }
-    const rad = (rot * Math.PI) / 180;
-    const c = Math.cos(rad);
-    const s = Math.sin(rad);
-    for (const r of this.rivals) {
-      const k = karts[r.i];
-      if (!k) continue;
-      // relative to you on the map (-x, -z), then turned like the map
-      const dx = me.x - k.x;
-      const dy = me.z - k.z;
-      const px = dx * c - dy * s;
-      const py = dx * s + dy * c;
-      const ex = px;
-      const ey = py + YOU_DROP;
-      const dist = Math.hypot(ex, ey);
-      const off = dist > RIM;
-      r.dot.style.display = off ? 'none' : '';
-      r.arrow.style.display = off ? '' : 'none';
-      if (off) {
-        const ax = (ex / dist) * RIM;
-        const ay = (ey / dist) * RIM - YOU_DROP;
-        const deg = (Math.atan2(ey, ex) * 180) / Math.PI;
-        r.arrow.setAttribute('transform', `translate(${ax.toFixed(1)} ${ay.toFixed(1)}) rotate(${deg.toFixed(0)})`);
-      } else {
-        r.dot.setAttribute('cx', px.toFixed(1));
-        r.dot.setAttribute('cy', py.toFixed(1));
-      }
     }
     const next = nextCorner(this.spans, youS, this.path.length);
     if (next !== this.shown) {

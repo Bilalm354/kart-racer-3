@@ -255,7 +255,7 @@ async function phoneDrive() {
   await page.waitForTimeout(300);
   if (!(await page.evaluate(() => window.__game.kart.boostTime > 0))) errors.push('phone-drive: tapping BOOST on GO did not give a rocket start');
   await page.waitForTimeout(4500);
-  if (await page.isVisible('[data-touch="brake"]')) errors.push('phone-drive: BRAKE button shows by default');
+  if (!(await page.isVisible('[data-touch="brake"]'))) errors.push('phone-drive: BRAKE button does not show by default');
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), yaw: g.kart.yaw, steer: g.kart.steer }; });
   const moving = await k();
   console.log('phone-drive: after countdown', moving);
@@ -280,8 +280,9 @@ async function phoneDrive() {
   await page.evaluate(() => { window.__game.sim.player.items = 1; });
   await page.waitForFunction(() => document.querySelector('[data-touch="item"] .item-tip.show')?.textContent === 'TAP!', null, { timeout: 6000 })
     .catch(() => errors.push('phone-drive: no TAP! bubble on BOOST while holding a boost'));
-  // stopped against a barrier (engine stalled so the wall glance can't drive it off): BRAKE pops up
-  // in LOOK BACK's place, pulsing, with "Hold BRAKE to reverse"; holding it backs off
+  // stopped against a barrier (engine stalled so the wall glance can't drive it off): with BRAKE off
+  // in Settings it pops up in LOOK BACK's place, pulsing, with "Hold BRAKE to reverse"; holding it backs off
+  await page.evaluate(() => window.__game.input.showBrake(false));
   await page.evaluate(() => {
     const g = window.__game, r = g.sim.player, path = g.sim.path, s = r.proj.s, f = path.frameAt(s);
     const lat = path.def.width / 2;
@@ -487,11 +488,11 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#settings:not(.hidden)');
   await axeScan(page, 'settings');
-  // the BRAKE touch button is off by default (it pops up when stuck); the Settings switch keeps it on
+  // the BRAKE touch button is on by default; the Settings switch hides it (it still pops up when stuck)
   const brakeShown = () => page.evaluate(() => !document.querySelector('[data-touch="brake"]').classList.contains('hidden'));
-  if (await brakeShown()) fail('the BRAKE button shows by default');
+  if (!(await brakeShown())) fail('the BRAKE button does not show by default');
   await page.click('[data-toggle="brake"]');
-  if (!(await brakeShown())) fail('the Brake button setting did not bring BRAKE back');
+  if (await brakeShown()) fail('the Brake button setting did not hide BRAKE');
   await page.click('[data-toggle="brake"]');
   await page.focus('#settings [data-action="how"]');
   await page.keyboard.press('Space');
@@ -587,14 +588,19 @@ async function phoneControls() {
   if (!(ghost.w >= 150)) errors.push(`phone-controls: stick is ${ghost.w}px wide, expected about 156px or more`);
   await page.screenshot({ path: `${out}phone-controls-ghost.png` });
 
-  // sound starts off; the HUD button turns it on
-  await page.tap('#hud [data-action="mute"]');
-  const muted = await page.evaluate(() => JSON.parse(localStorage.getItem('kart-racer:settings')).muted);
-  if (muted !== false) errors.push('phone-controls: HUD mute button did not turn sound on');
+  // the race's top bar is just pause: mute and full screen live in the pause menu
+  const hudButtons = await page.locator('#hud .hud-buttons button').count();
+  if (hudButtons !== 1) errors.push(`phone-controls: ${hudButtons} buttons in the race's top bar, expected only pause`);
+  // BRAKE shows by default, beside DRIFT
+  if (await page.evaluate(() => document.querySelector('[data-touch="brake"]').classList.contains('hidden')))
+    errors.push('phone-controls: BRAKE does not show by default');
 
-  // pause menu has the sound sliders; settings offer no arrow buttons
+  // pause menu has the sound sliders and mute; sound starts off and its button turns it on; settings offer no arrow buttons
   await page.tap('#pause-btn');
   await page.waitForTimeout(200);
+  await page.tap('#pause [data-action="mute"]');
+  const muted = await page.evaluate(() => JSON.parse(localStorage.getItem('kart-racer:settings')).muted);
+  if (muted !== false) errors.push('phone-controls: pause menu mute button did not turn sound on');
   const sliders = await page.locator('#pause [data-volume]').count();
   if (sliders !== 3) errors.push(`phone-controls: pause menu shows ${sliders} volume sliders, expected 3`);
   // the whole pause menu fits a phone on its side, no scrolling to reach a button

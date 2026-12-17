@@ -42,6 +42,8 @@ export interface Settings {
   steerMode: SteerMode;
   /** always show the BRAKE touch button (off: it pops up only when stuck on a wall; DRIFT also reverses when stopped) */
   brakeButton: boolean;
+  /** BRAKE became on by default (Dec 2026): turned on once for everyone, after that their choice stands */
+  brakeOnce: boolean;
   ghost: boolean;
   /** the whole-track map in the race HUD */
   trackMap: boolean;
@@ -72,7 +74,8 @@ const DEFAULT_SETTINGS: Settings = {
   muted: true,
   volumes: { music: 0.6, engine: 0.6, effects: 0.9 },
   steerMode: 'fixed',
-  brakeButton: false,
+  brakeButton: true,
+  brakeOnce: true,
   ghost: true,
   trackMap: true,
   satnav: true,
@@ -100,7 +103,11 @@ export function loadSettings(): Settings {
   if (out.steerMode !== 'fixed' && out.steerMode !== 'floating') out.steerMode = 'fixed';
   if (!LIVERY_IDS.includes(out.kartLivery)) out.kartLivery = 'none';
   if (typeof out.kartPlate !== 'boolean') out.kartPlate = false;
-  if (typeof out.brakeButton !== 'boolean') out.brakeButton = false;
+  if (typeof out.brakeButton !== 'boolean') out.brakeButton = true;
+  if (saved.brakeOnce !== true) {
+    out.brakeButton = true;
+    out.brakeOnce = true;
+  }
   if (typeof out.trackMap !== 'boolean') out.trackMap = true;
   if (typeof out.satnav !== 'boolean') out.satnav = true;
   if (out.kartNumber !== null && !(Number.isInteger(out.kartNumber) && out.kartNumber >= 1 && out.kartNumber <= 99)) out.kartNumber = null;
