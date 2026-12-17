@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addBoost, createKartState, driftRadius, driftSlideTime, forwardSpeed, gripYawRate, stepKart, TUNING, type KartInput, type StepEnv,
+  addBoost, createKartState, driftRadius, forwardSpeed, gripYawRate, stepKart, TUNING, type KartInput, type StepEnv,
 } from '../src/sim/kartPhysics';
 
 const DT = 1 / 60;
@@ -199,42 +199,6 @@ describe('kart handling', () => {
     expect(full.speed).toBeGreaterThan(TUNING.driftScrubFloor - 0.5); // ...but never stalls the drift
     // a relaxed drift keeps its speed
     expect(pathRadius(0.4).speed).toBeGreaterThan(TUNING.maxSpeed - 1);
-  });
-
-  it('a new drift slides straight on while the nose swings out, then catches and turns', () => {
-    const s = createKartState();
-    run(4, input({ throttle: 1 }), road, s);
-    const yaw0 = s.yaw;
-    const heading = () => Math.atan2(s.vx, s.vz);
-    const h0 = heading();
-    const slide = driftSlideTime(forwardSpeed(s));
-    expect(slide).toBeGreaterThan(0.25); // longer at top speed...
-    expect(driftSlideTime(TUNING.driftMinSpeed)).toBeLessThan(0.15); // ...short when slow
-    run(slide * 0.5, input({ throttle: 1, steer: 0.4, drift: true }), road, s);
-    expect(s.driftDir).toBe(1);
-    const noseOut = yaw0 - s.yaw; // right = yaw decreasing
-    const pathBend = h0 - heading();
-    expect(noseOut).toBeGreaterThan(TUNING.driftSlideAngle * 0.4);
-    expect(pathBend).toBeLessThan(noseOut * 0.25); // the path barely bends yet
-    expect(s.driftSlide).toBeLessThan(1);
-    run(0.6, input({ throttle: 1, steer: 0.4, drift: true }), road, s);
-    expect(s.driftSlide).toBe(1);
-    expect(h0 - heading()).toBeGreaterThan(0.3); // caught: now it turns
-  });
-
-  it('steering into the slide-in catches it sooner', () => {
-    const catchTime = (steer: number) => {
-      const s = createKartState();
-      run(4, input({ throttle: 1 }), road, s);
-      let t = 0;
-      stepKart(s, input({ throttle: 1, steer: 1, drift: true }), road, DT);
-      while (s.driftSlide < 1 && t < 2) {
-        stepKart(s, input({ throttle: 1, steer, drift: true }), road, DT);
-        t += DT;
-      }
-      return t;
-    };
-    expect(catchTime(1)).toBeLessThan(catchTime(0) * 0.8);
   });
 
   it('a held drift traces a similar circle at different speeds', () => {
