@@ -1,0 +1,55 @@
+import { chromium, devices } from 'playwright';
+import { readFileSync } from 'fs';
+const out = 'scripts/out/rampage';
+const outline = JSON.parse(readFileSync('scripts/out/scrapyard-outline.json', 'utf8'));
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const BOARD = [['Ada', 31], ['Kofi', 27], ['Mira', 24], ['Bilal', 23], ['Jun', 21], ['Sol', 19], ['Tess', 17], ['Racer 4821', 15], ['Bo', 12], ['Lee', 9]];
+for (const [name, dev] of [['upright', devices['iPhone 13']], ['side', devices['iPhone 13 landscape']]]) {
+  const ctx = await browser.newContext({ ...dev, deviceScaleFactor: 2 });
+  await ctx.addInitScript(() => localStorage.setItem('kr3:settings', JSON.stringify({ played: true, driftTip: true, muted: true })));
+  const page = await ctx.newPage();
+  await page.goto('http://localhost:5199/?test&bot&daily=2026-12-17', { waitUntil: 'load' });
+  await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  await page.evaluate(({ outline, BOARD }) => {
+    const $ = (s) => document.querySelector(s);
+    $('#setup-title').textContent = 'Rampage';
+    document.querySelectorAll('#setup [data-day-step]').forEach((b) => (b.style.visibility = 'hidden'));
+    $('.day-where').innerHTML = '<span>Scrapyard · 90 s</span>';
+    const svg = $('#daily-board-map svg');
+    svg.querySelectorAll('path').forEach((p) => p.setAttribute('d', outline.d));
+    svg.querySelectorAll('circle').forEach((c) => { c.setAttribute('cx', outline.start[0]); c.setAttribute('cy', outline.start[1]); });
+    $('#daily-facts').innerHTML = 'Scrapyard · 928 m · 3 pinch points<br>8 CPU karts to wreck';
+    $('#setup-lb-title').innerHTML = 'Leaderboard <small>takedowns</small>';
+    const pb = $('#setup [data-step="board"] .pb'); pb.classList.remove('hidden'); pb.innerHTML = 'Your best: <strong>23 takedowns</strong>';
+    $('#lb-list').innerHTML = BOARD.map(([n, s]) => `<li${n === 'Bilal' ? ' class="me"' : ''}><span class="n">${n}</span><span>${s}</span></li>`).join('');
+    $('#lb-ghost-note').textContent = '';
+  }, { outline, BOARD });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${out}/board-${name}.png` });
+  await page.tap('#setup .setup-step:not(.hidden) [data-action="go"]');
+  await page.waitForSelector('#results:not(.hidden)', { timeout: 90000 });
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => {
+    const $ = (s) => document.querySelector(s);
+    $('#results-title').textContent = 'Time!';
+    $('#results-sub').textContent = 'Rampage · Scrapyard';
+    $('#results-total').innerHTML = '23 <small style="font-size:.4em;font-style:normal">takedowns</small>';
+    $('#results-badge').textContent = 'New personal best!';
+    $('#results-laps').innerHTML = '<li>Best chain x3 · 15 into walls</li>';
+    $('#results-laps').classList.remove('hidden');
+    $('#board-status').textContent = 'Saved as Bilal · #4';
+    const rows = [[1, 'Ada', 31], [3, 'Mira', 24], [4, 'Bilal', 23], [5, 'Jun', 21]];
+    const lb = $('#results-lb'); lb.classList.add('ranked');
+    lb.innerHTML = rows.map(([r, n, s], i) => `<li data-rank="${r}" class="${n === 'Bilal' ? 'me' : ''}${i === 1 ? ' skip' : ''}"><span class="n">${n}</span>${n === 'Bilal' ? '' : `<span class="gap">${s > 23 ? '+' : '−'}${Math.abs(s - 23)}</span>`}<span>${s}</span></li>`).join('');
+    $('#results-daily-share').textContent = 'Share';
+    $('#submit-form')?.classList.add('hidden');
+    const again = $('#results-again'); again.textContent = 'Race again';
+  });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${out}/results-${name}.png` });
+  const share = 'I wrecked 23 karts in 90 s at the Scrapyard. Think you can beat it? 🏁';
+  console.log(name, 'ok', share.length);
+  await ctx.close();
+}
+await browser.close();
