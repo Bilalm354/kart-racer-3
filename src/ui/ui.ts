@@ -8,7 +8,7 @@ import type { SteerMode } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'garage' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'garage' | 'install' | 'none';
 
 export interface GapInfo {
   name: string;
@@ -17,9 +17,9 @@ export interface GapInfo {
   s: number;
 }
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live', 'garage'];
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live', 'garage', 'install'];
 /** later ones open on top of earlier ones (Settings over Pause, How to play over Settings) */
-const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'garage', 'settings', 'how'];
+const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'garage', 'settings', 'how', 'install'];
 
 const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'music', label: 'Music' },
@@ -165,63 +165,6 @@ export class UI {
     this.lastBoost = f;
     $('#boost-meter').classList.toggle('on', f > 0);
     $('#boost-fill').style.transform = `scaleX(${f / 100})`;
-  }
-
-  private stripDots: HTMLElement[] = [];
-  private stripFracs: string[] = [];
-  private stripLift: string[] = [];
-  private stripWidth = 1;
-  /** One dot per kart on the race strip, plus a tick for each lap line. */
-  setupStrip(karts: { color: number; you: boolean }[], laps: number) {
-    const dots = $('#strip-dots');
-    dots.innerHTML = '';
-    this.stripDots = karts.map((k) => {
-      const d = document.createElement('i');
-      d.className = k.you ? 'you' : '';
-      d.style.background = hex(KART_COLORS[k.color]?.body ?? 0xffffff);
-      dots.appendChild(d);
-      return d;
-    });
-    // draw the player on top
-    for (const d of this.stripDots) if (d.classList.contains('you')) dots.appendChild(d);
-    this.stripFracs = karts.map(() => '');
-    this.stripLift = karts.map(() => '');
-    this.stripWidth = 0;
-    const ticks = $('#strip-laps');
-    ticks.innerHTML = '';
-    for (let i = 1; i < laps; i++) {
-      const t = document.createElement('i');
-      t.style.left = `${(i / laps) * 100}%`;
-      ticks.appendChild(t);
-    }
-    this.setGaps(null, null);
-  }
-
-  updateStrip(fracs: number[]) {
-    fracs.forEach((f, i) => {
-      const v = `${(f * 100).toFixed(1)}%`;
-      if (this.stripFracs[i] === v) return;
-      this.stripFracs[i] = v;
-      this.stripDots[i]!.style.left = v;
-    });
-    // karts close together would hide behind each other: stack them off the line,
-    // the player always on the line
-    if (!this.stripWidth) this.stripWidth = $('#strip-dots').parentElement!.offsetWidth || 1;
-    const near = 15 / this.stripWidth;
-    const you = this.stripDots.findIndex((d) => d.classList.contains('you'));
-    const placed: { f: number; row: number }[] = you >= 0 ? [{ f: fracs[you]!, row: 0 }] : [];
-    const order = fracs.map((f, i) => ({ f, i })).filter((o) => o.i !== you).sort((a, b) => b.f - a.f);
-    for (const { f, i } of order) {
-      let row = 0;
-      while (placed.some((p) => p.row === row && Math.abs(p.f - f) < near) && row < 3) row++;
-      placed.push({ f, row });
-      // rows alternate above and below the line: 0, up, down, further up
-      const dy = [0, -12, 12, -24][row]!;
-      const lift = dy ? `translate(-50%, calc(-50% + ${dy}px))` : '';
-      if (this.stripLift[i] === lift) continue;
-      this.stripLift[i] = lift;
-      this.stripDots[i]!.style.transform = lift;
-    }
   }
 
   /** "Pip 0.8s" ahead and behind (race mode); null hides a line. */
