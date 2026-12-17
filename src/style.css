@@ -1131,8 +1131,8 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 /* the daily's board step: ◀ ▶ either side of the date, dots under it; swipe works too (ui/dailyFlow.ts) */
 .setup-head { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .setup-head h2 { flex: 0 1 auto; min-width: 0; }
-.day-arrow, .day-where { display: none; }
-#setup.day-swipe .day-arrow { display: block; }
+.board-day-arrow, .day-where { display: none; }
+#setup.day-swipe .board-day-arrow { display: block; }
 #setup.day-swipe .day-where { display: flex; }
 #setup.day-swipe .setup-head { justify-content: space-between; }
 /* the title fits between the arrows on a 320 px phone: the row reaches into the panel's padding */
@@ -1142,9 +1142,9 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 /* ▶ takes the corner here: the Kart chip drops to the "Today" row */
 #setup.day-swipe .setup-garage { top: 84px; }
 #setup.day-swipe #setup-note { display: none; }
-.day-arrow { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 14px; background: var(--ink); color: #fff; font: inherit; font-size: 1rem; cursor: pointer; }
-.day-arrow:disabled { background: #e3e0d8; color: #b8b4aa; cursor: default; }
-.day-arrow:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.board-day-arrow { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 14px; background: var(--ink); color: #fff; font: inherit; font-size: 1rem; cursor: pointer; }
+.board-day-arrow:disabled { background: #e3e0d8; color: #b8b4aa; cursor: default; }
+.board-day-arrow:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 .day-where { flex-direction: column; align-items: center; gap: 6px; margin: -4px 0 4px; font-weight: 900; }
 .day-dots { display: flex; gap: 6px; }
 .day-dots i { width: 7px; height: 7px; border-radius: 4px; background: #c9cfdb; }
