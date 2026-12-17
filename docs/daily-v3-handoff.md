@@ -1,5 +1,7 @@
 # Handoff: shorter daily tracks with no long straights
 
+**Status: built** (from 18 Dec 2026, `DAILY_V3_FROM`). Also added on request: a 30 m+ straight after every hairpin, and at most two tight turns (radius < 40 m) in a row without one (17 Dec had a hairpin, 13 m, a chicane, then two more tight corners). Every straight but the start one is capped at 60 m; the start straight is 55-80 m (rocket start, grid and pads need it). Days before 18 Dec are unchanged.
+
 Start a new session with: "Read docs/daily-v3-handoff.md and build it."
 
 ## Ask (owner, 17 Dec 2026)
