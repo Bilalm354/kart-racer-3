@@ -40,6 +40,13 @@ export interface TrackDef {
   openInfield?: boolean;
   /** more barriers, beyond the ones along the road (the Paddock's planters) */
   extraWalls?: WallSegment[];
+  /**
+   * Narrow bits of road between extra walls (the Scrapyard's pinch points):
+   * from / to in metres along the lap, and how far either side of the
+   * centreline a driver may aim there, and the speed (m/s) it lifts to
+   * through one. The autopilot keeps inside them.
+   */
+  lanes?: { from: number; to: number; half: number; speed?: number }[];
   /** look-only extras for the theme's scenery */
   scenery?: {
     /** stone arches over the road between these two points of the lap, 0..1 (jungle) */
@@ -61,7 +68,7 @@ export interface TrackDef {
 }
 
 /** Scenery + music sets. Beach, volcano and autumn are only used by daily tracks (from 18 Dec 2026). */
-export type TrackTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn' | 'paddock';
+export type TrackTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn' | 'paddock' | 'scrapyard';
 
 const MEADOW_LOOP: TrackDef = {
   id: 'meadow-loop',

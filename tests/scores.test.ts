@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_STATEMENTS } from '../src/shared/schema';
-import { computeTrackRules } from '../src/shared/computeTrackRules';
+import { computeRampageRules, computeTrackRules } from '../src/shared/computeTrackRules';
 import { ALL_TRACKS, allTracksRuleset, cleanName, validateSubmission } from '../src/shared/scoreRules';
 import { clientIp, handleScores, RATE_LIMITS, type Db, type ScoreRow } from '../src/shared/scoresApi';
-import { TRACK_RULES } from '../src/shared/trackRules';
+import { RAMPAGE_RULES, TRACK_RULES } from '../src/shared/trackRules';
 import type { VerifyReplay } from '../src/shared/verifyReplay';
 import { TRACKS } from '../src/track/tracks';
 import { recordTimeTrial } from './timeTrial';
@@ -27,6 +27,7 @@ describe('database schema', () => {
 describe('score rules', () => {
   it('generated track table is up to date (run scripts/gen-track-rules.ts)', () => {
     expect(TRACK_RULES).toEqual(computeTrackRules());
+    expect(RAMPAGE_RULES).toEqual(computeRampageRules());
   });
 
   it('a real autopilot time is comfortably above the minimum lap', () => {

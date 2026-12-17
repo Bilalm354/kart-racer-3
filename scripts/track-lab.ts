@@ -6,10 +6,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { layoutPoints, TrackPath } from '../src/track/trackPath';
 import { TRACKS } from '../src/track/tracks';
+import { SCRAPYARD } from '../src/track/scrapyard';
 import { computeWalls } from '../src/track/walls';
 
 mkdirSync('scripts/out', { recursive: true });
-for (const def of TRACKS) {
+for (const def of [...TRACKS, SCRAPYARD]) {
   const path = new TrackPath(def);
   const half = def.width / 2;
   const radii = path.samples.map((p) => 1 / Math.max(1e-6, Math.abs(p.curvature)));

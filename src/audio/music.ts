@@ -5,7 +5,7 @@
  * Each track theme has its own key, chords and tempo.
  */
 
-export type MusicTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn' | 'paddock';
+export type MusicTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn' | 'paddock' | 'scrapyard';
 
 interface Song {
   bpm: number;
@@ -85,6 +85,14 @@ const SONGS: Record<MusicTheme, Song> = {
     bass: [0, 7, 10],
     lead: 'sine',
     soft: true,
+  },
+  // scrapyard: gritty and stompy in C minor (Cm Cm Ab Bb), a driving bass on every beat, sawtooth stabs
+  scrapyard: {
+    bpm: 138,
+    chords: [[36, 60, 63, 67], [36, 60, 63, 67], [44, 60, 63, 68], [46, 62, 65, 70]],
+    arp: [1, -1, 1, 2, -1, 1, -1, 3, 1, -1, 1, 2, -1, 3, 2, -1],
+    bass: [0, 2, 4, 6, 8, 10, 12, 13, 14],
+    lead: 'sawtooth',
   },
 };
 
