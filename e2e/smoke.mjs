@@ -51,10 +51,10 @@ async function swipe(page, sel, dx) {
   }, dx);
 }
 
-/** The daily board settled on a day after a swipe, ◀ ▶ or ←/→. */
+/** The daily board moved to a day after a swipe, ◀ ▶ or ←/→. */
 function dayIs(page, id) {
   return page
-    .waitForFunction((id) => window.__game.world.def.id === id && !('sliding' in document.querySelector('#setup').dataset), id, { timeout: 5000 })
+    .waitForFunction((id) => window.__game.world.def.id === id, id, { timeout: 5000 })
     .then(() => true, () => false);
 }
 
@@ -1271,10 +1271,9 @@ async function dailyTrackRun() {
   const id = await page.evaluate(() => window.__game.world.def.id);
   if (id !== 'daily-2026-12-19') fail(`the Daily tile loaded ${id}`);
   if (!/Daily · 19 Dec/.test(await page.textContent('#setup-title'))) fail(`board title "${await page.textContent('#setup-title')}"`);
-  // the day's card: Today, ▶ off (no days ahead), an older day peeking on the left, one dot per day
+  // ◀ ▶ by the title: Today, ▶ off (no days ahead), one dot per day
   if ((await page.textContent('#daily-day')) !== 'Today') fail(`day label "${await page.textContent('#daily-day')}"`);
-  if (!(await page.isDisabled('[data-day-step="1"]'))) fail('▶ is on for today');
-  if (!(await page.isVisible('#setup .day-peek.prev')) || (await page.isVisible('#setup .day-peek.next'))) fail('the day cards do not peek');
+  if (!(await page.isDisabled('[data-day-step="1"]')) || !(await page.isEnabled('[data-day-step="-1"]'))) fail('day arrows wrong for today');
   if ((await page.$$eval('#daily-dots i', (d) => d.length)) !== 4) fail('one dot per day');
   if (await page.$('#daily-day option, select#daily-day')) fail('the day dropdown is back');
   await axeScan(page, 'setup: daily board');

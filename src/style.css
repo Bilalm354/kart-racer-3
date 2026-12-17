@@ -1129,32 +1129,34 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 .live-speed { margin-top: 8px; }
 
 /* Time Trial's track step shows three tiles: All tracks, Daily, Random */
-/* the daily's board step: a card per day, swiped or stepped with ◀ ▶ (ui/dailyFlow.ts) */
-.daily-extras { margin: 0 0 6px; }
-.daily-extras.hidden { display: none; }
-.day-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 380px; margin: 0 auto; }
-.day-arrow { flex: none; width: 44px; height: 44px; border: 0; border-radius: 14px; background: var(--ink); color: #fff; font: inherit; font-size: 1rem; cursor: pointer; }
-.day-arrow:disabled { background: #e3e0d8; color: #b8b4aa; cursor: default; }
-.day-arrow:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
-.day-where { display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 900; }
+/* the daily's board step: ◀ ▶ either side of the date, dots under it; swipe works too (ui/dailyFlow.ts) */
+.setup-head { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.setup-head h2 { flex: 0 1 auto; min-width: 0; }
+.board-day-arrow, .day-where { display: none; }
+#setup.day-swipe .board-day-arrow { display: block; }
+#setup.day-swipe .day-where { display: flex; }
+#setup.day-swipe .setup-head { justify-content: space-between; }
+/* the title fits between the arrows on a 320 px phone: the row reaches into the panel's padding */
+#setup.day-swipe .setup-head h2 { font-size: min(2rem, calc((100vw - 160px) / 7)); white-space: nowrap; padding: 0; margin: 0; }
+#setup.day-swipe .setup-head { margin: 0 -12px 10px; gap: 8px; }
+#setup.day-swipe .day-where { min-height: 50px; justify-content: center; }
+/* ▶ takes the corner here: the Kart chip drops to the "Today" row */
+#setup.day-swipe .setup-garage { top: 84px; }
+#setup.day-swipe #setup-note { display: none; }
+.board-day-arrow { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 14px; background: var(--ink); color: #fff; font: inherit; font-size: 1rem; cursor: pointer; }
+.board-day-arrow:disabled { background: #e3e0d8; color: #b8b4aa; cursor: default; }
+.board-day-arrow:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.day-where { flex-direction: column; align-items: center; gap: 6px; margin: -4px 0 4px; font-weight: 900; }
 .day-dots { display: flex; gap: 6px; }
 .day-dots i { width: 7px; height: 7px; border-radius: 4px; background: #c9cfdb; }
 .day-dots i.on { width: 20px; background: var(--ink); }
-.daily-body { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 6px; }
+.daily-extras { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 6px; }
+.daily-extras.hidden { display: none; }
+.daily-body { display: contents; }
 /* the day's track outline, so the corners are known before the run */
 .daily-board-map { flex: none; width: 120px; height: 120px; }
 .daily-board-map svg { width: 100%; height: 100%; display: block; }
 .daily-facts { margin: 0; font-weight: 700; opacity: 0.8; font-size: 0.92rem; text-align: left; }
-/* the cards either side: placed by DailyFlow.placePeeks, moved with the finger */
-.day-peek { display: none; position: absolute; border-radius: 24px; background: #e8e2d4; box-shadow: 0 8px 0 rgba(0, 0, 0, 0.15); pointer-events: none; overflow: hidden; flex-direction: column; align-items: center; gap: 10px; padding-top: 40px; color: var(--ink); }
-.day-peek b { font-size: 1.6rem; font-weight: 900; font-style: italic; white-space: nowrap; }
-.day-peek svg { width: 120px; height: 120px; opacity: 0.5; }
-#setup.day-swipe .day-peek.on { display: flex; }
-#setup.day-swipe .panel { max-width: calc(100% - 28px); }
-#setup.day-swipe .panel, #setup.day-swipe .day-peek { will-change: transform; }
-#setup.day-slide .panel, #setup.day-slide .day-peek { transition: transform 0.18s ease-out; }
-#setup.day-nudge .panel, #setup.day-nudge .day-peek { animation: day-nudge 1.2s ease-in-out 0.5s; }
-@keyframes day-nudge { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(26px); } 40%, 80% { transform: translateX(4px); } }
 
 /* title: someone beat your daily time (ui/rivalAlert.ts) */
 .beaten { position: relative; margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; background: var(--sun); color: var(--ink); text-align: left; animation: pop 0.4s ease; }
@@ -1319,10 +1321,7 @@ body.reduce-motion .beaten { animation: none; }
   #settings .segmented button { padding-top: 0.3em; padding-bottom: 0.3em; }
 }
 
-/* a phone on its side: the day row and the day's outline side by side, so the board still shows */
+/* a phone on its side: a smaller outline, so the board still shows */
 @media (max-height: 500px) and (orientation: landscape) {
-  #daily-extras:not(.hidden) { display: flex; align-items: center; justify-content: center; gap: 18px; }
-  .day-nav { flex: 0 1 300px; margin: 0; }
-  .daily-body { margin: 0; }
   .daily-board-map { width: 76px; height: 76px; }
 }
