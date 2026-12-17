@@ -80,3 +80,11 @@ A Rampage-only track (`track/scrapyard.ts`), not in `TRACKS`, so it has no 3-lap
 - Rampage on the four race tracks and the daily.
 - A figure-8 track with a flat crossroads for T-bones (needs lap tracking through the cross).
 - Live rampage vs friends: most takedowns of CPU karts in the same room.
+
+## Mockup decisions (17 Dec 2026, `docs/mockups/rampage.jpg`)
+
+- **Title:** layout A. Daily full width on top, then Quick race / Time Trial / Rampage / Play a friend in a 2x2 grid with shorter lines ("Just you and the clock. Beat the board.", "Race friends live with a link.", card title "Play a friend"). The Rampage card is **rust orange** (the others stay white, Daily stays yellow).
+- **Scrapyard:** the mocked shape (`scripts/mockups/rampage/scrapyard-plan.ts`), stretched to **~1100 m with longer, wider sweepers** (not more pinch points).
+- **HUD:** takedowns big where the place sits, x3 chain pill under it, time left top left. On its side: top right under pause.
+- **Callouts:** purple.
+- **Results title:** "Time!".
