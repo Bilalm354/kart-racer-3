@@ -1,3 +1,4 @@
+import type { WallSegment } from './walls.js';
 /**
  * Tracks are plain data, so new ones can be added (or loaded from a server
  * later) without touching the code that builds them.
@@ -34,7 +35,11 @@ export interface TrackDef {
   /** where the start line sits, 0..1 along the loop */
   startAt: number;
   /** scenery set to build around the track */
-  theme?: 'meadow' | 'canyon' | 'jungle' | 'alpine';
+  theme?: 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'paddock';
+  /** no barrier on the inside of the loop: an open plaza in the middle (the Paddock) */
+  openInfield?: boolean;
+  /** more barriers, beyond the ones along the road (the Paddock's planters) */
+  extraWalls?: WallSegment[];
   /** look-only extras for the theme's scenery */
   scenery?: {
     /** stone arches over the road between these two points of the lap, 0..1 (jungle) */

@@ -9,7 +9,7 @@ import { ITEM_RULES, placeItemBoxes, type ItemBox } from './items.js';
 import { lineLateralAt, racingLine } from '../track/racingLine.js';
 import {
   addBoost, applyResolvedMovement, createKartState, NO_INPUT, stepKart,
-  type DriftLevel, type KartEvent, type KartInput, type KartState,
+  type DriftLevel, type KartEvent, type KartInput, type KartState, type Surface,
 } from './kartPhysics.js';
 import { EASY_RULES, easySteer } from './easy.js';
 import { Race, type RaceEvent } from './race.js';
@@ -120,6 +120,8 @@ export interface RaceSimOptions {
   gridSize?: number;
   /** an Easy race (sim/easy.ts): every kart slower, softer barriers, the player's steering nudged off them */
   easy?: boolean;
+  /** what the ground is under a kart, instead of road within the road's width (the Paddock's open plaza) */
+  surfaceAt?: (x: number, z: number) => Surface;
 }
 
 /**
@@ -294,7 +296,7 @@ export class RaceSim {
         events.push({ racer: r.index, kind: 'kart', e: { type: 'boost', source: 'item', duration: ITEM_RULES.boost } });
       }
       const half = this.path.def.width / 2;
-      const surface = Math.abs(r.proj.lateral) <= half + 0.6 ? 'road' : 'grass';
+      const surface = this.opts.surfaceAt ? this.opts.surfaceAt(k.x, k.z) : Math.abs(r.proj.lateral) <= half + 0.6 ? 'road' : 'grass';
       const kartEvents = stepKart(k, input, { surface, onBoostPad: onBoostPad(this.pads, k.x, k.z), speedScale: r.speedScale }, dt);
       for (const e of kartEvents) events.push({ racer: r.index, kind: 'kart', e });
       const desired = { x: k.vx * dt, y: k.vy * dt, z: k.vz * dt };

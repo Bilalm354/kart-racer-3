@@ -89,7 +89,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
       const x = cx + (rand() - 0.5) * spanX;
       const z = cz + (rand() - 0.5) * spanZ;
       const p = path.project(x, z);
-      if (Math.abs(p.lateral) < minClear) continue;
+      if (tooClose(p.lateral)) continue;
       treeSpots.push({ x, z, s: 0.7 + rand() * 0.9 });
     }
     const trunkGeo = new CylinderGeometry(0.35, 0.5, 2.4, 5);
@@ -132,7 +132,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
       for (let k = 0; k < 20; k++) {
         x = cx + (rand() - 0.5) * spanX;
         z = cz + (rand() - 0.5) * spanZ;
-        if (Math.abs(path.project(x, z).lateral) > minClear) break;
+        if (!tooClose(path.project(x, z).lateral)) break;
       }
       d.position.set(x, 0.2, z);
       d.rotation.set(rand() * 3, rand() * 3, rand() * 3);
@@ -161,6 +161,8 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
   }
 
   const minClear = def.width / 2 + def.verge + 4;
+  // an open infield (the Paddock) has its own things inside the loop: trees only outside it (right of travel)
+  const tooClose = (lateral: number) => (def.openInfield ? lateral < minClear : Math.abs(lateral) < minClear);
   const area = { cx, cz, spanX, spanZ, minClear, rand, lowDetail };
   let snow: Snowfall | null = null;
   if (def.theme === 'canyon') {

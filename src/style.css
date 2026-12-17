@@ -1071,3 +1071,34 @@ body.reduce-motion .beaten { animation: none; }
 .modal form.submit .btn, .modal form.submit input { width: 100%; }
 .modal .panel > .btn:last-child { margin-top: auto; width: 100%; }
 
+
+/* Paddock: the drift chain and the mini game running, top left (practice shows no timing there) */
+#paddock-hud {
+  position: absolute;
+  top: calc(16px + var(--safe-top));
+  left: calc(16px + var(--safe-left));
+  z-index: 11;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-family: var(--font);
+  font-weight: 900;
+  text-align: left;
+}
+#paddock-drift {
+  font-size: clamp(24px, 5vw, 40px);
+  color: var(--sun);
+  text-shadow: 0 3px 0 var(--ink), 0 0 12px rgba(0, 0, 0, 0.35);
+  font-variant-numeric: tabular-nums;
+}
+#paddock-game {
+  font-size: 1.05rem;
+  color: #fff;
+  background: var(--ink);
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
