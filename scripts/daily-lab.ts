@@ -6,7 +6,7 @@
 import { autopilot } from '../src/sim/autopilot';
 import { createKartState, stepKart } from '../src/sim/kartPhysics';
 import { Race } from '../src/sim/race';
-import { DAILY_LAUNCH, dailyTrack } from '../src/track/daily';
+import { DAILY_LAUNCH, generateDaily as dailyTrack } from '../src/track/daily';
 import { layoutPoints, TrackPath } from '../src/track/trackPath';
 
 const days = Number(process.argv[2] ?? 30);
