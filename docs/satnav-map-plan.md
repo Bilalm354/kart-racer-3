@@ -1,6 +1,6 @@
-# Satnav map + symmetric HUD (decided, not built)
+# Satnav map + symmetric HUD (built)
 
-Branch `claude/gallant-hypatia-fmgeqv`. **One PR. Do not merge without the owner's approval.** Mockups: `docs/mockups/satnav-layouts.jpg` (layout A is the pick) and `docs/mockups/satnav-sticks.jpg` (stick options). Mockup scripts in `scripts/mockups/` (rough, scratch quality: `grab3.mjs` drives a `?test&bot` race on `npx vite --port 5199`, pauses at 14 s on Alpine Pass and injects HTML/CSS into the real HUD; `ctl.mjs` draws the control styles; `lib.mjs` the map SVGs).
+Branch `claude/gallant-hypatia-fmgeqv`. One PR (the owner later OK'd merging once checks pass). Mockups: `docs/mockups/satnav-layouts.jpg` (layout A is the pick) and `docs/mockups/satnav-sticks.jpg` (stick options). Mockup scripts in `scripts/mockups/` (rough, scratch quality: `grab3.mjs` drives a `?test&bot` race on `npx vite --port 5199`, pauses at 14 s on Alpine Pass and injects HTML/CSS into the real HUD; `ctl.mjs` draws the control styles; `lib.mjs` the map SVGs).
 
 ## Decided
 
@@ -12,9 +12,15 @@ Branch `claude/gallant-hypatia-fmgeqv`. **One PR. Do not merge without the owner
   - Buttons keep **today's style**, except the stick, which the owner dislikes.
 - Settings: "Satnav" toggle next to "Track map", on by default.
 
-## Open: ask the owner first
+## Stick (asked, the owner left it to us)
 
-Which stick (see `satnav-sticks.jpg`): 1. Slider (left/right pill, yellow knob; steering only reads x, `Input.steerTo`), 2. Yellow knob on a dark base with yellow arrows, 3. Ink puck (dark knob, white rim, grip lines), 4. Steering wheel knob that turns as you steer. Multiple choice, as always.
+Picked **2. Yellow knob on a dark base with yellow arrows** (matches DRIFT, mirrors it, no input change). Ranking: 2 Yellow knob, 4 Steering wheel, 1 Slider, 3 Ink puck.
+
+## As built
+
+- Upright: the controls mirror (stick = DRIFT size and height, BOOST above DRIFT, LOOK BACK above the stick); stuck, BRAKE pops up in its own spot by DRIFT so you can brake and steer. On its side the controls stay as before (bigger stick, BOOST on DRIFT's arc), only the stick's look changed.
+- Landscape and desktop: whole map and satnav side by side at the top centre, a bit smaller (`sideMapSize`) so LOOK BACK still fits on an iPhone SE on its side.
+- The satnav follows the direction of travel (velocity) with a 5/s lag, so a drift's sideways yaw doesn't spin it.
 
 ## Build notes
 

@@ -1343,11 +1343,13 @@ async function paddockFreeDrive() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily, paddock, landscape, controls or phone) runs just that part
+// ONLY=live (or challenge, gp, daily, paddock, landscape, controls or phone) runs just that part;
+// ONLY=core runs everything but the challenge and live parts
 const only = process.env.ONLY;
-if (!only || only === 'daily') await dailyTrackRun();
-if (!only || only === 'daily') await rivalAlertRun();
-if (!only) {
+const core = !only || only === 'core';
+if (core || only === 'daily') await dailyTrackRun();
+if (core || only === 'daily') await rivalAlertRun();
+if (core) {
   await keyboardAndA11y();
   await resultsNaming();
   await pwa();
@@ -1373,7 +1375,7 @@ if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
 }
-const liveServer = only === 'gp' || only === 'daily' || only === 'paddock' ? null : await startLiveServer();
+const liveServer = only === 'gp' || only === 'daily' || only === 'paddock' || only === 'core' ? null : await startLiveServer();
 try {
   if (!only || only === 'challenge') await challenge();
   if (!only || only === 'live') await liveRace();

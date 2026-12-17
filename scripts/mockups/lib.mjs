@@ -1,12 +1,9 @@
-import { readFileSync, writeFileSync } from 'fs';
+import { readFileSync } from 'fs';
 const d = JSON.parse(readFileSync('t3/data.json'));
-const img = (f) => 'data:image/png;base64,' + readFileSync('t3/' + f).toString('base64');
 const S = d.samples; const L = d.length;
 const me = d.karts[0];
 const rivals = d.karts.slice(1);
 const colors = ['#8b5cf6', '#22c55e', '#3b82f6'];
-// tight corners
-const tight = S.filter((p) => Math.abs(p[2]) > 1 / 25);
 // nearest sample to me
 let mi = 0, md = 1e9; S.forEach((p, i) => { const q = (p[0]-me.x)**2 + (p[1]-me.z)**2; if (q < md) { md = q; mi = i; } });
 const myS = S[mi][3];

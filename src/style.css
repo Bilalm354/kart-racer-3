@@ -529,10 +529,19 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #boost-fill { height: 100%; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #ff5a5f, #ffb020, #ffe14d, #4cd97b, #4ab3ff, #b57bff); }
 
 /* Track map: the whole track top down, every kart, the next tight corner in red.
-   Landscape and desktop: top centre, in the sky. Portrait: under the lap times. */
-.track-map { position: absolute; top: calc(10px + var(--safe-top)); left: 50%; transform: translateX(-50%); width: clamp(96px, 25vh, 168px); aspect-ratio: 1; padding: 4px; border-radius: 16px; background: rgba(31, 42, 68, 0.32); pointer-events: none; }
-.track-map svg { display: block; width: 100%; height: 100%; }
-.track-map.hidden { display: none; }
+   Satnav (ui/satnavMap.ts): the road around you, heading up, round with a white rim.
+   Landscape and desktop: side by side at the top centre, in the sky (one alone sits centred).
+   Portrait: the whole map top left, the satnav top right (the grid further down).
+   Sizes match ui/touchLayout.ts (sideMapSize, mapSize). */
+.track-map, .satnav { position: absolute; top: calc(10px + var(--safe-top)); width: clamp(76px, 23vh, 160px); aspect-ratio: 1; pointer-events: none; }
+.track-map { right: calc(50% + 4px); padding: 4px; border-radius: 16px; background: rgba(31, 42, 68, 0.32); }
+.satnav { left: calc(50% + 4px); border-radius: 50%; overflow: hidden; background: rgba(31, 42, 68, 0.5); border: 3px solid rgba(255, 255, 255, 0.9); box-shadow: 0 3px 0 rgba(31, 42, 68, 0.5); }
+@media (orientation: landscape) {
+  #hud:has(.satnav.hidden) .track-map { right: auto; left: 50%; transform: translateX(-50%); }
+  #hud:has(.track-map.hidden) .satnav { left: 50%; transform: translateX(-50%); }
+}
+.track-map svg, .satnav svg { display: block; width: 100%; height: 100%; }
+.track-map.hidden, .satnav.hidden { display: none; }
 /* gaps to the kart just ahead and just behind, under the position */
 .hud-gaps { display: grid; gap: 3px; justify-items: end; font-size: 0.85rem; }
 .hud-gaps .gap { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 8px; background: rgba(31, 42, 68, 0.45); }
@@ -694,14 +703,27 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   height: var(--stick);
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(31, 42, 68, 0.55);
   border: 3px solid rgba(255, 255, 255, 0.55);
   opacity: 0.38;
   transition: opacity 0.15s;
 }
+/* yellow arrows either side: it steers left and right */
+.stick::before, .stick::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 11%;
+  height: 11%;
+  border: solid var(--sun);
+  border-width: 0 0 4px 4px;
+  border-radius: 2px;
+}
+.stick::before { left: 9%; transform: translateY(-50%) rotate(45deg); }
+.stick::after { right: 9%; transform: translateY(-50%) rotate(-135deg); }
 .stick.active, #touch[data-steer='fixed'] .stick { opacity: 1; }
 #touch[data-steer='fixed'] .stick:not(.active) { opacity: 0.8; }
-.stick-knob { position: absolute; left: 50%; top: 50%; width: 45%; height: 45%; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25); }
+.stick-knob { position: absolute; left: 50%; top: 50%; width: 48%; height: 48%; border-radius: 50%; background: var(--sun); transform: translate(-50%, -50%); box-shadow: 0 5px 0 #d69e00; }
 /* until the first touch, the ghost stick's knob nudges side to side: "drag me" */
 #touch:not(.used) .stick:not(.active) .stick-knob { animation: nudge 1.6s ease-in-out infinite; }
 @keyframes nudge {
@@ -740,13 +762,14 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   background: #fff;
   box-shadow: 0 5px 0 #c9cfdb;
 }
-/* stuck on a wall with BRAKE off in Settings: BRAKE pops up in LOOK BACK's place (ui/stuckTip.ts) */
+/* stuck on a wall with BRAKE off in Settings: BRAKE pops up by the right thumb (ui/stuckTip.ts):
+   on its side in LOOK BACK's place, upright in BRAKE's own spot (LOOK BACK is on the left there) */
 #touch.brake-pop .touch-btn.small {
-  --size: var(--look-size, 58px);
-  left: var(--look-x, calc(100% - 210px));
-  top: var(--look-y, calc(100% - 318px));
+  --size: var(--pop-size, 58px);
+  left: var(--pop-x, calc(100% - 210px));
+  top: var(--pop-y, calc(100% - 318px));
 }
-#touch.brake-pop .touch-btn.tiny, #touch.brake-pop .item-tip { visibility: hidden; }
+#touch.brake-pop[data-pop='look'] .touch-btn.tiny, #touch.brake-pop .item-tip { visibility: hidden; }
 .touch-btn.tiny {
   --size: var(--look-size, 58px);
   left: var(--look-x, calc(100% - 210px));
@@ -797,9 +820,29 @@ body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue
 @media (orientation: portrait) and (pointer: coarse) {
   .credit { display: none; }
 }
+/* Upright: mirror-symmetric. Row 1: lap and time left, buttons right. Under it the whole map left and
+   the satnav right, one size (ui/touchLayout.ts mapSize, MAP_TOP); between them place (or PB), speed
+   and boosts, then the gaps. */
 @media (orientation: portrait) {
-  /* the top row is full (lap times, buttons): the map goes under the lap times, clear of the speedo */
-  .track-map { top: calc(92px + var(--safe-top)); left: calc(12px + var(--safe-left)); transform: none; width: min(27vw, 150px, calc(50vw - 82px)); }
+  #hud:not(.hidden) {
+    --map: min(30vw, 132px);
+    display: grid;
+    grid-template-columns: var(--map) minmax(0, 1fr) var(--map);
+    grid-template-rows: 80px repeat(4, auto) 1fr;
+    column-gap: 8px;
+    align-content: start;
+    padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) 0 calc(12px + var(--safe-left));
+  }
+  #hud .hud-top-right { display: contents; }
+  #hud .hud-top-left, #hud .hud-bottom, #hud .track-map, #hud .satnav { position: static; transform: none; width: auto; }
+  #hud .hud-top-left { grid-area: 1 / 1 / 2 / 3; justify-self: start; padding-left: 4px; }
+  #hud .hud-buttons { grid-area: 1 / 2 / 2 / 4; justify-self: end; align-self: start; margin-right: 4px; }
+  #hud .track-map { grid-area: 2 / 1 / 7 / 2; align-self: start; }
+  #hud .satnav { grid-area: 2 / 3 / 7 / 4; align-self: start; }
+  #hud .hud-pos, #hud .hud-best { grid-area: 2 / 2; justify-self: center; }
+  #hud .hud-bottom { grid-area: 3 / 2; justify-self: center; }
+  #hud .hud-gaps { grid-area: 4 / 2; justify-self: center; justify-items: center; margin-top: 6px; white-space: nowrap; }
+  #hud .finish-gap { grid-area: 5 / 2; justify-self: center; margin-top: 4px; }
 }
 
 .touch-only { display: none; }
@@ -1005,9 +1048,8 @@ body.is-touch .hud-items .item-tip { display: none; }
 }
 /* Phones upright: speed and boosts sit under the top bar, clear of the thumbs */
 @media (orientation: portrait) {
-  body.is-touch .hud-bottom { top: calc(170px + var(--safe-top)); bottom: auto; }
-  /* the toast goes under the speedometer, not over it, and under the buttons */
-  body.is-touch #hud:not(.hidden) ~ #toast { top: calc(258px + var(--safe-top)); z-index: 10; }
+  /* the toast goes under the centre column (ui/touchLayout.ts CENTRE_BOTTOM), not over it, and under the buttons */
+  body.is-touch #hud:not(.hidden) ~ #toast { top: calc(300px + var(--safe-top)); z-index: 10; }
 }
 /* phones on their side: the toast sits left, under the lap, clear of LOOK BACK (ui/touchLayout.ts) */
 @media (orientation: landscape) {
