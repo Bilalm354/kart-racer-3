@@ -117,7 +117,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   syncGarageButton();
 
   // the title's mode cards open the setup screen; Play starts the race
-  f.setup = new SetupFlow(ui, f.garage, {
+  f.setup = new SetupFlow(ui, {
     tracks: host.tracks,
     currentTrackId: () => host.trackId(),
     selectTrack: (id) => host.selectTrack(id),

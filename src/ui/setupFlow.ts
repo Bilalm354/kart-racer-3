@@ -1,7 +1,6 @@
 import type { TrackDef } from '../track/tracks';
 import { dailyArchive, dailyDate, dailyId, dailyLabel, todayUtc } from '../track/daily';
 import { UI, syncRovingTabindex, wireRadioGroup, miniMap } from './ui';
-import type { Garage } from './garage';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -9,8 +8,8 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 export type SetupMode = 'race' | 'timetrial';
 /** Quick race: one race or a Grand Prix. Time Trial: one track or all of them back to back. */
 export type SetupKind = 'single' | 'all';
-/** track: the 2x2 grid and tiles; kart: colour and look; difficulty: Quick race's last step; board: Time Trial's last step. */
-export type SetupStep = 'track' | 'kart' | 'difficulty' | 'board';
+/** track: the 2x2 grid and tiles; difficulty: Quick race's last step; board: Time Trial's last step. */
+export type SetupStep = 'track' | 'difficulty' | 'board';
 /** What's selected on the track step: the highlighted track, Grand Prix / All tracks, a track drawn later, or a day's daily. */
 export type SetupChoice = 'track' | 'all' | 'random' | 'daily';
 
@@ -30,18 +29,14 @@ export interface SetupHost {
   click(): void;
 }
 
-const TEXT: Record<SetupMode, { title: string; kartNote: string; trackNote: string; all: string; allNote: string; boardNotes: Record<SetupKind, string> }> = {
+const TEXT: Record<SetupMode, { trackNote: string; all: string; allNote: string; boardNotes: Record<SetupKind, string> }> = {
   race: {
-    title: 'Quick race',
-    kartNote: 'Pick your kart.',
     trackNote: 'You vs 3 CPU karts, 3 laps.',
     all: 'Grand Prix',
     allNote: 'Every track, most points',
     boardNotes: { single: '', all: '' },
   },
   timetrial: {
-    title: 'Time Trial',
-    kartNote: 'Just you, your ghost and the clock.',
     trackNote: 'Just you and the clock, 3 laps.',
     all: 'All tracks',
     allNote: 'Every track, one time',
@@ -55,8 +50,9 @@ const TEXT: Record<SetupMode, { title: string; kartNote: string; trackNote: stri
 /**
  * The screens between the title's mode cards and the race, one choice each:
  * track (2x2 grid, Grand Prix / All tracks, Random, and the Daily row with
- * its day arrows), then kart, then difficulty (Quick race) or
- * the board and ghost (Time Trial), whose Play starts. The title's Daily card
+ * its day arrows), then difficulty (Quick race) or the board and ghost (Time
+ * Trial), whose Play starts. The kart is not a step: a Garage chip on the last
+ * step opens it only when wanted. The title's Daily card
  * skips straight to that day's board. It remembers the last choices.
  */
 export class SetupFlow {
@@ -69,7 +65,7 @@ export class SetupFlow {
   /** opened from the title's Daily card (or a ?daily= link): the board is the only step */
   private dailyOnly = false;
 
-  constructor(private readonly ui: UI, private readonly garage: Garage, private readonly host: SetupHost) {
+  constructor(private readonly ui: UI, private readonly host: SetupHost) {
     const grid = $('#setup .setup-tracks');
     for (const t of host.tracks) {
       const b = document.createElement('button');
@@ -122,7 +118,6 @@ export class SetupFlow {
   }
 
   close() {
-    this.garage.showInSetup(false);
     this.ui.overlay('setup', false);
   }
 
@@ -146,19 +141,17 @@ export class SetupFlow {
     syncRovingTabindex(course);
   }
 
-  /** Each step's Next: track → kart → difficulty (Quick race) or board (Time Trial). */
+  /** The track step's Next: difficulty (Quick race) or board (Time Trial). */
   next() {
-    if (this.step === 'track') {
-      this.confirmTrack();
-      this.show('kart');
-    } else if (this.step === 'kart') this.show(this.mode === 'race' ? 'difficulty' : 'board');
+    if (this.step !== 'track') return;
+    this.confirmTrack();
+    this.show(this.mode === 'race' ? 'difficulty' : 'board');
   }
 
   /** Back one step; from the first, close. */
   back() {
     if (this.step === 'track' || this.dailyOnly) this.close();
-    else if (this.step === 'kart') this.show('track');
-    else this.show('kart');
+    else this.show('track');
   }
 
   /** The title's Daily card or a ?daily= link: Time Trial, straight to that day's board. */
@@ -237,7 +230,8 @@ export class SetupFlow {
     $('#setup-all-name').textContent = t.all;
     $('#setup-all-note').textContent = t.allNote;
     this.syncTrack(this.host.currentTrackId());
-    this.garage.showInSetup(step === 'kart');
+    // the Garage chip: on the last step only, never a step of its own
+    $('#setup .setup-garage').classList.toggle('hidden', step === 'track');
     if (step === 'board') this.host.showBoard();
     if (this.isOpen) this.focusStep();
   }
@@ -248,10 +242,9 @@ export class SetupFlow {
     const t = TEXT[this.mode];
     const all = this.kind === 'all';
     const here = all ? t.all : this.host.trackName(this.host.currentTrackId());
-    let title = t.title;
+    let title: string;
     let note: string;
-    if (step === 'kart') note = t.kartNote;
-    else if (step === 'track') {
+    if (step === 'track') {
       title = 'Pick a track';
       note = t.trackNote;
     } else if (step === 'difficulty') {

@@ -256,30 +256,8 @@
       <div id="setup" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="setup-title">
         <div class="panel setup-panel">
           <h2 id="setup-title">Quick Race</h2>
+          <button class="garage-btn setup-garage hidden" data-action="garage" aria-label="Garage: change your kart"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="kart-body" d="M3 15.5l1.6-4.2c.3-.8 1-1.3 1.9-1.3h4.1l1.6-2.5h3.1l-.9 2.5h2.9c.9 0 1.7.6 1.9 1.5l.8 4z"/><circle cx="7" cy="16.5" r="2.4"/><circle cx="17.5" cy="16.5" r="2.4"/></svg><span>Kart</span></button>
           <p class="setting-note" id="setup-note"></p>
-          <div class="setup-step" data-step="kart">
-            <div class="kart-slot">
-              <div class="kart-editor" id="kart-editor">
-                <canvas id="setup-kart" aria-hidden="true"></canvas>
-                <div class="kart-picker" role="radiogroup" aria-label="Kart colour"></div>
-                <div class="kart-extras">
-                  <div class="segmented livery-picker" role="radiogroup" aria-label="Livery">
-                    <button role="radio" data-livery="none">Plain</button>
-                    <button role="radio" data-livery="stripes">Stripes</button>
-                    <button role="radio" data-livery="flames">Flames</button>
-                  </div>
-                  <label class="kart-number">Number <input id="kart-number" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="None" autocomplete="off"></label>
-                  <button class="chip" data-toggle="plate" aria-pressed="false">Name plate</button>
-                  <label class="kart-number plate-name hidden">Name <input id="plate-name" type="text" maxlength="16" autocomplete="nickname" enterkeyhint="done"></label>
-                  <p class="setting-note plate-hint hidden" id="plate-hint"></p>
-                </div>
-              </div>
-            </div>
-            <div class="menu row setup-buttons">
-              <button class="btn" data-action="back">Back</button>
-              <button class="btn primary" data-action="next">Next</button>
-            </div>
-          </div>
           <div class="setup-step" data-step="track">
             <div class="setup-course" role="radiogroup" aria-label="Track">
               <div class="setup-tracks"></div>
@@ -388,7 +366,23 @@
         <div class="panel garage-panel">
           <h2 id="garage-title">Garage</h2>
           <p class="setting-note">Your kart's colour, livery and number, for every race.</p>
-          <div class="kart-slot"></div>
+          <div class="kart-slot">
+            <div class="kart-editor" id="kart-editor">
+              <canvas id="kart-preview" aria-hidden="true"></canvas>
+              <div class="kart-picker" role="radiogroup" aria-label="Kart colour"></div>
+              <div class="kart-extras">
+                <div class="segmented livery-picker" role="radiogroup" aria-label="Livery">
+                  <button role="radio" data-livery="none">Plain</button>
+                  <button role="radio" data-livery="stripes">Stripes</button>
+                  <button role="radio" data-livery="flames">Flames</button>
+                </div>
+                <label class="kart-number">Number <input id="kart-number" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="None" autocomplete="off"></label>
+                <button class="chip" data-toggle="plate" aria-pressed="false">Name plate</button>
+                <label class="kart-number plate-name hidden">Name <input id="plate-name" type="text" maxlength="16" autocomplete="nickname" enterkeyhint="done"></label>
+                <p class="setting-note plate-hint hidden" id="plate-hint"></p>
+              </div>
+            </div>
+          </div>
           <div class="menu row setup-buttons">
             <button class="btn primary" data-action="close">Done</button>
           </div>
