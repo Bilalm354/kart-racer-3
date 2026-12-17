@@ -87,11 +87,26 @@ describe('kart handling', () => {
     const b = createKartState();
     run(3, input({ throttle: 1 }), road, a);
     run(3, input({ throttle: 1 }), road, b);
-    run(0.1, input({ throttle: 1, steer: 1, drift: true }), road, a);
-    run(0.1, input({ throttle: 1, steer: 1, drift: true }), road, b);
+    run(0.2, input({ throttle: 1, steer: 1, drift: true }), road, a);
+    run(0.2, input({ throttle: 1, steer: 1, drift: true }), road, b);
     run(1, input({ throttle: 1, steer: 1, drift: true }), road, a);
     run(1, input({ throttle: 1, steer: -1, drift: true }), road, b);
     expect(a.driftCharge).toBeGreaterThan(b.driftCharge * 1.5);
+  });
+
+  it('a drift picks its side after the hop, so a flick from one drift to the next goes the new way', () => {
+    const s = createKartState();
+    run(3, input({ throttle: 1 }), road, s);
+    run(0.6, input({ throttle: 1, steer: -1, drift: true }), road, s);
+    expect(s.driftDir).toBe(-1);
+    run(DT, input({ throttle: 1, steer: -1 }), road, s);
+    expect(s.driftDir).toBe(0);
+    // DRIFT goes down while the stick is still on the old side...
+    run(0.05, input({ throttle: 1, steer: -1, drift: true }), road, s);
+    expect(s.driftDir).toBe(0);
+    // ...and reaches the new side before the hop decides.
+    run(0.15, input({ throttle: 1, steer: 1, drift: true }), road, s);
+    expect(s.driftDir).toBe(1);
   });
 
   it('a drift that is too slow or too short gives no boost', () => {
