@@ -31,7 +31,7 @@ const NEXT = '#setup .setup-step:not(.hidden) [data-action="next"]';
 const GO = '#setup .setup-step:not(.hidden) [data-action="go"]';
 
 /**
- * Title card (Quick race / Time Trial) → track step: tap selects, Next → kart step, Next →
+ * Title card (Quick race / Time Trial) → track step: tap selects, Next →
  * difficulty (Quick race) or the board (Time Trial), then Play. kind 'gp': Grand Prix / All tracks. No track: the current one.
  */
 async function startMode(page, mode, { tap = false, track, kind } = {}) {
@@ -42,11 +42,9 @@ async function startMode(page, mode, { tap = false, track, kind } = {}) {
   await setupToPlay(page, tap);
 }
 
-/** From the track step: Next (kart), Next (difficulty or board), Play. */
+/** From the track step: Next (difficulty or board), Play. */
 async function setupToPlay(page, tap = false) {
   const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
-  await act(NEXT);
-  await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
   await act(NEXT);
   await page.waitForSelector('#setup :is([data-step="difficulty"], [data-step="board"]):not(.hidden)');
   await act(GO);
@@ -371,24 +369,23 @@ async function keyboardAndA11y() {
   if (courseStops !== 1) fail(`the track choices have ${courseStops} Tab stops, expected 1`);
   if (await page.isVisible('#lb-list')) fail('Quick race shows a leaderboard');
   await axeScan(page, 'setup: tracks');
-  // Next: the kart
-  await page.focus(NEXT);
-  await page.keyboard.press('Enter');
-  await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
-  if ((await focused()) !== 'next') fail(`focus on the kart step is on ${await focused()}, expected Next`);
-  await axeScan(page, 'setup: kart');
-  // looks only: livery and race number are saved for the player's kart
-  await page.click('#setup [data-livery="flames"]');
-  await page.fill('#kart-number', '44');
-  const look = await page.evaluate(() => [window.__game.settings.kartLivery, window.__game.settings.kartNumber]);
-  if (look[0] !== 'flames' || look[1] !== 44) fail(`kart look not saved: ${look}`);
-  await page.click('#setup [data-livery="none"]');
-  await page.fill('#kart-number', '');
-  // Next: difficulty, three cards, focus on Play
+  // Next: difficulty (no kart step), three cards, focus on Play
   await page.focus(NEXT);
   await page.keyboard.press('Enter');
   await page.waitForSelector('#setup [data-step="difficulty"]:not(.hidden)');
   if ((await focused()) !== 'go') fail(`focus on the difficulty step is on ${await focused()}, expected Play`);
+  // the kart is only a chip here: it opens the Garage over setup, Escape comes back to the same step
+  await page.click('#setup .setup-garage');
+  await page.waitForSelector('#garage:not(.hidden)');
+  await page.click('#garage [data-livery="flames"]');
+  await page.fill('#kart-number', '44');
+  const look = await page.evaluate(() => [window.__game.settings.kartLivery, window.__game.settings.kartNumber]);
+  if (look[0] !== 'flames' || look[1] !== 44) fail(`kart look not saved: ${look}`);
+  await page.click('#garage [data-livery="none"]');
+  await page.fill('#kart-number', '');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#garage', { state: 'hidden' });
+  if (await page.isHidden('#setup [data-step="difficulty"]')) fail('closing the Garage did not return to the difficulty step');
   // radio group: one Tab stop, arrows change the choice
   await page.focus('[data-difficulty][aria-checked="true"]');
   const before = await focused();
@@ -401,28 +398,25 @@ async function keyboardAndA11y() {
   await axeScan(page, 'setup: difficulty');
   // Escape steps back, then closes
   await page.keyboard.press('Escape');
-  if (await page.isHidden('#setup [data-step="kart"]')) fail('Escape on the difficulty step did not go back to the kart step');
-  await page.keyboard.press('Escape');
-  if (await page.isHidden('#setup [data-step="track"]')) fail('Escape on the kart step did not go back to the track step');
+  if (await page.isHidden('#setup [data-step="track"]')) fail('Escape on the difficulty step did not go back to the track step');
   await page.keyboard.press('Escape');
   if (await page.isVisible('#setup')) fail('Escape did not close the setup screen');
   if ((await focused()) !== 'quick') fail(`focus went to ${await focused()} after closing setup, expected Quick race`);
 
-  // Time Trial (its own title card): track, kart, then the track's leaderboard
+  // Time Trial (its own title card): track, then the track's leaderboard
   await openSetupTracks(page, 'timetrial');
   if (await page.isVisible('#setup .setup-daily-row')) fail('Time Trial shows the Daily row');
   await page.click('#setup .setup-tracks .track-card.current');
-  await page.click(NEXT);
   await page.click(NEXT);
   await page.waitForSelector('#lb-list li');
   if ((await focused()) !== 'go') fail(`focus on the board step is on ${await focused()}, expected Play`);
   await axeScan(page, 'setup: time trial');
   // one board of 3-lap totals: no Best laps tab
   if (await page.$('.lb-tabs')) fail('the setup board still has tabs');
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
-  if (await page.isVisible('#setup')) fail('three Escapes did not close the Time Trial setup');
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Escape');
+  if (await page.isVisible('#setup')) fail('two Escapes did not close the Time Trial setup');
 
-  // Garage (title corner): the same kart editor as the setup step, in its own dialog
+  // Garage (title corner): the kart editor's only home
   await page.focus('#title [data-action="garage"]');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#garage:not(.hidden)');
@@ -449,10 +443,11 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Escape');
   if (await page.isVisible('#garage')) fail('Escape did not close the Garage');
   if ((await focused()) !== 'garage') fail(`focus went to ${await focused()} after closing the Garage, expected the Garage button`);
-  // the editor went back to the setup screen's kart step
+  // setup has no kart step: the track step shows no kart and no Garage chip
   await page.click('#title [data-action="quick"]');
   await page.waitForSelector('#setup:not(.hidden)');
-  if (!(await page.$('#setup #kart-editor .kart-picker'))) fail('the kart editor did not return to the setup step');
+  if (await page.$('#setup #kart-editor')) fail('the kart editor is in the setup screen');
+  if (await page.isVisible('#setup .setup-garage')) fail('the Garage chip shows on the track step');
   await page.keyboard.press('Escape');
 
   // Settings (the gear): radio groups, sliders, options; How to play opens on top of it
@@ -613,18 +608,15 @@ async function landscapeMenus() {
   await openSetupTracks(page, 'race', true);
   await fits('track step (Quick race)', '#setup');
   await page.tap(NEXT);
-  await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
-  await fits('kart step', '#setup');
+  await page.waitForSelector('#setup [data-step="difficulty"]:not(.hidden)');
+  await fits('difficulty step', '#setup');
   // Back and the yellow button side by side, the yellow one on the right
   const row = await page.evaluate(() => {
-    const [back, next] = ['back', 'next'].map((a) => document.querySelector(`#setup [data-step="kart"] [data-action="${a}"]`).getBoundingClientRect());
+    const [back, next] = ['back', 'go'].map((a) => document.querySelector(`#setup [data-step="difficulty"] [data-action="${a}"]`).getBoundingClientRect());
     return Math.abs(back.top - next.top) < 2 && back.right <= next.left;
   });
   if (!row) errors.push('landscape: setup buttons are not side by side with the yellow one on the right');
   await page.screenshot({ path: `${out}landscape-setup.png` });
-  await page.tap(NEXT);
-  await page.waitForSelector('#setup [data-step="difficulty"]:not(.hidden)');
-  await fits('difficulty step', '#setup');
   await page.tap(GO);
   await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
   await page.evaluate(() => window.__game.ui.callout('TRIPLE BOOST!', 'big', 3000));
@@ -793,7 +785,6 @@ async function challenge() {
   await openSetupTracks(dee, 'timetrial', true);
   await dee.tap('#setup .setup-tracks .track-card.current');
   await dee.tap(NEXT);
-  await dee.tap(NEXT);
   await dee.waitForSelector('#setup .ghost-pick[aria-pressed="true"]', { timeout: 10000 }).catch(() => fail('Time Trial board did not pick a ghost to race'));
   if (!/Rival bot/.test(await dee.textContent('#lb-ghost-note'))) fail(`ghost note: "${await dee.textContent('#lb-ghost-note')}"`);
   await axeScan(dee, 'setup: time trial with ghosts');
@@ -813,7 +804,6 @@ async function challenge() {
   });
   await openSetupTracks(dee, 'timetrial', true);
   await dee.tap('#setup .setup-tracks .track-card.current');
-  await dee.tap(NEXT);
   await dee.tap(NEXT);
   await dee.waitForSelector('#lb-saved .ghost-pick', { timeout: 10000 }).catch(() => fail('saved ghosts not listed in Time Trial'));
   await axeScan(dee, 'setup: time trial with saved ghosts');
@@ -1148,7 +1138,6 @@ async function allTracksTrial() {
   await page.waitForSelector('#title:not(.hidden)');
   await openSetupTracks(page, 'timetrial');
   await page.click('#setup [data-choice="all"]');
-  await page.click(NEXT);
   await page.click(NEXT);
   if (await page.isVisible('#setup .setup-tracks')) fail('the track picker shows for All tracks');
   await page.waitForFunction(() => /All tracks/.test(document.querySelector('#lb-source').textContent), null, { timeout: 10000 }).catch(() => fail('no All tracks board in setup'));
