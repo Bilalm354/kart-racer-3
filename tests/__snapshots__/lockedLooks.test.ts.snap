@@ -1,0 +1,426 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`locked looks (ask the owner before changing) > DOUBLE / TRIPLE BOOST callouts and pink / purple flames 1`] = `
+{
+  "calls": [
+    "if (ev.level === 2) this.ui.callout('DOUBLE BOOST!', 'big', 900);",
+    "else if (ev.level === 3) this.ui.callout('TRIPLE BOOST!', 'big', 1100);",
+  ],
+  "css": [
+    "#boost-vignette { position: absolute; inset: 0; pointer-events: none; z-index: 5; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 170, 60, 0.45) 100%); transition: opacity 0.25s; }",
+    "#boost-vignette.on { opacity: 1; }",
+    "#boost-vignette[data-level='2'] { background: radial-gradient(ellipse at center, transparent 50%, rgba(255, 79, 163, 0.5) 100%); }",
+    "#boost-vignette[data-level='3'] { background: radial-gradient(ellipse at center, transparent 45%, rgba(181, 123, 255, 0.6) 100%); }",
+    ".touch-btn.item[data-level='2'] { background: radial-gradient(circle, #ff8fc4, #ff4fa3); box-shadow: 0 5px 0 #b8306f; }",
+    ".touch-btn.item[data-level='3'] { background: radial-gradient(circle, #d6b4ff, #8a4dff); box-shadow: 0 5px 0 #5a2bb0; }",
+    ".touch-btn.item.empty[data-level='2'], .touch-btn.item.empty[data-level='3'] { filter: none; opacity: 0.85; }",
+    ".touch-btn.item.chain .item-label { font-size: calc(var(--size) * 0.26); }",
+    ".touch-btn.item.chain, .touch-btn.item.cue { animation: chain-pulse 0.4s ease-in-out infinite alternate; }",
+    ".touch-btn.item.cue.empty { filter: none; opacity: 1; }",
+    "@keyframes chain-pulse from { transform: scale(1); }",
+    "@keyframes chain-pulse to { transform: scale(1.12); }",
+    "body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue { animation: none; outline: 4px solid #fff; }",
+    ".hud-items[data-level='2'] i { box-shadow: 0 0 10px #ff4fa3; }",
+    ".hud-items[data-level='3'] i { box-shadow: 0 0 12px #b57bff; }",
+    "body.reduce-motion #boost-vignette { display: none; }",
+  ],
+  "exhaust": [
+    "export const COMBO_PINK = new Color(0xff4fa3);",
+    "export const COMBO_PURPLE = new Color(0xb57bff);",
+  ],
+  "flameUpdate": "    // Flames
+    const boosting = s.boostPower > 0.05;
+    for (const f of this.flames) {
+      f.visible = boosting;
+      if (boosting) {
+        const flicker = 0.75 + Math.sin(time * 60 + f.position.x * 10) * 0.25;
+        const p = s.boostPower;
+        f.scale.set(0.6 + 0.4 * p, 0.6 + 0.4 * p, flicker * p * (1 + Math.min(1, s.boostTime)));
+      }
+    }
+    // x2 / x3 item combos burn pink / purple; otherwise long boosts run blue
+    this.flameMat.color.setHex(
+      s.boostStrength > 1.3 ? 0xb57bff : s.boostStrength > 1.1 ? 0xff4fa3 : s.boostTime > 0.8 ? 0x7fd8ff : 0xffa23a,
+    );
+
+",
+  "flames": "    // Boost flames
+    this.flameMat = new MeshBasicMaterial({
+      color: 0xffa23a,
+      transparent: true,
+      opacity: 0.9,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+    const flameGeo = new ConeGeometry(0.16, 0.9, 6);
+    flameGeo.rotateX(-Math.PI / 2);
+    flameGeo.translate(0, 0, -0.45);
+    for (const e of this.exhausts) {
+      const f = new Mesh(flameGeo, this.flameMat);
+      f.position.set(e.x, e.y, e.z + 0.2);
+      f.visible = false;
+      this.body.add(f);
+      this.flames.push(f);
+    }
+
+",
+}
+`;
+
+exports[`locked looks (ask the owner before changing) > TAP! bubble 1`] = `
+{
+  "css": [
+    "#touch.brake-pop[data-pop='look'] .touch-btn.tiny, #touch.brake-pop .item-tip { visibility: hidden; }",
+    ".item-tip { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 900; font-size: 0.85rem; font-style: normal; text-shadow: none; white-space: nowrap; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25); opacity: 0; pointer-events: none; transition: opacity 0.15s; }",
+    ".item-tip::after { content: ''; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent; border-top-color: #fff; }",
+    ".item-tip.show { opacity: 1; animation: tip-bob 0.6s ease-in-out infinite alternate; }",
+    "@keyframes tip-bob from { transform: translate(-50%, 0); }",
+    "@keyframes tip-bob to { transform: translate(-50%, -5px); }",
+    "body.reduce-motion .item-tip.show { animation: none; }",
+    ".hud-items .item-tip { left: auto; right: -6px; transform: none; bottom: calc(100% + 6px); }",
+    ".hud-items .item-tip.show { animation: none; }",
+    "body.is-touch .hud-items .item-tip { display: none; }",
+  ],
+  "setItemTip": "  setItemTip(text: string | null) {
+    if (text === this.lastTip) return;
+    this.lastTip = text;
+    for (const el of document.querySelectorAll<HTMLElement>('.item-tip')) {
+      el.textContent = text ?? '';
+      el.classList.toggle('show', !!text);
+    }",
+  "words": [
+    "/** seconds the player has held a stored boost without firing one (for the TAP! bubble) */",
+    "// nudge a player who sits on stored boosts: a TAP! bubble on the button",
+    "const key = this.input.touchActive ? 'TAP!' : 'SHIFT!';",
+    "this.ui.setItemTip(next > 1 ? 'AGAIN!' : this.boostIdle > 3 ? key : null);",
+  ],
+}
+`;
+
+exports[`locked looks (ask the owner before changing) > countdown and GO 1`] = `
+{
+  "callout": "  callout(text: string, kind: 'big' | 'small' | 'warn' = 'big', ms = 900) {
+    const el = $('#callout');
+    el.textContent = text;
+    // long callouts shrink to stay on one line across the screen
+    el.style.setProperty('--len', String(Math.max(text.length, 6)));
+    el.className = '';
+    void el.offsetWidth; // restart the animation
+    el.className = \`pop \${kind === 'big' ? '' : kind === 'warn' ? 'small warn' : 'small'}\`;
+    window.clearTimeout(this.calloutTimer);
+    this.calloutTimer = window.setTimeout(() => {
+      el.textContent = '';
+      el.className = '';
+    }, ms);
+  }
+
+",
+  "calls": [
+    "this.ui.callout(String(e.value), 'big', 900);",
+    "this.ui.callout('GO!', 'big', 800);",
+  ],
+  "css": [
+    "#callout { position: absolute; top: 34%; left: 0; right: 0; text-align: center; pointer-events: none; z-index: 12; font-size: min(clamp(40px, min(14vw, 18vh), 140px), calc(90vw / (var(--len, 8) * 0.64))); white-space: nowrap; font-weight: 900; font-style: italic; color: var(--sun); text-shadow: 0 6px 0 var(--ink), 0 12px 30px rgba(0, 0, 0, 0.3); }",
+    "#callout.pop { animation: callout 0.9s ease forwards; }",
+    "#callout.small { font-size: min(clamp(30px, min(7vw, 11vh), 64px), calc(90vw / (var(--len, 8) * 0.64))); color: #fff; }",
+    "#callout.warn { color: var(--red); }",
+    "@keyframes callout 0% { transform: scale(2.2); opacity: 0; }",
+    "@keyframes callout 20% { transform: scale(1); opacity: 1; }",
+    "@keyframes callout 80% { transform: scale(1); opacity: 1; }",
+    "@keyframes callout 100% { transform: scale(0.8); opacity: 0; }",
+    "body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !important; }",
+    "@keyframes callout-fade 0%, 85% { opacity: 1; }",
+    "@keyframes callout-fade 100% { opacity: 0; }",
+    "@media (max-height: 500px) and (orientation: landscape) #callout { top: 18%; }",
+  ],
+}
+`;
+
+exports[`locked looks (ask the owner before changing) > drift sparks, tyre lines and boost flames on the kart 1`] = `
+{
+  "colours": "export const DRIFT_COLORS = [
+  new Color(0xfff4d6), // level 0: pale smoke
+  new Color(0x46b4ff), // blue
+  new Color(0xffa02e), // orange
+  new Color(0xd36bff), // purple
+] as const;
+
+",
+  "effects": "import { Color, type Vector3 } from 'three';
+import { COMBO_PINK, COMBO_PURPLE, DRIFT_COLORS, type ParticleSystem, type SkidMarks } from './effects';
+import type { KartModel } from './kartModel';
+import type { KartState } from '../sim/kartPhysics';
+import type { Racer } from '../sim/raceSim';
+import type { TrackDef } from '../track/tracks';
+
+export interface RaceEffectsHost {
+  /** where the camera is: far karts and boxes get no particles */
+  cameraPosition(): Vector3;
+  /** the track being raced (road width, dust colour) */
+  trackDef(): TrackDef;
+  /** boost boxes of the current race */
+  boxes(): readonly { x: number; z: number }[];
+}
+
+const STALL_SMOKE = new Color(0x55585f);
+const CONFETTI = [0xffd23f, 0xff4d4d, 0x46b4ff, 0x36c275, 0xd36bff, 0xffffff].map((c) => new Color(c));
+
+/** Sparks, smoke, tyre marks and confetti drawn from the karts' state. Looks only, nothing here touches the sim. */
+export class RaceEffects {
+  private readonly dust = new Color();
+
+  constructor(
+    private readonly sparks: ParticleSystem,
+    private readonly smoke: ParticleSystem,
+    private readonly skids: SkidMarks,
+    private readonly host: RaceEffectsHost,
+  ) {}
+
+  emitEffects(racer: Racer, v: KartState, model: KartModel, dt: number) {
+    // Skip particles for karts far from the camera; they'd be a few pixels.
+    const cam = this.host.cameraPosition();
+    const far = Math.hypot(v.x - cam.x, v.z - cam.z) > 90;
+    const angle = v.yaw - model.driftAngle;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const toWorld = (lx: number, ly: number, lz: number) => ({
+      x: v.x + lx * cos + lz * sin,
+      y: v.y + ly,
+      z: v.z - lx * sin + lz * cos,
+    });
+    const speed = Math.hypot(v.vx, v.vz);
+    const back = { x: -Math.sin(v.yaw), z: -Math.cos(v.yaw) };
+    const r = Math.random;
+
+    // Drift sparks + tyre marks
+    const drifting = v.driftDir !== 0 && v.grounded;
+    model.rearWheels.forEach((w, i) => {
+      const p = toWorld(w.x, 0.1, w.z);
+      this.skids.add(racer.index * 2 + i, drifting ? p : null);
+      if (!drifting || far) return;
+      const count = Math.round((v.driftLevel > 0 ? 70 : 35) * dt + r() * 0.6);
+      for (let n = 0; n < count; n++) {
+        const vx = back.x * (2 + r() * 3) + (r() - 0.5) * 3;
+        const vz = back.z * (2 + r() * 3) + (r() - 0.5) * 3;
+        if (v.driftLevel > 0) {
+          this.sparks.emit(p.x, p.y + 0.1, p.z, vx, 2 + r() * 3, vz, DRIFT_COLORS[v.driftLevel], 0.22 + r() * 0.12, 0.25 + r() * 0.2);
+        } else {
+          this.smoke.emit(p.x, p.y + 0.2, p.z, vx * 0.4, 0.6 + r(), vz * 0.4, DRIFT_COLORS[0], 0.7 + r() * 0.5, 0.5 + r() * 0.3);
+        }
+      }
+    });
+    if (far) return;
+
+    // Stalled engine: puffs of dark smoke
+    if (v.stallTime > 0) {
+      for (const e of model.exhausts) {
+        if (r() > dt * 14) continue;
+        const p = toWorld(e.x, e.y, e.z - 0.3);
+        this.smoke.emit(p.x, p.y, p.z, back.x * 1.5 + (r() - 0.5), 1 + r(), back.z * 1.5 + (r() - 0.5), STALL_SMOKE, 0.6 + r() * 0.4, 0.7);
+      }
+    }
+
+    // Boost exhaust
+    if (v.boostPower > 0.1) {
+      // x2 / x3 item combos burn pink / purple
+      const color = v.boostStrength > 1.3 ? COMBO_PURPLE : v.boostStrength > 1.1 ? COMBO_PINK : v.boostTime > 0.8 ? DRIFT_COLORS[1] : DRIFT_COLORS[2];
+      for (const e of model.exhausts) {
+        const p = toWorld(e.x, e.y, e.z - 0.6);
+        for (let n = 0; n < 2; n++) {
+          this.sparks.emit(
+            p.x, p.y, p.z,
+            back.x * 6 + (r() - 0.5), (r() - 0.2) * 1.5, back.z * 6 + (r() - 0.5),
+            color, 0.35 + r() * 0.2, 0.18 + r() * 0.1,
+          );
+        }
+      }
+    }
+
+    // Dust off the road
+    const def = this.host.trackDef();
+    if (Math.abs(racer.proj.lateral) > def.width / 2 + 0.6 && speed > 4) {
+      const dust = this.dust.setHex(def.palette.dust ?? 0xb9a77a);
+      for (const w of model.rearWheels) {
+        if (r() > speed * dt * 1.2) continue;
+        const p = toWorld(w.x, 0.15, w.z);
+        this.smoke.emit(p.x, p.y, p.z, back.x * 2 + (r() - 0.5), 0.8 + r(), back.z * 2 + (r() - 0.5), dust, 0.9 + r() * 0.5, 0.6);
+      }
+    }
+  }
+
+  /** A pop of colour where a boost box was taken. */
+  boxBurst(i: number) {
+    const b = this.host.boxes()[i];
+    if (!b) return;
+    const cam = this.host.cameraPosition();
+    if (Math.hypot(b.x - cam.x, b.z - cam.z) > 120) return;
+    const r = Math.random;
+    for (let n = 0; n < 40; n++) {
+      const a = r() * Math.PI * 2;
+      const c = CONFETTI[n % CONFETTI.length]!;
+      this.sparks.emit(b.x, 1.3, b.z, Math.cos(a) * (3 + r() * 5), 2 + r() * 5, Math.sin(a) * (3 + r() * 5), c, 0.3 + r() * 0.2, 0.4 + r() * 0.3);
+    }
+  }
+
+  /** Confetti fountain over the kart for a podium finish (the caller counts its time down). */
+  confetti(v: KartState, dt: number) {
+    const r = Math.random;
+    const count = Math.round(140 * dt + r());
+    for (let i = 0; i < count; i++) {
+      const c = CONFETTI[Math.floor(r() * CONFETTI.length)]!;
+      const a = r() * Math.PI * 2;
+      this.sparks.emit(v.x, v.y + 2, v.z, Math.cos(a) * (2 + r() * 4), 7 + r() * 6, Math.sin(a) * (2 + r() * 4), c, 0.35 + r() * 0.2, 1.2 + r() * 0.6);
+    }
+  }
+}
+",
+}
+`;
+
+exports[`locked looks (ask the owner before changing) > title screen 1`] = `
+{
+  "css": [
+    ".logo { font-size: clamp(44px, 9vw, 96px); font-weight: 900; font-style: italic; letter-spacing: -0.04em; line-height: 0.9; color: var(--sun); text-shadow: 0 4px 0 #e0a800, 0 8px 0 var(--ink), 0 12px 24px rgba(0, 0, 0, 0.25); transform: rotate(-4deg); }",
+    ".logo span { color: #fff; margin-left: 0.15em; text-shadow: 0 4px 0 #c9d4e8, 0 8px 0 var(--ink), 0 12px 24px rgba(0, 0, 0, 0.25); }",
+    ".logo.small { font-size: 44px; }",
+    "h1.logo { margin: 0; }",
+    ".logo b { display: inline-block; margin-left: 0.12em; padding: 0 0.16em; font-size: 0.8em; color: var(--ink); background: var(--sun); border-radius: 0.14em; text-shadow: none; box-shadow: 0 0.05em 0 #e0a800, 0 0.09em 0 var(--ink), 0 0.14em 0.25em rgba(0, 0, 0, 0.25); transform: rotate(8deg) translateY(-0.08em); }",
+    "#title { background: radial-gradient(ellipse at center, rgba(31, 42, 68, 0) 30%, rgba(31, 42, 68, 0.45) 100%); }",
+    ".title-card { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; max-width: 100%; }",
+    ".title-main { display: flex; flex-direction: column; align-items: center; gap: 16px; }",
+    ".title-main.hidden { display: none; }",
+    ".title-main { padding: 18px 22px; border-radius: 24px; background: rgba(31, 42, 68, 0.5); border: 2px solid rgba(255, 255, 255, 0.18); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.25); }",
+    "@media (pointer: fine) .title-main { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(31, 42, 68, 0.4); }",
+    ".mode-cards { display: flex; flex-direction: column; gap: 12px; width: min(380px, 84vw); }",
+    ".mode-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 18px; border: 0; border-radius: 18px; background: #fff; color: var(--ink); text-align: left; font: inherit; box-shadow: 0 5px 0 #c9cfdb, 0 10px 20px rgba(0, 0, 0, 0.15); transition: transform 0.12s ease, box-shadow 0.12s ease; }",
+    ".mode-card b { font-size: 1.35rem; font-weight: 900; font-style: italic; }",
+    ".mode-card span { font-size: 0.9rem; font-weight: 700; color: var(--ink-2); line-height: 1.25; }",
+    ".mode-card.primary { background: var(--sun); box-shadow: 0 5px 0 #d69e00, 0 10px 20px rgba(0, 0, 0, 0.15); }",
+    ".mode-card.primary span { color: var(--ink); }",
+    ".mode-card:hover { transform: translateY(-2px); }",
+    ".mode-card:active { transform: translateY(4px); box-shadow: 0 1px 0 #c9cfdb; }",
+    ".mode-card:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }",
+    ".mode-card.daily-card { padding-right: 104px; min-height: 100px; justify-content: center; }",
+    ".mode-card .daily-map { position: absolute; right: 12px; top: 50%; width: 84px; height: 84px; transform: translateY(-50%); }",
+    ".mode-card .daily-map svg { width: 100%; height: 100%; display: block; }",
+    ".start-here { position: absolute; top: -10px; right: 12px; padding: 2px 10px; border-radius: 999px; background: var(--ink); color: #fff; font-style: normal; font-weight: 900; font-size: 0.8rem; animation: bob 0.9s ease-in-out infinite alternate; }",
+    "@keyframes bob to { transform: translateY(-3px); }",
+    ".start-here.hidden { display: none; }",
+    ".title-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }",
+    ".title-corner { position: absolute; top: calc(12px + var(--safe-top)); right: calc(14px + var(--safe-right)); display: flex; gap: 10px; }",
+    ".title-corner .icon-btn { height: 48px; width: 48px; }",
+    ".title-head { display: flex; flex-direction: column; align-items: center; }",
+    ".setup-diff .mode-card { width: 100%; }",
+    ".setup-diff .mode-card[aria-checked='true'] { background: var(--sun); box-shadow: 0 0 0 3px var(--ink), 0 5px 0 #d69e00, 0 10px 20px rgba(0, 0, 0, 0.15); }",
+    ".setup-diff .mode-card[aria-checked='true'] span { color: var(--ink); }",
+    ".tagline { margin: 6px 0 0; padding: 3px 14px; border-radius: 999px; background: rgba(31, 42, 68, 0.5); font-weight: 900; font-size: 1.2rem; text-shadow: 0 2px 0 var(--ink); }",
+    ".credit { position: absolute; bottom: calc(10px + var(--safe-bottom)); right: calc(14px + var(--safe-right)); color: rgba(255, 255, 255, 0.85); font-size: 0.8rem; font-weight: 700; text-decoration: none; }",
+    "@media (orientation: portrait) and (pointer: coarse) .credit { display: none; }",
+    "@media (max-height: 500px) and (orientation: landscape) .title-card { gap: 8px; }",
+    "@media (max-height: 500px) and (orientation: landscape) .title-card { flex-direction: row; gap: 22px; margin-top: 30px; }",
+    "@media (max-height: 500px) and (orientation: landscape) .mode-card { padding: 8px 14px; }",
+    "@media (max-height: 500px) and (orientation: landscape) .mode-card b { font-size: 1.1rem; }",
+    "@media (max-height: 500px) and (orientation: landscape) .mode-cards { gap: 8px; }",
+    "@media (max-height: 500px) and (orientation: landscape) .mode-card.daily-card { min-height: 0; padding-right: 70px; }",
+    "@media (max-height: 500px) and (orientation: landscape) .mode-card .daily-map { width: 52px; height: 52px; }",
+    "@media (max-height: 500px) and (orientation: landscape) .logo { font-size: 44px; }",
+    "@media (max-height: 500px) and (orientation: landscape) .tagline { font-size: 1rem; margin: 0; }",
+    "@media (max-height: 500px) .logo { font-size: 48px; }",
+    "@media (max-height: 500px) .title-card { gap: 10px; }",
+    "#live .live-modes .mode-card { width: 100%; }",
+    "#live .live-modes .mode-card[aria-checked='true'] { background: var(--sun); box-shadow: 0 0 0 3px var(--ink), 0 5px 0 #d69e00, 0 10px 20px rgba(0, 0, 0, 0.15); }",
+    "#live .live-modes .mode-card[aria-checked='true'] span { color: var(--ink); }",
+    ".title-card:has(.beaten:not(.hidden)) .tagline { display: none; }",
+    "@media (max-height: 760px) .title-card:has(.beaten:not(.hidden)) .title-head { display: none; }",
+    "@media (max-height: 500px) and (orientation: landscape) #live .live-modes .mode-card { padding: 8px 14px; }",
+  ],
+  "html": [
+    "<div id="title" class="screen hidden">",
+    "<div class="title-card">",
+    "<div class="title-head">",
+    "<h1 class="logo" aria-label="Kart Racer 3">KART<span>RACER</span><b>3</b></h1>",
+    "<p class="tagline">Drift. Boost. Beat the pack.</p>",
+    "</div>",
+    "<div class="title-main">",
+    "<div id="beaten" class="beaten hidden" role="status">",
+    "<p id="beaten-text"></p>",
+    "<div class="beaten-actions">",
+    "<button class="btn primary" data-action="beaten-race">Race back</button>",
+    "<button class="btn" data-action="beaten-share">Share</button>",
+    "</div>",
+    "<button class="beaten-close" data-action="beaten-close" aria-label="Dismiss">×</button>",
+    "</div>",
+    "<div class="mode-cards">",
+    "<button class="mode-card primary daily-card" data-action="daily"><span id="title-daily-map" class="daily-map"></span><b>Daily track</b><span id="title-daily-note">A new track every day. Set the fastest lap.</span><em class="start-here hidden">Start here</em></button>",
+    "<button class="mode-card" data-action="quick"><b>Quick race</b><span>Race 3 CPU karts on any track.</span></button>",
+    "<button class="mode-card" data-action="trial"><b>Time Trial</b><span>Just you and the clock, 3 laps. Beat the board.</span></button>",
+    "<button class="mode-card" data-action="live-open"><b>Play a friend online</b><span>Send a link, race live, each on your own device.</span></button>",
+    "</div>",
+    "<div class="title-links">",
+    "<button class="link-btn" data-action="code">Got a code?</button>",
+    "<button class="link-btn install-link hidden" data-action="install"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>Install app</button>",
+    "</div>",
+    "</div>",
+    "</div>",
+    "<div class="title-corner">",
+    "<button class="icon-btn garage-btn" data-action="garage" aria-label="Garage"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="kart-body" d="M3 15.5l1.6-4.2c.3-.8 1-1.3 1.9-1.3h4.1l1.6-2.5h3.1l-.9 2.5h2.9c.9 0 1.7.6 1.9 1.5l.8 4z"/><circle cx="7" cy="16.5" r="2.4"/><circle cx="17.5" cy="16.5" r="2.4"/></svg></button>",
+    "<button class="icon-btn gear" data-action="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>",
+    "<button class="icon-btn mute-btn title-mute" data-action="mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l6 6M22 9l-6 6"/></svg></button>",
+    "</div>",
+    "<a class="credit" href="https://github.com/" id="source-link" target="_blank" rel="noopener">Made with three.js · view source</a>",
+    "</div>",
+  ],
+}
+`;
+
+exports[`locked looks (ask the owner before changing) > track cards 1`] = `
+{
+  "build": "      b.className = 'track-card';
+      b.setAttribute('role', 'radio');
+      b.dataset.track = t.id;
+      b.style.setProperty('--ground', '#' + t.palette.grass.toString(16).padStart(6, '0'));
+      b.innerHTML = \`\${miniMap(t)}<span></span>\`;
+      b.querySelector('span')!.textContent = t.name;
+",
+  "css": [
+    ".setup-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 420px; margin: 14px auto 0; }",
+    "#setup .setup-tracks .track-card { width: auto; padding: 12px 8px 10px; gap: 6px; font-size: 1.05rem; transform: none; }",
+    "#setup .setup-tracks .track-card svg { width: min(120px, 28vw); height: min(120px, 28vw); }",
+    "#setup .setup-tracks .track-card:active, #setup .setup-tile:active { transform: scale(0.97); }",
+    "#setup .setup-tracks .track-card, .setup-tile { border-color: rgba(255, 255, 255, 0.45); position: relative; }",
+    "#setup .setup-tracks .track-card[aria-checked='true'], .setup-tile[aria-checked='true'] { border-color: var(--sun); box-shadow: 0 0 0 3px var(--sun), 0 6px 14px rgba(0, 0, 0, 0.25); }",
+    "#setup .setup-tracks .track-card[aria-checked='true']::after, .setup-tile[aria-checked='true']::after { content: '✓'; position: absolute; top: -10px; right: -10px; width: 26px; height: 26px; border-radius: 50%; background: var(--sun); color: var(--ink); text-shadow: none; font-size: 0.95rem; line-height: 26px; text-align: center; }",
+    ".track-card { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 112px; padding: 8px 6px 6px; border: 3px solid rgba(255, 255, 255, 0.7); border-radius: 16px; background: color-mix(in srgb, var(--ground) 38%, #1f2a44); color: #fff; font-weight: 900; font-size: 0.85rem; text-shadow: 0 2px 0 var(--ink); }",
+    ".track-card svg { width: 64px; height: 64px; }",
+    ".track-card[aria-checked='true'] { border-color: var(--sun); transform: scale(1.06); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25); }",
+    ".track-card:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }",
+    "@media (max-height: 500px) .track-card { width: 84px; padding: 4px; font-size: 0.75rem; }",
+    "@media (max-height: 500px) .track-card svg { width: 40px; height: 40px; }",
+    ".ch-tracks .track-card { color: #fff; }",
+    "#live [data-view='track'] .track-card { width: auto; transform: none; }",
+    "#live [data-view='track'] .track-card[aria-checked='true'] { box-shadow: 0 0 0 3px var(--sun), 0 4px 0 rgba(0, 0, 0, 0.25); }",
+    "@media (max-height: 500px) and (orientation: landscape) #setup .setup-tracks { grid-template-columns: repeat(4, 1fr); max-width: none; gap: 10px; margin-top: 10px; }",
+    "@media (max-height: 500px) and (orientation: landscape) #setup .setup-tracks .track-card { padding: 6px 4px; gap: 2px; font-size: 0.85rem; }",
+    "@media (max-height: 500px) and (orientation: landscape) #setup .setup-tracks .track-card svg { width: min(64px, 15vh); height: min(64px, 15vh); }",
+    "@media (max-height: 360px) and (orientation: landscape) #setup .setup-tracks, .setup-more { margin-top: 6px; }",
+  ],
+  "miniMap": "export function miniMap(def: TrackDef, bold = false): string {
+  const path = new TrackPath(def, 6);
+  const xs = path.samples.map((p) => -p.x);
+  const zs = path.samples.map((p) => -p.z);
+  const w = Math.max(...xs) - Math.min(...xs);
+  const h = Math.max(...zs) - Math.min(...zs);
+  const size = Math.max(w, h);
+  // centred in its square
+  const minX = Math.min(...xs) - (size - w) / 2;
+  const minZ = Math.min(...zs) - (size - h) / 2;
+  const pad = size * 0.08;
+  const d = xs.map((x, i) => \`\${i ? 'L' : 'M'}\${(x - minX + pad).toFixed(1)},\${(zs[i]! - minZ + pad).toFixed(1)}\`).join('') + 'Z';
+  const s = path.frameAt(def.startAt * path.length);
+  const vb = size + pad * 2;
+  return \`<svg viewBox="0 0 \${vb.toFixed(0)} \${vb.toFixed(0)}" aria-hidden="true"><path d="\${d}" fill="none" stroke="#2b2f3a" stroke-width="\${(bold ? size / 11 : def.width * 1.1).toFixed(0)}" stroke-linejoin="round"/><path d="\${d}" fill="none" stroke="#fff" stroke-width="\${(size / 90).toFixed(1)}" stroke-dasharray="\${(size / 30).toFixed(0)} \${(size / 30).toFixed(0)}"/><circle cx="\${(-s.x - minX + pad).toFixed(1)}" cy="\${(-s.z - minZ + pad).toFixed(1)}" r="\${(bold ? size / 14 : def.width * 0.7).toFixed(0)}" fill="#ffd23f"\${bold ? \` stroke="#2b2f3a" stroke-width="\${(size / 60).toFixed(1)}"\` : ''}/></svg>\`;
+}
+
+",
+}
+`;

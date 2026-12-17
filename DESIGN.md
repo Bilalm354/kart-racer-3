@@ -41,6 +41,15 @@ Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything o
 - **Speedometer (`.speed`, `#hud-speed`)**: big italic weight-900 number with a small upright "km/h". **The owner loves it: don't change its styling (font, size, weight, italic, shadow, colour, unit) without asking first.**
 - **Badges/tags**: small pills; the "Start here" tag bobs.
 
+## Locked looks
+
+The owner loves these as they are. **Don't change how they look without asking first**; tests fail if you do:
+
+- Speedometer number: `tests/speedometer.test.ts`.
+- Countdown + GO, DOUBLE / TRIPLE BOOST! callouts with the pink / purple flames, vignette and button, the TAP! / AGAIN! bubble, drift sparks + tyre lines + boost flames on the kart (`render/raceEffects.ts`), the title screen (logo, tagline, mode cards, corner) and the track cards (`miniMap`): `tests/lockedLooks.test.ts`.
+
+Once the owner agrees to a change, update the expected values (`npx vitest run tests/lockedLooks.test.ts -u` for the snapshots) in the same commit.
+
 ## 3D
 
 - Low-poly, made of primitives in code, no textures or model files. Scenery is `flatShading`; colours come from each track's `palette` (sky, ground, light) in `track/tracks.ts`.
