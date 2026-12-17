@@ -855,9 +855,12 @@ export function miniMap(def: TrackDef, bold = false): string {
   const path = new TrackPath(def, 6);
   const xs = path.samples.map((p) => -p.x);
   const zs = path.samples.map((p) => -p.z);
-  const minX = Math.min(...xs);
-  const minZ = Math.min(...zs);
-  const size = Math.max(Math.max(...xs) - minX, Math.max(...zs) - minZ);
+  const w = Math.max(...xs) - Math.min(...xs);
+  const h = Math.max(...zs) - Math.min(...zs);
+  const size = Math.max(w, h);
+  // centred in its square
+  const minX = Math.min(...xs) - (size - w) / 2;
+  const minZ = Math.min(...zs) - (size - h) / 2;
   const pad = size * 0.08;
   const d = xs.map((x, i) => `${i ? 'L' : 'M'}${(x - minX + pad).toFixed(1)},${(zs[i]! - minZ + pad).toFixed(1)}`).join('') + 'Z';
   const s = path.frameAt(def.startAt * path.length);

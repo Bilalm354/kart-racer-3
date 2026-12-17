@@ -578,20 +578,26 @@ async function landscapeMenus() {
   await page.tap('#title [data-action="garage"]'); await fits('Garage', '#garage'); await close();
   await page.tap('#title [data-action="live-open"]'); await fits('online home', '#live'); await close();
   await page.waitForTimeout(250);
+  await openSetupTracks(page, 'trial', true);
+  await fits('track step (Time Trial)', '#setup');
+  await close();
+  await page.waitForTimeout(250);
   await openSetupTracks(page, 'race', true);
-  await fits('track step (AI karts)', '#setup');
-  await page.tap('#setup [data-setup-mode="timetrial"]'); await fits('track step (Time Trial)', '#setup');
-  await page.tap('#setup [data-action="back"]'); await fits('kart step', '#setup');
+  await fits('track step (Quick race)', '#setup');
+  await page.tap(NEXT);
+  await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
+  await fits('kart step', '#setup');
   // Back and the yellow button side by side, the yellow one on the right
   const row = await page.evaluate(() => {
-    const [back, next] = ['close', 'next'].map((a) => document.querySelector(`#setup [data-step="kart"] [data-action="${a}"]`).getBoundingClientRect());
+    const [back, next] = ['back', 'next'].map((a) => document.querySelector(`#setup [data-step="kart"] [data-action="${a}"]`).getBoundingClientRect());
     return Math.abs(back.top - next.top) < 2 && back.right <= next.left;
   });
   if (!row) errors.push('landscape: setup buttons are not side by side with the yellow one on the right');
   await page.screenshot({ path: `${out}landscape-setup.png` });
-  await page.tap('#setup [data-action="next"]');
-  await page.tap('#setup [data-setup-mode="race"]');
-  await page.tap('#setup [data-action="play"]');
+  await page.tap(NEXT);
+  await page.waitForSelector('#setup [data-step="difficulty"]:not(.hidden)');
+  await fits('difficulty step', '#setup');
+  await page.tap(GO);
   await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
   await page.evaluate(() => window.__game.ui.callout('TRIPLE BOOST!', 'big', 3000));
   await page.waitForTimeout(400);
