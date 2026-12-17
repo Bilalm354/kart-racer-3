@@ -233,7 +233,7 @@ export class SetupFlow {
     // the Garage chip: on the last step only, never a step of its own
     $('#setup .setup-garage').classList.toggle('hidden', step === 'track');
     if (step === 'board') this.host.showBoard();
-    else $('#setup').classList.remove('day-swipe', 'day-nudge');
+    else $('#setup').classList.remove('day-swipe');
     if (this.isOpen) this.focusStep();
   }
 
