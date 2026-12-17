@@ -64,6 +64,7 @@ export class DailyFlow {
     $<HTMLSelectElement>('#daily-day').addEventListener('change', (e) => {
       const date = (e.target as HTMLSelectElement).value;
       this.host.selectTrack(dailyId(date));
+      this.renderBoard(dailyId(date));
       this.host.showBoard();
     });
   }
