@@ -40,6 +40,12 @@ class MemoryScoreDb implements Db {
   async insert(r: Parameters<Db['insert']>[0]) {
     this.rows.push({ ...r, replay: r.replay, id: this.rows.length + 1, createdAt: new Date().toISOString(), at: Date.now() });
   }
+  async rename(trackId: string, ruleset: string, from: string, to: string, ipHash: string, replay: unknown) {
+    for (const r of this.rows) {
+      const same = r.ipHash === ipHash || JSON.stringify(r.replay) === JSON.stringify(replay);
+      if (r.trackId === trackId && r.ruleset === ruleset && r.name === from && same) r.name = to;
+    }
+  }
   async run(id: number) {
     return this.rows.find((r) => r.id === id) ?? null;
   }

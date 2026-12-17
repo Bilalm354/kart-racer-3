@@ -29,6 +29,7 @@ const errors = [];
 /** The setup screen's visible step's Next / Play (every step has its own). */
 const NEXT = '#setup .setup-step:not(.hidden) [data-action="next"]';
 const GO = '#setup .setup-step:not(.hidden) [data-action="go"]';
+const BACK = '#setup .setup-step:not(.hidden) [data-action="back"]';
 
 /**
  * Title card (Quick race / Time Trial) → track step: tap selects, Next → kart step, Next →
@@ -110,6 +111,9 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
     if (mode === 'race') {
       const rows = await page.locator('#results-standings li').count();
       if (rows !== 4) errors.push(`${name}: results show ${rows} racers, expected 4`);
+      // CPU times are filled in at once (re-run in the background), nobody left "racing…"
+      await page.waitForFunction(() => ![...document.querySelectorAll('#results-standings li')].some((l) => /racing/.test(l.textContent)), null, { timeout: 5000 })
+        .catch(() => errors.push(`${name}: CPU times not filled in on the results`));
       if (!(await page.isVisible('#results-podium'))) errors.push(`${name}: no podium`);
     }
     // a race's total goes on the board too, checked by the same verifier as the server
@@ -410,8 +414,15 @@ async function keyboardAndA11y() {
 
   // Time Trial (its own title card): track, kart, then the track's leaderboard
   await openSetupTracks(page, 'timetrial');
-  if (await page.isVisible('#setup .setup-daily-row')) fail('Time Trial shows the Daily row');
-  await page.click('#setup .setup-tracks .track-card.current');
+  // the Daily row is here too: today's daily goes to its 1-lap board with the day's map
+  if (await page.isHidden('#setup .setup-daily-row')) fail('Time Trial hides the Daily row');
+  await page.click('#setup [data-choice="daily"]');
+  await page.click(NEXT);
+  await page.click(NEXT);
+  await page.waitForSelector('#daily-extras:not(.hidden)');
+  await page.click(BACK);
+  await page.click(BACK);
+  await page.click('#setup .setup-tracks .track-card');
   await page.click(NEXT);
   await page.click(NEXT);
   await page.waitForSelector('#lb-list li');

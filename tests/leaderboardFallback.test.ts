@@ -126,4 +126,13 @@ describe('board right after a post', () => {
     const later = Date.now() + RECENT_POST_MS + 1000;
     expect(withRecentPost(sorted(), { mode: 'tt', name: 'Bilal', totalMs: 33_400, bestLapMs: 33_400, at: Date.now() }, 10, later)).toEqual(sorted());
   });
+
+  it('hides the auto name a named post took over, even from a cached board', () => {
+    const cached = [
+      { mode: 'tt' as const, name: 'Racer 7851', totalMs: 38_050, bestLapMs: 38_050, createdAt: '' },
+      { mode: 'tt' as const, name: 'Ada', totalMs: 39_000, bestLapMs: 39_000, createdAt: '' },
+    ];
+    const out = withRecentPost(cached, { mode: 'tt', name: 'Test', totalMs: 38_050, bestLapMs: 38_050, at: Date.now(), was: 'Racer 7851' }, 10);
+    expect(out.map((e) => e.name)).toEqual(['Test', 'Ada']);
+  });
 });
