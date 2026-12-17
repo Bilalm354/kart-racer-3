@@ -143,6 +143,14 @@ body.muted .slider-row input[type='range'] { opacity: 0.5; }
   .settings-grid { grid-template-columns: 1fr 1fr; align-items: start; }
   #settings h3 { margin-top: 4px; }
 }
+/* wide screens: two columns, nothing to scroll; the bottom bar is one row with Done on the right */
+@media (min-width: 760px) {
+  #settings .panel { width: min(760px, 100%); }
+  .settings-grid { grid-template-columns: 1fr 1fr; align-items: start; }
+  #app #settings .setup-buttons { flex-direction: row; align-items: stretch; }
+  #app #settings .settings-help { flex: 2 1 0; }
+  #app #settings .setup-buttons > .btn.primary { flex: 1 1 0; width: auto; order: 1; }
+}
 .setting-note { font-size: 0.85rem; opacity: 0.8; margin: 6px 0 0; min-height: 1.2em; }
 #pause .menu-row { justify-content: center; margin-top: 6px; }
 .touch-only-inline, .desktop-only-inline { display: none; }
@@ -287,7 +295,6 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   .setup-buttons .btn { padding-left: 0.9em; padding-right: 0.9em; }
 }
 #settings .chip:not([aria-pressed='true']), .kart-editor .chip:not([aria-pressed='true']) { background: var(--ink-2); border-color: var(--ink-2); color: #fff; }
-.settings-help .btn { flex: 0 0 auto; }
 /* setup screen between the title and a race */
 /* every step the same size: the track grid's */
 #setup .panel { width: min(480px, 100%); min-height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
@@ -358,7 +365,12 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .setup-board .pb { text-shadow: none; margin: 0 0 4px; }
 .setup-board .lb { max-width: 380px; margin: 0 auto; }
 .setup-buttons { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
-.settings-help { justify-content: center; margin-top: 12px; }
+/* How to play and Free drive: two small buttons side by side in the bottom bar, beside Done on wide screens */
+#app #settings .settings-help { flex-direction: row; gap: 10px; margin: 0; order: 0; }
+#app #settings .settings-help .btn { flex: 1 1 0; width: auto; }
+/* the bar sits on the panel's bottom edge, so nothing scrolls into view under it */
+#app #settings .panel { padding-bottom: 0; }
+#app #settings .setup-buttons { padding-bottom: 14px; }
 .menu-row { display: flex; gap: 10px; }
 .menu-row .btn { flex: 1; }
 .btn.small { font-size: 0.95rem; padding: 0.6em 1em; }
@@ -1174,25 +1186,30 @@ body.reduce-motion .beaten { animation: none; }
 
   /* Settings: tighter, Done pinned at the bottom */
   #settings .name-note, #settings .brake-note { display: none; }
-  /* two balanced columns: name + sound, then touch + game */
-  #app #settings .settings-grid { display: block; columns: 2; column-gap: 28px; }
-  #settings .settings-grid > section { break-inside: avoid; }
+  /* name over sound on the left; touch over game on the right, wider so the chips sit three to a row */
+  #app #settings .settings-grid {
+    grid-template-columns: 4fr 5fr; grid-template-areas: 'name touch' 'sound game'; gap: 2px 24px; align-items: start;
+  }
+  #settings .settings-grid > section:nth-child(1) { grid-area: name; }
+  #settings .settings-grid > section:nth-child(2) { grid-area: sound; }
+  #settings .settings-grid > section:nth-child(3) { grid-area: touch; }
+  #settings .settings-grid > section:nth-child(4) { grid-area: game; }
+  #settings .segmented button { white-space: nowrap; }
   #settings .sound-settings { gap: 2px; margin: 4px auto 0; }
   #settings .slider-row input[type='range'] { height: 24px; }
   #settings .field input { padding-top: 0.35em; padding-bottom: 0.35em; }
   #settings #steer-note { display: none; }
   #settings .toggles { gap: 6px; }
   #settings .toggles .chip { font-size: 0.78rem; padding: 3px 8px; }
-  #app #settings .settings-help { margin-top: 6px; }
   #app #settings h3 { margin: 2px 0 2px; font-size: 1.05rem; }
   #settings .setting-note { font-size: 0.8rem; margin-top: 4px; }
-  #settings .settings-help { margin-top: 8px; }
-  #settings .settings-help .btn { font-size: 0.9rem; padding: 0.35em 1em; }
-  /* How to play and Free drive side by side */
-  #app #settings .settings-help { flex-direction: row; }
-  #app #settings .settings-help .btn { flex: 1 1 0; }
-  #app #settings .setup-buttons .btn { flex: 0 1 320px; }
-  #settings .setup-buttons { justify-content: center; }
+  /* one row: How to play, Free drive, then Done on the right */
+  #app #settings .setup-buttons { flex-wrap: nowrap; }
+  #app #settings .settings-help { flex: 2 1 0; }
+  #app #settings .setup-buttons > .btn.primary { flex: 1 1 0; }
+  #app #settings .settings-help .btn { font-size: 0.95rem; }
+  /* nothing scrolls under the bar here, so no fade over the last slider */
+  #settings .setup-buttons::before { display: none; }
 }
 /* the shortest phones on their side (iPhone SE, Pixel 5): a little tighter still */
 @media (max-height: 360px) and (orientation: landscape) {
@@ -1205,4 +1222,8 @@ body.reduce-motion .beaten { animation: none; }
   #setup .setup-tracks, .setup-more { margin-top: 6px; }
   .setup-tile { padding: 4px; }
   #live .live-sub { display: none; }
+  #settings .toggles { gap: 4px; }
+  #settings .toggles .chip { font-size: 0.72rem; padding: 2px 7px; }
+  #settings .sound-settings { gap: 0; }
+  #settings .segmented button { padding-top: 0.3em; padding-bottom: 0.3em; }
 }

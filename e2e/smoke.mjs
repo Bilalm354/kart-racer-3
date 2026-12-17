@@ -604,6 +604,15 @@ async function landscapeMenus() {
   const callout = await page.evaluate(() => { const el = document.querySelector('#callout'); return { fs: parseFloat(getComputedStyle(el).fontSize), w: el.scrollWidth }; });
   if (callout.fs > 342 * 0.2 || callout.w > 750) errors.push(`landscape: TRIPLE BOOST! is too big (${callout.fs}px font, ${callout.w}px wide)`);
   await page.screenshot({ path: `${out}landscape-callout.png` });
+  // the shortest phone on its side: Settings still fits, with nothing to scroll
+  const se = await browser.newContext({ ...devices['iPhone SE landscape'] });
+  const sp = await se.newPage();
+  await sp.goto(`${base}?test`);
+  await sp.waitForSelector('#title:not(.hidden)');
+  await sp.tap('#title [data-action="settings"]');
+  await sp.waitForTimeout(250);
+  const over = await sp.evaluate(() => { const p = document.querySelector('#settings .panel'); return p.scrollHeight - p.clientHeight; });
+  if (over > 2) errors.push(`landscape: Settings scrolls ${over}px on an iPhone SE on its side`);
   await browser.close();
 }
 
