@@ -1,32 +1,30 @@
-# Satnav map + touch control styles (proposal, not built)
+# Satnav map + symmetric HUD (decided, not built)
 
-Branch `claude/gallant-hypatia-fmgeqv`. Do not merge without the owner's approval.
+Branch `claude/gallant-hypatia-fmgeqv`. **One PR. Do not merge without the owner's approval.** Mockups: `docs/mockups/satnav-layouts.jpg` (layout A is the pick) and `docs/mockups/satnav-sticks.jpg` (stick options). Mockup scripts in `scripts/mockups/` (rough, scratch quality: `grab3.mjs` drives a `?test&bot` race on `npx vite --port 5199`, pauses at 14 s on Alpine Pass and injects HTML/CSS into the real HUD; `ctl.mjs` draws the control styles; `lib.mjs` the map SVGs).
 
-Owner ask (round 2): keep the whole-track map (`ui/trackMap.ts`) and add a satnav map somewhere else: it turns with the kart (heading up) and is zoomed in. Also mock up nicer touch controls (stick, BOOST, LOOK BACK, DRIFT).
+## Decided
 
-Assumed until the owner says otherwise: round satnav, ~200 m across, you in the lower third, next tight corner red, rivals off the map shown as coloured arrows on the rim.
+- **Keep the whole-track map** (`ui/trackMap.ts`, north up) and **add a satnav map**: heading up (turns with the kart), ~200 m across, kart in the lower third (~62% down), road drawn at real width, next tight corner red (same `tightCorners` / `nextCorner`), start line, rivals as dots, rivals off the map as coloured arrows on the rim. Round, frosted ink with a white rim.
+- **Layout A "Twin maps"** (portrait phone, mirror-symmetric):
+  - Row 1 unchanged: lap + time top left, mute / full screen / pause top right.
+  - Row 2: whole map top left (~116 px square), satnav top right (~116 px circle), same height. Between them, centred: place (2nd/4), then speed + boost meter + BOOSTS diamonds, then the gap pills.
+  - Bottom: stick bottom left and DRIFT bottom right, same size and height (~136 px). LOOK BACK above the stick (left thumb, owner OK'd), BOOST above DRIFT.
+  - Buttons keep **today's style**, except the stick, which the owner dislikes.
+- Settings: "Satnav" toggle next to "Track map", on by default.
 
-Placement mockups (iPhone 13 upright, Alpine Pass):
-- P1. Satnav top right: small circle under the place and gaps; whole map stays top left.
-- P2. Swap sizes: satnav big top left, whole map small top right.
-- P3. Satnav is the speedo: satnav top centre with the speed in a pill at its bottom; whole map smaller top left.
+## Open: ask the owner first
 
-Control style mockups (same positions unless noted):
-- K0. Today.
-- K1. Frosted glass: every button dark glass with a coloured ring and an icon (DRIFT yellow, BOOST pink, LOOK BACK white).
-- K2. Chunky toy: solid buttons with a pressable bottom edge like the menu `.btn`; ink stick base, yellow knob.
-- K3. Slider + compact: the stick only steers left/right (`Input.steerTo` reads x only), so a horizontal slider; smaller buttons in an arc.
+Which stick (see `satnav-sticks.jpg`): 1. Slider (left/right pill, yellow knob; steering only reads x, `Input.steerTo`), 2. Yellow knob on a dark base with yellow arrows, 3. Ink puck (dark knob, white rim, grip lines), 4. Steering wheel knob that turns as you steer. Multiple choice, as always.
 
-Round 3 (owner: none looked symmetrical; wants more control styles and placements, with recommendations):
-- Layouts, all mirror-symmetric: A. Twin maps (whole map left, satnav right, place + speed centre); B. Dashboard (satnav bottom centre between the thumbs with speed inside, whole map top centre, gaps left / place right; recommended); C. Centre column (satnav top centre with speed, whole map bottom centre).
-- In all three: stick bottom left and DRIFT bottom right at the same size and height, LOOK BACK above the stick, BOOST above DRIFT.
-- Styles on layout B: 1. Sticker, 2. Arcade rings, 3. Light glass, 4. Controller pads (each side's buttons on a dark capsule, flat colours: LOOK BACK blue, BOOST pink, DRIFT yellow; recommended).
-- Defaults agreed: ~200 m zoom, rivals as rim arrows, Satnav toggle in Settings.
-- Open question: LOOK BACK moves to the left thumb in every symmetric layout.
+## Build notes
 
-Build notes (once picked):
-- Satnav: a second SVG; one `<g>` transform per frame (translate + rotate about the kart), path built once. Smooth the heading so a drift doesn't spin it.
-- Add its spot to `hudAreas` in `ui/touchLayout.ts` so buttons avoid it; touchLayout test on 9 phones both ways.
-- Settings: "Satnav" toggle next to "Track map".
-- Controls: CSS only in `src/style.css` + icons in `index.html`; K3 also needs the slider in `core/input.ts` and touchLayout. Keep ≥ 44 px targets, axe scan, reduced motion.
-- e2e smoke before pushing (touch + UI change).
+- Satnav: new `ui/satnavMap.ts` (Host-free, like TrackMap), one SVG, path built once, per frame only a `<g>` transform (translate + rotate about the kart). Smooth the heading (lag a little) so drifts don't spin it. Clip to the circle; rim arrows for rivals outside. Fed from the same spot as `trackMap.update` in `game.ts` render.
+- HUD moves in `src/style.css` portrait rules (`.hud-pos`, `.hud-gaps`, `.hud-bottom`, `#track-map`) + a new `#satnav` in `index.html`. Desktop and landscape: decide sensibly (e.g. satnav mirrors the whole map), screenshot them.
+- Touch: `ui/touchLayout.ts` moves LOOK BACK to the left above the stick, stick and DRIFT mirrored; update `hudAreas` for both maps; `tests/touchLayout.test.ts` (9 phones both ways, no overlaps). Slider stick (if picked) changes `core/input.ts` stick throw and `Input.setStickSize`.
+- Keep ≥ 44 px targets, axe scan, reduced motion (no satnav rotation smoothing tricks that animate when reduced? rotation is info, keep it). Hidden in practice like the track map.
+- Update AGENTS.md (touch layout, track map bullets) and DESIGN.md (touch buttons).
+- Checks: lint, typecheck, test, build, and the e2e smoke (touch + UI change) before pushing. Then the owner's end-of-work format: preview link, phone screenshot, 1-3 bullets, follow-ups.
+
+## Handoff prompt
+
+> Read AGENTS.md and docs/satnav-map-plan.md, check out branch claude/gallant-hypatia-fmgeqv, ask me the open stick question, then build it as one PR and don't merge without my approval.
