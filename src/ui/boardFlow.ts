@@ -5,7 +5,7 @@ import {
 import type { GhostLap } from '../sim/ghost';
 import type { Replay } from '../sim/replay';
 import type { TrialSeries } from '../sim/trialSeries';
-import { ALL_TRACKS, allTracksRuleset } from '../shared/scoreRules';
+import { ALL_TRACKS, AUTO_NAME, allTracksRuleset } from '../shared/scoreRules';
 import { dailyDate, dailyId, todayUtc } from '../track/daily';
 import { aheadOf, namesOf, passed, type BoardRow } from './dailyRivals';
 import { DailyPush } from './dailyPush';
@@ -409,6 +409,9 @@ export class BoardFlow {
     this.ui.setBoardStatus('Saving…');
     const id = this.host.trackId();
     const ruleset = this.host.ruleset();
+    const prev = this.posted();
+    // named after posting as "Racer 1234": that row takes the new name (no duplicate)
+    const was = prev && prev.name !== name && AUTO_NAME.test(prev.name) ? prev.name : undefined;
     const entry: ScoreSubmit = {
       ...run.board,
       ruleset,
@@ -417,9 +420,9 @@ export class BoardFlow {
       bestLapMs: Math.min(...run.lapTimes),
       lapTimes: run.lapTimes,
       replay: run.replay,
+      ...(was ? { was } : {}),
     };
-    const prev = this.posted();
-    const same = prev?.name === name ? prev : null;
+    const same = prev?.name === name || was ? prev : null;
     let mine: typeof prev;
     let status: string;
     try {
