@@ -239,6 +239,7 @@ export class SetupFlow {
     this.syncTrack(this.host.currentTrackId());
     this.garage.showInSetup(step === 'kart');
     if (step === 'board') this.host.showBoard();
+    else $('#setup').classList.remove('day-swipe', 'day-nudge');
     if (this.isOpen) this.focusStep();
   }
 

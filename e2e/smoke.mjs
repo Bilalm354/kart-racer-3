@@ -35,6 +35,29 @@ const BACK = '#setup .setup-step:not(.hidden) [data-action="back"]';
  * Title card (Quick race / Time Trial) → track step: tap selects, Next → kart step, Next →
  * difficulty (Quick race) or the board (Time Trial), then Play. kind 'gp': Grand Prix / All tracks. No track: the current one.
  */
+/** A finger swipe sideways (dx px) on an element, as touch pointer events. */
+async function swipe(page, sel, dx) {
+  await page.$eval(sel, async (el, dx) => {
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const ev = (type, cx) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: cx, clientY: y }));
+    ev('pointerdown', x);
+    for (let i = 1; i <= 8; i++) {
+      ev('pointermove', x + (dx * i) / 8);
+      await new Promise((f) => setTimeout(f, 16));
+    }
+    ev('pointerup', x + dx);
+  }, dx);
+}
+
+/** The daily board settled on a day after a swipe, ◀ ▶ or ←/→. */
+function dayIs(page, id) {
+  return page
+    .waitForFunction((id) => window.__game.world.def.id === id && !('sliding' in document.querySelector('#setup').dataset), id, { timeout: 5000 })
+    .then(() => true, () => false);
+}
+
 async function startMode(page, mode, { tap = false, track, kind } = {}) {
   const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
   await openSetupTracks(page, mode, tap);
@@ -1261,8 +1284,12 @@ async function dailyTrackRun() {
   const id = await page.evaluate(() => window.__game.world.def.id);
   if (id !== 'daily-2026-12-19') fail(`the Daily tile loaded ${id}`);
   if (!/Daily · 19 Dec/.test(await page.textContent('#setup-title'))) fail(`board title "${await page.textContent('#setup-title')}"`);
-  const days = await page.$$eval('#daily-day option', (o) => o.map((x) => x.value));
-  if (days.join() !== '2026-12-19,2026-12-18,2026-12-17,2026-12-16') fail(`archive days ${days}`);
+  // the day's card: Today, ▶ off (no days ahead), an older day peeking on the left, one dot per day
+  if ((await page.textContent('#daily-day')) !== 'Today') fail(`day label "${await page.textContent('#daily-day')}"`);
+  if (!(await page.isDisabled('[data-day-step="1"]'))) fail('▶ is on for today');
+  if (!(await page.isVisible('#setup .day-peek.prev')) || (await page.isVisible('#setup .day-peek.next'))) fail('the day cards do not peek');
+  if ((await page.$$eval('#daily-dots i', (d) => d.length)) !== 4) fail('one dot per day');
+  if (await page.$('#daily-day option, select#daily-day')) fail('the day dropdown is back');
   await axeScan(page, 'setup: daily board');
   await page.screenshot({ path: `${out}daily-board.png` });
   await page.tap(GO);
@@ -1294,9 +1321,20 @@ async function dailyTrackRun() {
   await page.goto(`${base}?test&daily=2026-12-17`);
   await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 20000 }).catch(() => fail('?daily= did not open the board'));
   if ((await page.evaluate(() => window.__game.world.def.id)) !== 'daily-2026-12-17') fail('?daily= loaded the wrong day');
-  // and the day picker switches days
-  await page.selectOption('#daily-day', '2026-12-18');
-  await page.waitForFunction(() => window.__game.world.def.id === 'daily-2026-12-18', null, { timeout: 5000 }).catch(() => fail('the day picker did not switch'));
+  // a swipe to the left brings the newer day, ◀ goes back, → forward, and a swipe past today stays put
+  await swipe(page, '#setup .panel', -140);
+  if (!(await dayIs(page, 'daily-2026-12-18'))) fail('a swipe did not switch to daily-2026-12-18');
+  if ((await page.textContent('#daily-day')) !== 'Yesterday') fail(`day label "${await page.textContent('#daily-day')}"`);
+  await page.tap('[data-day-step="-1"]');
+  if (!(await dayIs(page, 'daily-2026-12-17'))) fail('◀ did not switch to daily-2026-12-17');
+  if (!/Daily · 17 Dec/.test(await page.textContent('#setup-title'))) fail(`board title "${await page.textContent('#setup-title')}"`);
+  await page.keyboard.press('ArrowRight');
+  if (!(await dayIs(page, 'daily-2026-12-18'))) fail('→ did not switch to daily-2026-12-18');
+  await swipe(page, '#setup .panel', -140);
+  if (!(await dayIs(page, 'daily-2026-12-19'))) fail('a second swipe did not switch to daily-2026-12-19');
+  await swipe(page, '#setup .panel', -140);
+  await page.waitForTimeout(500);
+  if ((await page.evaluate(() => window.__game.world.def.id)) !== 'daily-2026-12-19') fail('swiped past today');
   // a day ahead is refused
   await page.goto(`${base}?test&daily=2026-12-25`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
