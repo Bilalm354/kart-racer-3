@@ -438,7 +438,8 @@ async function keyboardAndA11y() {
   // the editor went back to the setup screen's kart step
   await page.click('#title [data-action="quick"]');
   await page.waitForSelector('#setup:not(.hidden)');
-  if (!(await page.isVisible('#setup #kart-editor .kart-picker'))) fail('the kart editor did not return to the setup step');
+  // (Quick race opens on the track step now; the kart step comes next)
+  if (!(await page.$('#setup [data-step="kart"] #kart-editor .kart-picker'))) fail('the kart editor did not return to the setup step');
   await page.keyboard.press('Escape');
 
   // Settings (the gear): radio groups, sliders, options; How to play opens on top of it
