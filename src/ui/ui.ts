@@ -263,6 +263,8 @@ export class UI {
   callout(text: string, kind: 'big' | 'small' | 'warn' = 'big', ms = 900) {
     const el = $('#callout');
     el.textContent = text;
+    // long callouts shrink to stay on one line across the screen
+    el.style.setProperty('--len', String(Math.max(text.length, 6)));
     el.className = '';
     void el.offsetWidth; // restart the animation
     el.className = `pop ${kind === 'big' ? '' : kind === 'warn' ? 'small warn' : 'small'}`;

@@ -7,8 +7,8 @@ How Kart Racer 3 looks and feels. The owner loves the current design: **match it
 - **Playful, chunky, toy-like.** Bright sky, sun-yellow, deep navy ink. Heavy rounded type, italic for anything shouted (logo, headings, mode names, place).
 - **Calm menus over a busy world.** The 3D scene (an attract race) is always behind. Menus sit in one panel, never scattered over the scene. The title has three mode cards and nothing else.
 - **One choice per screen.** One decision each, the primary button at the bottom.
-- **One panel size.** Every centred panel (setup, results, pause, settings, how to play, challenge, online, Garage) is setup's size: `width: min(480px, 100%)`, `min-height: min(720px, 100dvh - 32px)`, buttons pinned at the bottom, so they're always in the same thumb spot. Only short landscape screens get wider two-column layouts.
-- **Buttons stack vertically.** Never side by side in a centred panel: one full-width column, the yellow primary on top (CSS `order`), Back / Menu below, small extras (Garage, Change name) as a link under the stack. Name and code forms stack too (field above its button).
+- **One panel size.** Every centred panel (setup, results, pause, settings, how to play, challenge, online, Garage) is setup's size: `width: min(480px, 100%)`, `min-height: min(720px, 100dvh - 32px)`, buttons pinned at the bottom, so they're always in the same thumb spot. Only short landscape screens (phones on their side, `max-height: 500px`) get wider two-column layouts (kart beside its controls, all four tracks in one row, Settings in two columns), sized to fit an iPhone 13 on its side without scrolling (e2e checks it).
+- **Buttons stack vertically.** Never side by side in a centred panel, except on a phone on its side: one full-width column, the yellow primary on top (CSS `order`), Back / Menu below (landscape phones: one row, Back left, the yellow one right), small extras (Garage, Change name) as a link under the stack. Name and code forms stack too (field above its button).
 - **Made for a phone first.** It has to impress someone opening the link on a phone, held upright.
 
 ## Tokens
@@ -54,6 +54,7 @@ Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything o
 ## Motion
 
 - Quick and bouncy: presses 80 ms, cards 120 ms, pops and callouts under a second.
+- Race callouts (GO!, LAP 2, DOUBLE / TRIPLE BOOST!) are sized by the smaller of screen width and height and always stay on one line, so a phone on its side never loses the road under them.
 - Everything decorative turns off under `body.reduce-motion` (and the camera's `reduceMotion`). A pulsing state gets a static outline instead.
 
 ## Accessibility
