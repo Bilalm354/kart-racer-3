@@ -578,14 +578,12 @@ async function landscapeMenus() {
   await page.tap('#title [data-action="garage"]'); await fits('Garage', '#garage'); await close();
   await page.tap('#title [data-action="live-open"]'); await fits('online home', '#live'); await close();
   await page.waitForTimeout(250);
-  // (no Race / Time Trial toggle any more: each title card opens its own setup)
   await openSetupTracks(page, 'trial', true);
   await fits('track step (Time Trial)', '#setup');
   await close();
   await page.waitForTimeout(250);
   await openSetupTracks(page, 'race', true);
-  await fits('track step (CPU)', '#setup');
-  await page.tap('#setup .setup-tracks .track-card.current');
+  await fits('track step (Quick race)', '#setup');
   await page.tap(NEXT);
   await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
   await fits('kart step', '#setup');

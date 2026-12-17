@@ -57,6 +57,8 @@ export interface MenuHost {
   setupAttract(): void;
   applyQuality(): void;
   applyMotion(): void;
+  /** show or hide the race HUD's track map after the setting changes */
+  applyTrackMap(): void;
 }
 
 /** The menus' flows, built here and kept by Game. */
@@ -373,6 +375,13 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   ui.setToggle('ghost', settings.ghost);
   ui.setToggle('quality', null, qualityLabel());
   host.applyMotion();
+  ui.setToggle('map', settings.trackMap);
+  on('[data-toggle="map"]', () => {
+    settings.trackMap = !settings.trackMap;
+    ui.setToggle('map', settings.trackMap);
+    saveSettings(settings);
+    host.applyTrackMap();
+  });
   on('[data-toggle="ghost"]', () => {
     settings.ghost = !settings.ghost;
     ui.setToggle('ghost', settings.ghost);

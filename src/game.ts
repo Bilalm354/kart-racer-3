@@ -30,7 +30,8 @@ import { TrackPath } from './track/trackPath';
 import type { TrackDef } from './track/tracks';
 import { PADDOCK } from './track/paddock';
 import type { WallSegment } from './track/walls';
-import { $, UI } from './ui/ui';
+import { $, UI, hex } from './ui/ui';
+import { TrackMap } from './ui/trackMap';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
 import { ITEM_RULES } from './sim/items';
 import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
@@ -161,6 +162,8 @@ export class Game {
   private comboTips = new Set<number>();
   private lastReadyToast = -99;
   private stripTimer = 0;
+  private readonly trackMap = new TrackMap($('#track-map'));
+  private mapOn = false;
   private finishTimer = 0;
   private celebrate = 0;
   private resultsShown = false;
@@ -318,6 +321,7 @@ export class Game {
       setupAttract: () => this.setupAttract(),
       applyQuality: () => this.applyQuality(),
       applyMotion: () => this.applyMotion(),
+      applyTrackMap: () => this.applyTrackMap(),
     });
     this.garage = flows.garage;
     this.setup = flows.setup;
@@ -410,6 +414,11 @@ export class Game {
   }
 
   /** Reduced motion: no camera shake, a calmer field of view, no boost vignette or bouncy UI. */
+  /** The track map shows in every race (not practice) unless turned off in Settings. */
+  private applyTrackMap() {
+    this.trackMap.visible = this.mapOn && this.settings.trackMap;
+  }
+
   private applyMotion() {
     const on = this.reducedMotion;
     this.chase.reduceMotion = on;
@@ -705,7 +714,13 @@ export class Game {
     this.ui.startCue(!practice);
     this.ui.showHint(!this.input.touchActive);
     this.ui.compactHint(false);
-    this.ui.setupStrip(this.sim.racers.map((r) => ({ color: r.spec.color, you: r === this.sim.player })), laps);
+    this.ui.setGaps(null, null);
+    this.trackMap.setup(
+      this.world.path,
+      this.sim.racers.map((r) => ({ color: hex(KART_COLORS[r.spec.color]?.body ?? 0xffffff), you: r === this.sim.player })),
+    );
+    this.mapOn = !practice;
+    this.applyTrackMap();
     this.stripTimer = 0;
     this.boostIdle = 0;
     this.comboTips.clear();
@@ -1167,14 +1182,13 @@ export class Game {
   }
 
   /**
-   * The strip along the top: every kart's progress through the whole race,
-   * and the time gap to the kart just ahead and just behind.
+   * The track map (every kart, the next tight corner) and the time gap to the
+   * kart just ahead and just behind.
    */
   private updateStrip(dt: number) {
     const sim = this.sim;
-    const total = sim.path.length * sim.opts.laps;
     const p = this.player;
-    this.ui.updateStrip(sim.racers.map((r) => Math.max(0, Math.min(1, sim.progress(r) / total))));
+    if (this.mapOn && this.settings.trackMap) this.trackMap.update(sim.racers.map((r) => r.kart), p.proj.s);
     this.stripTimer -= dt;
     if (this.stripTimer > 0 || (this.gameMode !== 'race' && this.gameMode !== 'live')) return;
     this.stripTimer = 0.25; // gaps update a few times a second so they're readable
