@@ -273,7 +273,10 @@ export class Game {
 
     this.dailyFlow = new DailyFlow({
       selectTrack: (id) => this.selectTrack(id),
-      showBoard: () => void this.board.showBoard(),
+      showBoard: () => {
+        this.setup.renderHeading();
+        void this.board.showBoard();
+      },
       toast: (text, ms) => this.ui.toast(text, ms),
       rank: async (trackId, totalMs) => {
         const top = await this.board.leaderboard.top(trackId, this.world.ruleset, 50);

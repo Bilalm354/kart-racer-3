@@ -229,6 +229,22 @@ export class SetupFlow {
     const t = TEXT[this.mode];
     const race = this.mode === 'race';
     document.querySelectorAll<HTMLElement>('#setup .setup-step').forEach((s) => s.classList.toggle('hidden', s.dataset.step !== step));
+    this.renderHeading();
+    // Quick race only: the Daily row (3 laps vs CPU on any day's track)
+    $('#setup .setup-daily-row').classList.toggle('hidden', !race);
+    if (race) this.renderDay();
+    $('#setup-all-name').textContent = t.all;
+    $('#setup-all-note').textContent = t.allNote;
+    this.syncTrack(this.host.currentTrackId());
+    this.garage.showInSetup(step === 'kart');
+    if (step === 'board') this.host.showBoard();
+    if (this.isOpen) this.focusStep();
+  }
+
+  /** The step's title and note; the board step's title is the track, so a new day on the picker renames it. */
+  renderHeading() {
+    const step = this.step;
+    const t = TEXT[this.mode];
     const all = this.kind === 'all';
     const here = all ? t.all : this.host.trackName(this.host.currentTrackId());
     let title = t.title;
@@ -247,15 +263,6 @@ export class SetupFlow {
     $('#setup-title').textContent = title;
     $('#setup-note').textContent = note;
     $('#setup-note').classList.toggle('hidden', !note);
-    // Quick race only: the Daily row (3 laps vs CPU on any day's track)
-    $('#setup .setup-daily-row').classList.toggle('hidden', !race);
-    if (race) this.renderDay();
-    $('#setup-all-name').textContent = t.all;
-    $('#setup-all-note').textContent = t.allNote;
-    this.syncTrack(this.host.currentTrackId());
-    this.garage.showInSetup(step === 'kart');
-    if (step === 'board') this.host.showBoard();
-    if (this.isOpen) this.focusStep();
   }
 
   private focusStep() {
