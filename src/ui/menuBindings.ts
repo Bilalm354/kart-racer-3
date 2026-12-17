@@ -156,7 +156,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-action="settings"]', () => {
     $<HTMLInputElement>('#settings-name').value = settings.name;
     // the Paddock is only a tap away from the title (not mid-race from the pause menu)
-    for (const el of document.querySelectorAll('#settings [data-action="free-drive"], #settings .free-drive-note')) el.classList.toggle('hidden', host.screen() !== 'title');
+    for (const el of document.querySelectorAll('#settings [data-action="free-drive"]')) el.classList.toggle('hidden', host.screen() !== 'title');
     ui.overlay('settings', true);
   });
   // a free drive round the Paddock playground, no room needed

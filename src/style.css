@@ -1176,12 +1176,15 @@ body.reduce-motion .beaten { animation: none; }
   #settings .field input { padding-top: 0.35em; padding-bottom: 0.35em; }
   #settings #steer-note { display: none; }
   #settings .toggles { gap: 6px; }
-  #settings .toggles .chip { font-size: 0.85rem; padding: 4px 10px; }
+  #settings .toggles .chip { font-size: 0.78rem; padding: 3px 8px; }
   #app #settings .settings-help { margin-top: 6px; }
-  #app #settings h3 { margin: 2px 0 2px; }
+  #app #settings h3 { margin: 2px 0 2px; font-size: 1.05rem; }
   #settings .setting-note { font-size: 0.8rem; margin-top: 4px; }
   #settings .settings-help { margin-top: 8px; }
-  #settings .settings-help .btn { font-size: 0.9rem; padding: 0.45em 1em; }
+  #settings .settings-help .btn { font-size: 0.9rem; padding: 0.35em 1em; }
+  /* How to play and Free drive side by side */
+  #app #settings .settings-help { flex-direction: row; }
+  #app #settings .settings-help .btn { flex: 1 1 0; }
   #app #settings .setup-buttons .btn { flex: 0 1 320px; }
   #settings .setup-buttons { justify-content: center; }
 }
