@@ -2,7 +2,7 @@
  * The title screen's "Ada beat your time on today's daily" card: shown when
  * the day's board holds a time ahead of yours that wasn't there when you last
  * posted or looked. Race back opens the day's board (its ghost rung is the
- * time just above yours); Share dares friends with it.
+ * time just above yours); Share sends it to friends.
  */
 import type { ScoreEntry } from '../services/leaderboard';
 import { formatTime, load, save } from '../services/storage';
@@ -45,8 +45,8 @@ export class RivalAlert {
   /** The title's Daily card: your best today, once you have one. */
   private note(mine: { totalMs: number } | null) {
     $('#title-daily-note').textContent = mine
-      ? `Your best today: ${formatTime(mine.totalMs)}. Beat it, then dare your friends.`
-      : 'A new track every day. Set a time, then dare your friends.';
+      ? `Your best today: ${formatTime(mine.totalMs)}. Can you go faster?`
+      : 'A new track every day. Set the fastest lap.';
   }
 
   /** The title's Daily card: today's track outline, so a friend sees it before tapping. */

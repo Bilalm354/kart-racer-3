@@ -26,28 +26,37 @@ const out = new URL('./screenshots/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 const errors = [];
 
+/** The setup screen's visible step's Next / Play (every step has its own). */
+const NEXT = '#setup .setup-step:not(.hidden) [data-action="next"]';
+const GO = '#setup .setup-step:not(.hidden) [data-action="go"]';
+
 /**
- * Title card → kart step (Next) → track step: tap selects, then Play (Quick Race starts;
- * Time Trial's button is Next to the board, then Play). kind 'gp': Grand Prix / All tracks. No track: the current one.
+ * Title card (Quick race / Time Trial) → track step: tap selects, Next → kart step, Next →
+ * difficulty (Quick race) or the board (Time Trial), then Play. kind 'gp': Grand Prix / All tracks. No track: the current one.
  */
 async function startMode(page, mode, { tap = false, track, kind } = {}) {
   const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
   await openSetupTracks(page, mode, tap);
   if (kind === 'gp') await act('#setup [data-choice="all"]');
   else await act(track ? `#setup [data-track="${track}"]` : '#setup .setup-tracks .track-card.current');
-  await act('#setup [data-action="play"]');
-  if (mode !== 'race') await act('#setup [data-action="go"]');
+  await setupToPlay(page, tap);
 }
 
-/** Title card → kart step → Next: the 2x2 track grid is showing. */
+/** From the track step: Next (kart), Next (difficulty or board), Play. */
+async function setupToPlay(page, tap = false) {
+  const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
+  await act(NEXT);
+  await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
+  await act(NEXT);
+  await page.waitForSelector('#setup :is([data-step="difficulty"], [data-step="board"]):not(.hidden)');
+  await act(GO);
+}
+
+/** Title card → the 2x2 track grid (the first step). */
 async function openSetupTracks(page, mode, tap = false) {
   const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
-  // Time Trial lives in Quick Race's setup, behind the track step's mode toggle
-  await act('#title [data-action="quick"]');
-  await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
-  await act('#setup [data-action="next"]');
+  await act(`#title [data-action="${mode === 'race' ? 'quick' : 'trial'}"]`);
   await page.waitForSelector('#setup [data-step="track"]:not(.hidden)');
-  await act(`#setup [data-setup-mode="${mode === 'race' ? 'race' : 'timetrial'}"]`);
 }
 
 /** The Challenges dialog (create, my challenges, race the creator) has no button any more; open it through ?test. */
@@ -304,13 +313,43 @@ async function keyboardAndA11y() {
     return a ? (a.dataset.action ?? a.dataset.difficulty ?? a.dataset.track ?? a.getAttribute('aria-label') ?? a.id ?? a.tagName) : null;
   });
 
-  // Quick Race opens the setup screen (kart step) with focus on Next; the title behind goes inert
+  // Quick race opens the setup screen (track step) with focus on Next; the title behind goes inert
   await page.focus('#title [data-action="quick"]');
   await page.keyboard.press('Enter');
-  await page.waitForSelector('#setup:not(.hidden)');
+  await page.waitForSelector('#setup [data-step="track"]:not(.hidden)');
   if ((await focused()) !== 'next') fail(`focus in the setup screen is on ${await focused()}, expected Next`);
   if (!(await page.evaluate(() => document.querySelector('#title').inert))) fail('title is not inert behind the setup screen');
-  await axeScan(page, 'setup: quick race');
+  if (await page.isVisible('.setup-mode')) fail('the Race / Time Trial toggle is back');
+  // tapping a track, Grand Prix, Random or the Daily only selects it: one checked, nothing starts
+  const checked = () => page.$$eval('#setup .setup-course [aria-checked="true"]', (r) => r.map((b) => b.dataset.track ?? b.dataset.choice));
+  const other = await page.$eval('#setup .setup-tracks .track-card:not(.current)', (b) => b.dataset.track);
+  await page.click(`#setup [data-track="${other}"]`);
+  if ((await checked()).join() !== other) fail(`tapping ${other} checked ${await checked()}`);
+  for (const c of ['all', 'random', 'daily']) {
+    await page.click(`#setup [data-choice="${c}"]`);
+    if ((await checked()).join() !== c) fail(`tapping ${c} checked ${await checked()}`);
+  }
+  // the Daily row's arrows: no day after today, an older day selects the daily
+  if (!(await page.isDisabled('#setup [data-day="1"]'))) fail('the Daily row can go past today');
+  await page.click(`#setup [data-track="${other}"]`);
+  if (await page.isEnabled('#setup [data-day="-1"]')) {
+    await page.click('#setup [data-day="-1"]');
+    if ((await checked()).join() !== 'daily') fail(`the day arrow checked ${await checked()}, expected the daily`);
+    if (/^Today/.test(await page.textContent('#setup-daily-day'))) fail('the day arrow did not change the day');
+    await page.click('#setup [data-day="1"]');
+  }
+  if (await page.isHidden('#setup [data-step="track"]') || (await page.evaluate(() => window.__game.screen)) !== 'title') fail('a tap on the track step started something');
+  await page.click(`#setup [data-track="${other}"]`);
+  const courseStops = await page.$$eval('#setup .setup-course [role="radio"]', (r) => r.filter((b) => b.tabIndex === 0).length);
+  if (courseStops !== 1) fail(`the track choices have ${courseStops} Tab stops, expected 1`);
+  if (await page.isVisible('#lb-list')) fail('Quick race shows a leaderboard');
+  await axeScan(page, 'setup: tracks');
+  // Next: the kart
+  await page.focus(NEXT);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#setup [data-step="kart"]:not(.hidden)');
+  if ((await focused()) !== 'next') fail(`focus on the kart step is on ${await focused()}, expected Next`);
+  await axeScan(page, 'setup: kart');
   // looks only: livery and race number are saved for the player's kart
   await page.click('#setup [data-livery="flames"]');
   await page.fill('#kart-number', '44');
@@ -318,49 +357,36 @@ async function keyboardAndA11y() {
   if (look[0] !== 'flames' || look[1] !== 44) fail(`kart look not saved: ${look}`);
   await page.click('#setup [data-livery="none"]');
   await page.fill('#kart-number', '');
-
-  // Next: the track grid, focus on Play; no leaderboard on Quick Race
-  await page.focus('#setup [data-action="next"]');
+  // Next: difficulty, three cards, focus on Play
+  await page.focus(NEXT);
   await page.keyboard.press('Enter');
-  await page.waitForSelector('#setup [data-step="track"]:not(.hidden)');
-  if ((await focused()) !== 'play') fail(`focus on the track step is on ${await focused()}, expected Play`);
-  if (await page.textContent('#setup-play') !== 'Play') fail('Quick Race track step button is not Play');
-  // tapping a track, Grand Prix or Random only selects it: one checked, nothing starts
-  const checked = () => page.$$eval('#setup .setup-course [aria-checked="true"]', (r) => r.map((b) => b.dataset.track ?? b.dataset.choice));
-  const other = await page.$eval('#setup .setup-tracks .track-card:not(.current)', (b) => b.dataset.track);
-  await page.click(`#setup [data-track="${other}"]`);
-  if ((await checked()).join() !== other) fail(`tapping ${other} checked ${await checked()}`);
-  for (const c of ['all', 'random']) {
-    await page.click(`#setup [data-choice="${c}"]`);
-    if ((await checked()).join() !== c) fail(`tapping ${c} checked ${await checked()}`);
-  }
-  if (await page.isHidden('#setup [data-step="track"]') || (await page.evaluate(() => window.__game.screen)) !== 'title') fail('a tap on the track step started something');
-  await page.click(`#setup [data-track="${other}"]`);
-  const courseStops = await page.$$eval('#setup .setup-course [role="radio"]', (r) => r.filter((b) => b.tabIndex === 0).length);
-  if (courseStops !== 1) fail(`the track choices have ${courseStops} Tab stops, expected 1`);
-  if (await page.isVisible('#lb-list')) fail('Quick Race shows a leaderboard');
+  await page.waitForSelector('#setup [data-step="difficulty"]:not(.hidden)');
+  if ((await focused()) !== 'go') fail(`focus on the difficulty step is on ${await focused()}, expected Play`);
   // radio group: one Tab stop, arrows change the choice
   await page.focus('[data-difficulty][aria-checked="true"]');
   const before = await focused();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
   const after = await page.evaluate(() => document.querySelector('[data-difficulty][aria-checked="true"]')?.dataset.difficulty);
-  if (after === before || (await focused()) !== after) fail(`ArrowRight in Difficulty (track step) went ${before} -> ${after}`);
+  if (after === before || (await focused()) !== after) fail(`ArrowDown in Difficulty went ${before} -> ${after}`);
   const tabStops = await page.$$eval('[data-difficulty]', (r) => r.filter((b) => b.tabIndex === 0).length);
   if (tabStops !== 1) fail(`Difficulty has ${tabStops} Tab stops, expected 1`);
-  await page.keyboard.press('ArrowLeft');
-  await axeScan(page, 'setup: tracks');
+  await page.keyboard.press('ArrowUp');
+  await axeScan(page, 'setup: difficulty');
   // Escape steps back, then closes
   await page.keyboard.press('Escape');
-  if (await page.isHidden('#setup [data-step="kart"]')) fail('Escape on the track step did not go back to the kart step');
+  if (await page.isHidden('#setup [data-step="kart"]')) fail('Escape on the difficulty step did not go back to the kart step');
+  await page.keyboard.press('Escape');
+  if (await page.isHidden('#setup [data-step="track"]')) fail('Escape on the kart step did not go back to the track step');
   await page.keyboard.press('Escape');
   if (await page.isVisible('#setup')) fail('Escape did not close the setup screen');
-  if ((await focused()) !== 'quick') fail(`focus went to ${await focused()} after closing setup, expected Quick Race`);
+  if ((await focused()) !== 'quick') fail(`focus went to ${await focused()} after closing setup, expected Quick race`);
 
-  // Time Trial: kart, track, then the track's leaderboard
+  // Time Trial (its own title card): track, kart, then the track's leaderboard
   await openSetupTracks(page, 'timetrial');
-  if (await page.textContent('#setup-play') !== 'Next') fail('Time Trial track step button is not Next');
+  if (await page.isVisible('#setup .setup-daily-row')) fail('Time Trial shows the Daily row');
   await page.click('#setup .setup-tracks .track-card.current');
-  await page.click('#setup [data-action="play"]');
+  await page.click(NEXT);
+  await page.click(NEXT);
   await page.waitForSelector('#lb-list li');
   if ((await focused()) !== 'go') fail(`focus on the board step is on ${await focused()}, expected Play`);
   await axeScan(page, 'setup: time trial');
@@ -666,12 +692,13 @@ async function challenge() {
   const dee = await open('dee', { ...devices['iPhone 13'] }, '');
   await openSetupTracks(dee, 'timetrial', true);
   await dee.tap('#setup .setup-tracks .track-card.current');
-  await dee.tap('#setup [data-action="play"]');
+  await dee.tap(NEXT);
+  await dee.tap(NEXT);
   await dee.waitForSelector('#setup .ghost-pick[aria-pressed="true"]', { timeout: 10000 }).catch(() => fail('Time Trial board did not pick a ghost to race'));
   if (!/Rival bot/.test(await dee.textContent('#lb-ghost-note'))) fail(`ghost note: "${await dee.textContent('#lb-ghost-note')}"`);
   await axeScan(dee, 'setup: time trial with ghosts');
   await dee.screenshot({ path: `${out}tt-board.png` });
-  await dee.tap('#setup [data-action="go"]');
+  await dee.tap(GO);
   await dee.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
   await dee.waitForTimeout(2500);
   const boardGhost = await dee.evaluate(() => ({ shown: window.__game.boardGhost.model.root.visible, tag: document.querySelector('#ghost-tag').textContent }));
@@ -686,11 +713,12 @@ async function challenge() {
   });
   await openSetupTracks(dee, 'timetrial', true);
   await dee.tap('#setup .setup-tracks .track-card.current');
-  await dee.tap('#setup [data-action="play"]');
+  await dee.tap(NEXT);
+  await dee.tap(NEXT);
   await dee.waitForSelector('#lb-saved .ghost-pick', { timeout: 10000 }).catch(() => fail('saved ghosts not listed in Time Trial'));
   await axeScan(dee, 'setup: time trial with saved ghosts');
   await dee.tap('#lb-saved .ghost-pick');
-  await dee.tap('#setup [data-action="go"]');
+  await dee.tap(GO);
   await dee.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
   await dee.waitForTimeout(2500);
   const savedTag = await dee.textContent('#ghost-tag');
@@ -982,7 +1010,7 @@ async function randomAndGrandPrix() {
   const before = await state();
   await openSetupTracks(page, 'race', true);
   await page.tap('#setup [data-choice="random"]');
-  await page.tap('#setup [data-action="play"]');
+  await setupToPlay(page, true);
   const after = await state();
   if (after.screen !== 'race' || after.track === before.track) errors.push(`gp: Random did not race a new track ${JSON.stringify({ before, after })}`);
   await page.evaluate(() => window.__game.toTitle());
@@ -1020,11 +1048,12 @@ async function allTracksTrial() {
   await page.waitForSelector('#title:not(.hidden)');
   await openSetupTracks(page, 'timetrial');
   await page.click('#setup [data-choice="all"]');
-  await page.click('#setup [data-action="play"]');
+  await page.click(NEXT);
+  await page.click(NEXT);
   if (await page.isVisible('#setup .setup-tracks')) fail('the track picker shows for All tracks');
   await page.waitForFunction(() => /All tracks/.test(document.querySelector('#lb-source').textContent), null, { timeout: 10000 }).catch(() => fail('no All tracks board in setup'));
   await axeScan(page, 'setup: all tracks');
-  await page.click('#setup [data-action="go"]');
+  await page.click(GO);
   const tracks = await page.evaluate(() => window.__game.tracks.map((t) => t.id));
   const seen = [];
   for (let i = 0; i < tracks.length; i++) {
@@ -1115,11 +1144,8 @@ async function dailyTrackRun() {
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
   // the Daily card shows today's track outline
   await page.waitForSelector('#title-daily-map svg path', { timeout: 10000 }).catch(() => fail('no track map on the Daily card'));
-  await openSetupTracks(page, 'timetrial', true);
-  if (!(await page.isVisible('#setup [data-choice="daily"]'))) fail('no Daily tile on the Time Trial track step');
-  await page.tap('#setup [data-choice="daily"]');
-  await page.screenshot({ path: `${out}daily-tile.png` });
-  await page.tap('#setup [data-action="play"]');
+  // the title's Daily card: straight to today's board
+  await page.tap('#title [data-action="daily"]');
   await page.waitForSelector('#setup [data-step="board"]:not(.hidden)');
   const id = await page.evaluate(() => window.__game.world.def.id);
   if (id !== 'daily-2026-12-19') fail(`the Daily tile loaded ${id}`);
@@ -1128,7 +1154,7 @@ async function dailyTrackRun() {
   if (days.join() !== '2026-12-19,2026-12-18,2026-12-17,2026-12-16') fail(`archive days ${days}`);
   await axeScan(page, 'setup: daily board');
   await page.screenshot({ path: `${out}daily-board.png` });
-  await page.tap('#setup [data-action="go"]');
+  await page.tap(GO);
   const st = await page.evaluate(() => ({ mode: window.__game.gameMode, laps: window.__game.race.config.laps }));
   if (st.mode !== 'timetrial' || st.laps !== 1) fail(`race ${JSON.stringify(st)}`);
   // no corner names pop up while racing (removed on request)
@@ -1164,13 +1190,18 @@ async function dailyTrackRun() {
   await page.goto(`${base}?test&daily=2026-12-25`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
   if (await page.isVisible('#setup')) fail('a day ahead opened');
-  // Quick Race from a daily goes back to a real track
+  // Quick race from a daily goes back to a real track; its Daily row races a day's track vs CPU, 3 laps, no board
   await page.goto(`${base}?test&daily=2026-12-17`);
   await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 20000 });
   await page.evaluate(() => window.__game.toTitle());
   await openSetupTracks(page, 'race', true);
-  if (/^daily-/.test(await page.evaluate(() => window.__game.world.def.id))) fail('Quick Race kept the daily track');
-  if (await page.isVisible('#setup [data-choice="daily"]')) fail('Quick Race shows the Daily tile');
+  if (/^daily-/.test(await page.evaluate(() => window.__game.world.def.id))) fail('Quick race kept the daily track');
+  if (!(await page.isVisible('#setup [data-choice="daily"]'))) fail('no Daily row on Quick race');
+  await page.tap('#setup [data-day="-1"]');
+  await page.screenshot({ path: `${out}daily-row.png` });
+  await setupToPlay(page, true);
+  const cpu = await page.evaluate(() => ({ track: window.__game.world.def.id, mode: window.__game.gameMode, laps: window.__game.race.config.laps, karts: window.__game.sim.racers.length }));
+  if (JSON.stringify(cpu) !== JSON.stringify({ track: 'daily-2026-12-18', mode: 'race', laps: 3, karts: 4 })) fail(`Quick race daily ${JSON.stringify(cpu)}`);
   await browser.close();
 }
 

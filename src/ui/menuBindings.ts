@@ -140,10 +140,9 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     },
   });
   on('[data-action="quick"]', () => f.setup.openQuick());
+  on('[data-action="trial"]', () => f.setup.openTrial());
   on('[data-action="daily"]', () => f.setup.openDaily(todayUtc()));
   on('#setup [data-action="go"]', () => f.setup.go());
-  on('#setup [data-action="play"]', () => f.setup.play());
-  on('#setup [data-action="close"]', () => f.setup.close());
   on('#setup [data-action="next"]', () => f.setup.next());
   on('#setup [data-action="back"]', () => f.setup.back());
   on('[data-action="code"]', () => {

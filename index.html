@@ -128,8 +128,9 @@
               <button class="beaten-close" data-action="beaten-close" aria-label="Dismiss">×</button>
             </div>
             <div class="mode-cards">
-              <button class="mode-card primary daily-card" data-action="daily"><span id="title-daily-map" class="daily-map"></span><b>Daily track</b><span id="title-daily-note">A new track every day. Set a time, then dare your friends.</span><em class="start-here hidden">Start here</em></button>
-              <button class="mode-card" data-action="quick"><b>Quick Race</b><span>AI karts or Time Trial, one track or all of them.</span></button>
+              <button class="mode-card primary daily-card" data-action="daily"><span id="title-daily-map" class="daily-map"></span><b>Daily track</b><span id="title-daily-note">A new track every day. Set the fastest lap.</span><em class="start-here hidden">Start here</em></button>
+              <button class="mode-card" data-action="quick"><b>Quick race</b><span>Race 3 CPU karts on any track.</span></button>
+              <button class="mode-card" data-action="trial"><b>Time Trial</b><span>Just you and the clock, 3 laps. Beat the board.</span></button>
               <button class="mode-card" data-action="live-open"><b>Play a friend online</b><span>Send a link, race live, each on your own device.</span></button>
             </div>
             <button class="link-btn" data-action="code">Got a code?</button>
@@ -252,40 +253,43 @@
               </div>
             </div>
             <div class="menu row setup-buttons">
-              <button class="btn" data-action="close">Back</button>
+              <button class="btn" data-action="back">Back</button>
               <button class="btn primary" data-action="next">Next</button>
             </div>
           </div>
           <div class="setup-step" data-step="track">
-            <div class="segmented setup-mode" role="radiogroup" aria-label="Mode">
-              <button role="radio" data-setup-mode="race">Race AI karts</button>
-              <button role="radio" data-setup-mode="timetrial">Time Trial</button>
-            </div>
-            <div class="setup-race-only">
-              <h3 id="setup-diff-label">Difficulty</h3>
-              <div class="segmented" role="radiogroup" aria-labelledby="setup-diff-label">
-                <button role="radio" data-difficulty="easy">Easy</button>
-                <button role="radio" data-difficulty="medium">Medium</button>
-                <button role="radio" data-difficulty="hard">Hard</button>
-              </div>
-            </div>
             <div class="setup-course" role="radiogroup" aria-label="Track">
               <div class="setup-tracks"></div>
               <div class="setup-more">
                 <button class="setup-tile setup-all" role="radio" data-choice="all"><svg class="tile-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 4h14v9H6z" fill="#fff"/><path d="M6 4h3.5v3H6zM13 4h3.5v3H13zM9.5 7H13v3H9.5zM16.5 7H20v3h-3.5zM6 10h3.5v3H6zM13 10h3.5v3H13z" fill="#1f2a44"/></svg><span id="setup-all-name">Grand Prix</span><small id="setup-all-note">Every track, most points</small></button>
-                <button class="setup-tile setup-daily hidden" role="radio" data-choice="daily"><svg class="tile-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="#fff"/><path d="M3 10h18" stroke="#1f2a44" stroke-width="2"/><path d="M8 3v4M16 3v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="15.5" r="2.4" fill="#1f2a44"/></svg><span>Daily</span><small>A new track every day</small></button>
                 <button class="setup-tile" role="radio" data-choice="random"><svg class="tile-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="#fff"/><g fill="#1f2a44"><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="16" cy="16" r="1.7"/></g></svg><span>Random</span><small>Surprise track</small></button>
+              </div>
+              <div class="setup-daily-row">
+                <button class="day-arrow" data-day="-1" aria-label="Day before">◀</button>
+                <button class="setup-tile setup-daily" role="radio" data-choice="daily"><svg class="tile-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="#fff"/><path d="M3 10h18" stroke="#1f2a44" stroke-width="2"/><path d="M8 3v4M16 3v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="15.5" r="2.4" fill="#1f2a44"/></svg><span>Daily track</span><small id="setup-daily-day">Today</small></button>
+                <button class="day-arrow" data-day="1" aria-label="Day after">▶</button>
               </div>
             </div>
             <div class="menu row setup-buttons">
               <button class="btn" data-action="back">Back</button>
-              <button class="btn primary" data-action="play" id="setup-play">Play</button>
+              <button class="btn primary" data-action="next">Next</button>
+            </div>
+          </div>
+          <div class="setup-step" data-step="difficulty">
+            <div class="setup-diff" role="radiogroup" aria-label="Difficulty">
+              <button class="mode-card" role="radio" data-difficulty="easy"><b>Easy</b><span>Slower karts, softer walls.</span></button>
+              <button class="mode-card" role="radio" data-difficulty="medium"><b>Medium</b><span>A fair race.</span></button>
+              <button class="mode-card" role="radio" data-difficulty="hard"><b>Hard</b><span>You'll need to drift and boost.</span></button>
+            </div>
+            <div class="menu row setup-buttons">
+              <button class="btn" data-action="back">Back</button>
+              <button class="btn primary" data-action="go">Play</button>
             </div>
           </div>
           <div class="setup-step" data-step="board">
             <section class="setup-board" aria-labelledby="setup-lb-title">
               <h3 id="setup-lb-title">Leaderboard <small id="lb-source"></small></h3>
-              <p class="lb-note hidden" id="lb-modes-note">3-lap totals from every race. TT = Time Trial, Bots = Quick Race, Online = a friend online.</p>
+              <p class="lb-note hidden" id="lb-modes-note">3-lap totals from every race. TT = Time Trial, CPU = Quick race, Online = a friend online.</p>
               <div id="daily-extras" class="daily-extras hidden">
                 <label class="daily-day">Day <select id="daily-day"></select></label>
               </div>

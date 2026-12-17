@@ -624,7 +624,8 @@ export class Game {
       looks = [null, ...practiceSeats.map((seat) => lookFrom(this.live.slotOf(seat)?.look))];
     }
     const practice = mode === 'practice';
-    const laps = liveStart ? LIVE_LAPS : practice ? 999 : VERSUS.includes(mode) ? CHALLENGE_LAPS : this.world.def.laps;
+    // a daily is 1 lap as a Time Trial; raced against CPU karts from Quick race it's 3, like every other track
+    const laps = liveStart ? LIVE_LAPS : practice ? 999 : VERSUS.includes(mode) || (mode === 'race' && this.daily) ? CHALLENGE_LAPS : this.world.def.laps;
     this.newSim(specs, {
       laps,
       countdown: practice ? 0.01 : RACE_COUNTDOWN_S,
