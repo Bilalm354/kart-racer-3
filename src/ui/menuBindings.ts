@@ -1,3 +1,4 @@
+import { wireTouchLayout } from './touchLayout';
 import type { Sound } from '../audio/sound';
 import type { Input, SteerMode } from '../core/input';
 import type { LiveRaceGlue } from '../liveRace';
@@ -84,6 +85,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
 
   document.body.classList.toggle('is-touch', host.touch);
   input.attachTouch(ui.touch);
+  wireTouchLayout(ui.touch, (size) => input.setStickSize(size));
   input.onPause = () => {
     if (host.screen() === 'race') host.setPaused(!host.paused());
   };

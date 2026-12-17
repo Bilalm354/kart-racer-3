@@ -119,6 +119,11 @@ export class Input {
   }
 
   /** Steering style from the settings. */
+  /** The touch stick's diameter (ui/touchLayout.ts): its throw scales with it. */
+  setStickSize(px: number) {
+    this.range = px * (STICK.range / STICK.size);
+  }
+
   /** Show or hide the BRAKE touch button (Settings). */
   showBrake(on: boolean) {
     this.root?.querySelector('[data-touch="brake"]')?.classList.toggle('hidden', !on);

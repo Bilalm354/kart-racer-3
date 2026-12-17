@@ -652,7 +652,8 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
 
 /* ---------- Touch controls ---------- */
 #touch { position: absolute; inset: 0; z-index: 11; pointer-events: none; }
-.steer-zone { position: absolute; left: 0; top: 30%; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
+/* Sizes and places come from ui/touchLayout.ts (CSS variables on #touch); these are fallbacks. */
+.steer-zone { position: absolute; left: 0; top: var(--zone-top, 30%); bottom: 0; width: var(--zone-w, 50%); pointer-events: auto; touch-action: none; }
 /* the stick rests in the lower third (clear of the home bar and the screen edge) */
 #touch { --stick: 156px; --stick-y: min(66%, calc(100% - var(--stick) / 2 - 30px - var(--safe-bottom))); }
 .steer-hint {
@@ -673,7 +674,7 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
 /* The stick rests low on the left; a floating stick follows the thumb while held. */
 .stick {
   position: absolute;
-  left: calc(var(--stick) / 2 + 26px + var(--safe-left));
+  left: var(--stick-x, calc(var(--stick) / 2 + 26px + var(--safe-left)));
   top: var(--stick-y);
   width: var(--stick);
   height: var(--stick);
@@ -694,38 +695,52 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   25% { transform: translate(-95%, -50%); }
   75% { transform: translate(-5%, -50%); }
 }
-.touch-buttons {
-  position: absolute;
-  right: calc(20px + var(--safe-right));
-  bottom: calc(20px + var(--safe-bottom));
-  display: flex;
-  align-items: flex-end;
-  gap: 14px;
-  pointer-events: auto;
-}
-.touch-col { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.touch-buttons { position: absolute; inset: 0; pointer-events: none; }
+.touch-col { display: contents; }
+/* DRIFT in the corner, BOOST on the thumb's arc left of it, LOOK BACK above BOOST, BRAKE in the nearest free spot */
 .touch-btn {
-  width: 104px;
-  height: 104px;
+  --size: var(--drift-size, 104px);
+  position: absolute;
+  left: var(--drift-x, calc(100% - 128px));
+  top: var(--drift-y, calc(100% - 134px));
+  width: var(--size);
+  height: var(--size);
   border-radius: 50%;
   border: 0;
   background: var(--sun);
   color: var(--ink);
   font-weight: 900;
-  font-size: 1.05rem;
+  font-size: calc(var(--size) * 0.16);
   box-shadow: 0 6px 0 #d69e00;
+  pointer-events: auto;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
-.touch-btn.small { width: 74px; height: 74px; font-size: 0.8rem; background: #fff; box-shadow: 0 5px 0 #c9cfdb; margin-bottom: 40px; }
-.touch-btn.tiny { width: 58px; height: 58px; font-size: 0.62rem; line-height: 1.05; background: rgba(31, 42, 68, 0.6); color: #fff; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3); }
+.touch-btn.small {
+  --size: var(--brake-size, 74px);
+  left: var(--brake-x, calc(100% - 222px));
+  top: var(--brake-y, calc(100% - 114px));
+  font-size: calc(var(--size) * 0.17);
+  background: #fff;
+  box-shadow: 0 5px 0 #c9cfdb;
+}
+.touch-btn.tiny {
+  --size: var(--look-size, 58px);
+  left: var(--look-x, calc(100% - 210px));
+  top: var(--look-y, calc(100% - 318px));
+  font-size: calc(var(--size) * 0.17);
+  line-height: 1.05;
+  background: rgba(31, 42, 68, 0.6);
+  color: #fff;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+}
 .touch-btn.item {
-  position: relative;
-  width: 84px;
-  height: 84px;
-  font-size: 0.78rem;
+  --size: var(--boost-size, 84px);
+  left: var(--boost-x, calc(100% - 220px));
+  top: var(--boost-y, calc(100% - 240px));
+  font-size: calc(var(--size) * 0.15);
   color: #fff;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
   background: conic-gradient(from 30deg, #ff5a5f, #ffb020, #ffe14d, #4cd97b, #4ab3ff, #b57bff, #ff5a5f);
@@ -743,7 +758,7 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
 .touch-btn.item[data-level='2'] { background: radial-gradient(circle, #ff8fc4, #ff4fa3); box-shadow: 0 5px 0 #b8306f; }
 .touch-btn.item[data-level='3'] { background: radial-gradient(circle, #d6b4ff, #8a4dff); box-shadow: 0 5px 0 #5a2bb0; }
 .touch-btn.item.empty[data-level='2'], .touch-btn.item.empty[data-level='3'] { filter: none; opacity: 0.85; }
-.touch-btn.item.chain .item-label { font-size: 1.35rem; }
+.touch-btn.item.chain .item-label { font-size: calc(var(--size) * 0.26); }
 .touch-btn.item.chain, .touch-btn.item.cue { animation: chain-pulse 0.4s ease-in-out infinite alternate; }
 .touch-btn.item.cue.empty { filter: none; opacity: 1; }
 @keyframes chain-pulse { from { transform: scale(1); } to { transform: scale(1.12); } }
@@ -761,11 +776,9 @@ body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue
 @media (orientation: portrait) and (pointer: coarse) {
   .credit { display: none; }
 }
-/* Narrow portrait: LOOK BACK sits above BOOST, clear of the speedometer. */
 @media (orientation: portrait) {
   /* the top row is full (lap times, buttons): the strip goes under the lap times */
   .race-strip { top: calc(132px + var(--safe-top)); left: calc(20px + var(--safe-left)); transform: none; width: 52vw; }
-  .touch-btn.tiny { position: absolute; right: 23px; bottom: calc(100% + 12px); }
 }
 
 .touch-only { display: none; }
@@ -795,11 +808,6 @@ body.is-touch #hint { display: none !important; }
   .panel { padding: 16px 20px; }
   .panel h2 { font-size: 1.5rem; margin-bottom: 6px; }
   .result-total { font-size: 2rem; }
-  .touch-btn { width: 88px; height: 88px; }
-  .touch-btn.small { width: 64px; height: 64px; margin-bottom: 30px; }
-  .touch-btn.item { width: 70px; height: 70px; }
-  .touch-btn.tiny { width: 50px; height: 50px; }
-  .touch-col { gap: 10px; }
 }
 @media (max-width: 600px) {
   .hud-lap { font-size: 1.7rem; }
@@ -977,6 +985,12 @@ body.is-touch .hud-items .item-tip { display: none; }
 /* Phones upright: speed and boosts sit under the top bar, clear of the thumbs */
 @media (orientation: portrait) {
   body.is-touch .hud-bottom { top: calc(170px + var(--safe-top)); bottom: auto; }
+  /* the toast goes under the speedometer, not over it, and under the buttons */
+  body.is-touch #hud:not(.hidden) ~ #toast { top: calc(258px + var(--safe-top)); z-index: 10; }
+}
+/* phones on their side: the toast sits left, under the lap, clear of LOOK BACK (ui/touchLayout.ts) */
+@media (orientation: landscape) {
+  body.is-touch #hud:not(.hidden) ~ #toast { left: calc(20px + var(--safe-left)); transform: none; max-width: 300px; white-space: normal; }
 }
 
 .lb-note { margin: 4px auto 0; max-width: 360px; font-size: 0.82rem; color: var(--ink-2); }
