@@ -6,12 +6,15 @@
 // (red) runs side by side with a rival, keeps only the skid marks and dust of
 // the last 2.5 s that lie behind both karts, and shoots from angle 0-3
 // (0: front-left, 1: front-right, 2: head-on, 3: slightly left).
-// frame.png = dune-canyon 0 2; frame-dune-bend.png = dune-canyon 0 1.
+// DRIFT=1 only counts moments where the player is drifting (skid marks).
+// frame.png = DRIFT=1 alpine-pass 0 2; frame-dune.png = dune-canyon 0 2 and
+// frame-dune-bend.png = dune-canyon 0 1, both shot before the Dec 2026 sim changes.
 import { chromium } from 'playwright';
 
 const [track = 'dune-canyon', moment = '0', angle = '2', out = 'scripts/icon/frame.png'] = process.argv.slice(2);
 const ANGLES = [0.6, -0.6, 0, 0.3];
 const url = process.env.URL ?? 'http://localhost:5199/';
+const drift = process.env.DRIFT === '1';
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 420, height: 420 }, deviceScaleFactor: 1 });
@@ -32,7 +35,7 @@ await page.evaluate(() => {
 });
 
 for (;;) {
-  const r = await page.evaluate((want) => {
+  const r = await page.evaluate(({ want, drift }) => {
     const g = window.__game, STEP = 1 / 60;
     for (let i = 0; i < 300; i++) {
       g.paused = false; g.tick(STEP); g.paused = true; g.render(STEP);
@@ -47,6 +50,7 @@ for (;;) {
       }
       const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
       if (bd > 4.2 || bd < 1.9) continue;
+      if (drift && k.driftDir === 0) continue;
       if (Math.abs((best.kart.x - k.x) * fx + (best.kart.z - k.z) * fz) > 1.0) continue;
       g.lastCap = g.steps;
       if (g.found++ < want) continue;
@@ -66,7 +70,7 @@ for (;;) {
       return 'hit';
     }
     return 'more';
-  }, Number(moment));
+  }, { want: Number(moment), drift });
   if (r === 'end') throw new Error('race ended before that moment');
   if (r === 'hit') break;
 }
