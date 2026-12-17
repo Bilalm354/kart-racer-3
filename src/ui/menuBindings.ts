@@ -14,6 +14,7 @@ import { ChallengeFlow } from './challengeFlow';
 import { CreatorFlow } from './creatorFlow';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './fullscreen';
 import { Garage } from './garage';
+import { bindInstall } from './install';
 import { LiveFlow, type LiveRaceStart } from './liveFlow';
 import { SetupFlow } from './setupFlow';
 import type { DailyFlow } from './dailyFlow';
@@ -293,24 +294,12 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     const top = ui.topDialog();
     if (top === 'setup') f.setup.back();
     else if (top === 'garage') f.garage.close();
-    else if (top === 'how' || top === 'settings' || top === 'challenge') ui.overlay(top, false);
+    else if (top === 'how' || top === 'settings' || top === 'challenge' || top === 'install') ui.overlay(top, false);
     else if (top === 'live' && !f.live.back()) f.live.leave();
   });
   document.querySelectorAll<HTMLElement>('[role="radiogroup"]').forEach(wireRadioGroup);
 
-  // Installable app: Chrome/Android offer a prompt we can trigger from the menu.
-  let installPrompt: (Event & { prompt(): Promise<unknown> }) | null = null;
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    installPrompt = e as typeof installPrompt;
-    $('[data-action="install"]').classList.remove('hidden');
-  });
-  on('[data-action="install"]', (el) => {
-    void installPrompt?.prompt();
-    installPrompt = null;
-    el.classList.add('hidden');
-  });
-  window.addEventListener('appinstalled', () => $('[data-action="install"]').classList.add('hidden'));
+  bindInstall(ui, on);
 
   // Sound: a quick mute everywhere, and a volume per group
   const groups = ['music', 'engine', 'effects'] as const;

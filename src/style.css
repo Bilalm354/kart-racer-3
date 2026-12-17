@@ -264,6 +264,13 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #results .results-push svg { width: 18px; height: 18px; fill: var(--sun); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
 #results .push-note { margin: 0 auto 6px; }
 #results .results-garage { color: var(--ink); text-shadow: none; font-size: 0.9em; margin: 8px auto 0; display: block; }
+.title-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+.install-link { display: inline-flex; align-items: center; gap: 4px; }
+.install-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 2px 0 var(--ink)); }
+.install-link.hidden { display: none; }
+.install-steps { text-align: left; margin: 8px 0 16px; padding-left: 1.4em; line-height: 1.6; }
+.install-steps li { margin-bottom: 6px; }
+.ios-share { width: 20px; height: 20px; vertical-align: -4px; fill: none; stroke: var(--blue); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .link-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
 /* settings and mute in the top-right corner of the title */
 .title-corner { position: absolute; top: calc(12px + var(--safe-top)); right: calc(14px + var(--safe-right)); display: flex; gap: 10px; }
