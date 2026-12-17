@@ -1035,7 +1035,13 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 
 /* Time Trial's track step shows three tiles: All tracks, Daily, Random */
 /* the daily's board step: day picker and the day's corners (ui/dailyFlow.ts) */
-.daily-extras { margin: 0 0 8px; }
+.daily-extras { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 10px; }
+.daily-extras.hidden { display: none; }
+/* the day's track outline, so the corners are known before the run */
+.daily-board-map { flex: none; width: 132px; height: 132px; }
+.daily-board-map svg { width: 100%; height: 100%; display: block; }
+.daily-side { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.daily-facts { margin: 0; font-weight: 700; opacity: 0.8; font-size: 0.92rem; }
 .daily-day { display: inline-flex; align-items: center; gap: 8px; font-weight: 900; }
 .daily-day select { font: inherit; font-weight: 800; padding: 6px 10px; border-radius: 10px; border: 2px solid #c9cfdb; background: #fff; color: var(--ink); }
 .daily-day select:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
