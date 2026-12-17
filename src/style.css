@@ -516,12 +516,11 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .boost-meter.on { opacity: 1; }
 #boost-fill { height: 100%; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #ff5a5f, #ffb020, #ffe14d, #4cd97b, #4ab3ff, #b57bff); }
 
-/* Race strip: every kart's progress through the whole race, laps marked */
-.race-strip { position: absolute; top: calc(14px + var(--safe-top)); left: 50%; transform: translateX(-50%); width: min(360px, 44vw); }
-.strip-track { position: relative; height: 8px; border-radius: 4px; background: rgba(31, 42, 68, 0.4); box-shadow: 0 2px 0 rgba(31, 42, 68, 0.35); }
-#strip-laps i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.7); border-radius: 1px; }
-#strip-dots i { position: absolute; top: 50%; left: 0; width: 13px; height: 13px; border-radius: 50%; transform: translate(-50%, -50%); border: 2px solid var(--ink); }
-#strip-dots i.you { width: 19px; height: 19px; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink); }
+/* Track map: the whole track top down, every kart, the next tight corner in red.
+   Landscape and desktop: top centre, in the sky. Portrait: under the lap times. */
+.track-map { position: absolute; top: calc(10px + var(--safe-top)); left: 50%; transform: translateX(-50%); width: clamp(96px, 25vh, 168px); aspect-ratio: 1; padding: 4px; border-radius: 16px; background: rgba(31, 42, 68, 0.32); pointer-events: none; }
+.track-map svg { display: block; width: 100%; height: 100%; }
+.track-map.hidden { display: none; }
 /* gaps to the kart just ahead and just behind, under the position */
 .hud-gaps { display: grid; gap: 3px; justify-items: end; font-size: 0.85rem; }
 .hud-gaps .gap { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 8px; background: rgba(31, 42, 68, 0.45); }
@@ -594,7 +593,8 @@ body.reduce-motion #drift-tip { animation: none; }
 body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #fff; }
 #toast {
   position: absolute;
-  top: 22%;
+  /* below the track map when that sits top centre */
+  top: max(22%, calc(clamp(96px, 25vh, 168px) + 22px + var(--safe-top)));
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
@@ -777,8 +777,8 @@ body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue
   .credit { display: none; }
 }
 @media (orientation: portrait) {
-  /* the top row is full (lap times, buttons): the strip goes under the lap times */
-  .race-strip { top: calc(132px + var(--safe-top)); left: calc(20px + var(--safe-left)); transform: none; width: 52vw; }
+  /* the top row is full (lap times, buttons): the map goes under the lap times, clear of the speedo */
+  .track-map { top: calc(92px + var(--safe-top)); left: calc(12px + var(--safe-left)); transform: none; width: min(27vw, 150px, calc(50vw - 82px)); }
 }
 
 .touch-only { display: none; }
@@ -1033,7 +1033,7 @@ body.is-touch .hud-items .item-tip { display: none; }
   .live-mini-players span { display: none; }
 }
 /* practice: no race to time (the Paddock keeps no lap time either) */
-body.practising .hud-lap, body.practising #hud-time, body.practising .race-strip,
+body.practising .hud-lap, body.practising #hud-time,
 body.practising #hud-pos-wrap, body.practising #hud-gaps { display: none; }
 body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap { display: none; }
 /* finished first in a live race: the results in a corner while you watch the others */

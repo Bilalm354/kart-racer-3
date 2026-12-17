@@ -105,7 +105,7 @@ export interface Rect { left: number; top: number; right: number; bottom: number
 
 /**
  * Screen areas the race HUD uses (style.css): the top bar, the place and gaps under its
- * right end, the speedometer (bottom centre on its side, under the top bar upright), the
+ * right end, the track map, the speedometer (bottom centre on its side, under the top bar upright), the
  * toast on its side, and your own kart upright.
  */
 export function hudAreas(w: number, h: number, safe: Insets = NO_INSETS): Rect[] {
@@ -113,6 +113,14 @@ export function hudAreas(w: number, h: number, safe: Insets = NO_INSETS): Rect[]
     { left: 0, top: 0, right: w, bottom: safe.top + 64 },
     { left: w - safe.right - 130, top: 0, right: w, bottom: safe.top + 160 },
   ];
+  // the track map (.track-map): top centre on its side, under the lap times upright
+  if (w > h) {
+    const m = clamp(h * 0.25, 96, 168);
+    areas.push({ left: w / 2 - m / 2, top: 0, right: w / 2 + m / 2, bottom: safe.top + 10 + m });
+  } else {
+    const m = Math.min(w * 0.27, 150, w / 2 - 82);
+    areas.push({ left: 0, top: 0, right: safe.left + 12 + m, bottom: safe.top + 92 + m });
+  }
   if (w > h) {
     areas.push({ left: w / 2 - SPEEDO_HALF, top: h - safe.bottom - 100, right: w / 2 + SPEEDO_HALF, bottom: h });
     // the toast ("Boost ready! Tap BOOST", #toast): on its side it sits left, under the lap
