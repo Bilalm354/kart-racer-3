@@ -1,5 +1,7 @@
 # Handoff: daily board map + new daily themes
 
+**Status: both built** (17 Dec 2026).
+
 Start a new session with: "Read docs/daily-extras-handoff.md and build what's left."
 
 ## Ask (owner, 17 Dec 2026)

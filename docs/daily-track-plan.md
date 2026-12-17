@@ -35,3 +35,7 @@ Decided in the build:
 - **Archive picker:** a select of every day (newest first) on the daily's board step.
 - **Corner callouts:** the corner's name as a toast ~35 m before it.
 - Themes: the 4 existing ones until ticket 4.
+
+## Built (17 Dec 2026): ticket 4
+
+Beach coast, Volcano, Autumn forest, from 18 Dec (v3 days only; past days keep their theme). Each day's theme is one of all seven, picked from a hash of the date.

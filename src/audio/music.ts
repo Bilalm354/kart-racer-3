@@ -5,7 +5,7 @@
  * Each track theme has its own key, chords and tempo.
  */
 
-export type MusicTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'paddock';
+export type MusicTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn' | 'paddock';
 
 interface Song {
   bpm: number;
@@ -52,6 +52,30 @@ const SONGS: Record<MusicTheme, Song> = {
     arp: [3, 2, 1, 2, 3, -1, 2, 1, 3, 2, 1, 2, 3, -1, 1, 2],
     bass: [0, 4, 8, 12, 14],
     lead: 'square',
+  },
+  // beach: a lazy, swung island loop in F (F Dm Bb C), sine lead like steel drums
+  beach: {
+    bpm: 118,
+    chords: [[41, 65, 69, 72], [38, 62, 65, 69], [46, 62, 65, 70], [48, 64, 67, 72]],
+    arp: [1, -1, 3, 2, -1, 1, 3, -1, 2, -1, 3, 1, -1, 2, -1, 3],
+    bass: [0, 3, 8, 11],
+    lead: 'sine',
+  },
+  // volcano: driving and dark in E minor (Em C D B), sawtooth lead
+  volcano: {
+    bpm: 146,
+    chords: [[40, 64, 67, 71], [36, 64, 67, 72], [38, 62, 66, 69], [35, 63, 66, 71]],
+    arp: [1, 1, 2, -1, 3, 2, 1, -1, 1, 1, 3, -1, 2, 3, 2, 1],
+    bass: [0, 2, 4, 6, 8, 10, 12, 14],
+    lead: 'sawtooth',
+  },
+  // autumn: warm and folky in G (G Em C D), triangle lead
+  autumn: {
+    bpm: 124,
+    chords: [[43, 62, 67, 71], [40, 64, 67, 71], [48, 64, 67, 72], [50, 62, 66, 69]],
+    arp: [1, 2, 3, 2, -1, 1, 2, -1, 3, 2, 1, -1, 2, 3, -1, 2],
+    bass: [0, 6, 8, 14],
+    lead: 'triangle',
   },
   // paddock: slow and warm for a sunset free drive (Fmaj7 Em7 Dm7 Cmaj7), sparse bass
   paddock: {
