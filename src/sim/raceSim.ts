@@ -354,11 +354,14 @@ export class RaceSim {
    * player use items the same way.
    */
   wantsItem(r: Racer, skill: number): boolean {
-    if (r.items === 0 || r.race.phase !== 'racing' || r.kart.boostTime > 0.15) return false;
+    // mid-boost, wait, unless full (else the next box is wasted)
+    if (r.items === 0 || r.race.phase !== 'racing' || (r.kart.boostTime > 0.15 && r.items < ITEM_RULES.maxItems)) return false;
     const v = Math.max(10, r.kart.vx * sin(r.kart.yaw) + r.kart.vz * cos(r.kart.yaw));
     const reach = v * ITEM_RULES.boost * (0.6 + 0.9 * skill) + 10;
     // full up: use one rather than waste the next box
     const full = r.items >= ITEM_RULES.maxItems;
+    // full and boxes just ahead (always on a gentle stretch): fire now and refill
+    if (full && this.boxes.some((b) => b.respawn === 0 && this.path.wrap(b.s - r.proj.s) < 30)) return true;
     const maxCurv = 1 / (full ? 35 : 25 + 75 * skill);
     const n = this.path.samples.length;
     const step = this.path.length / n;
