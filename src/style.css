@@ -525,6 +525,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .hud-split.hidden { display: none; }
 #hud .hud-top-right { position: absolute; top: calc(12px + var(--safe-top)); right: calc(16px + var(--safe-right)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-shadow: 0 2px 0 var(--ink); font-weight: 800; }
 .hud-bottom { position: absolute; bottom: calc(18px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 0 3px 0 var(--ink); }
+/* Owner loves this styling: don't change .speed without asking (DESIGN.md). */
 .speed { font-size: 2.6rem; font-weight: 900; font-style: italic; line-height: 1; }
 .speed small { font-size: 0.4em; margin-left: 4px; font-style: normal; }
 .drift-meter { display: flex; gap: 4px; justify-content: center; margin-top: 6px; }
