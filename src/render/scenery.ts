@@ -8,6 +8,9 @@ import { seededRandom } from '../sim/items';
 import { addAlpineProps, type Snowfall } from './alpineScenery';
 import { addCanyonProps } from './canyonScenery';
 import { addJungleProps } from './jungleScenery';
+import { addBeachProps } from './beachScenery';
+import { addVolcanoProps, type Smoke } from './volcanoScenery';
+import { addAutumnProps } from './autumnScenery';
 
 function skyDome(top: number, horizon: number): Mesh {
   const mat = new ShaderMaterial({
@@ -163,7 +166,14 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
   const minClear = def.width / 2 + def.verge + 4;
   const area = { cx, cz, spanX, spanZ, minClear, rand, lowDetail };
   let snow: Snowfall | null = null;
-  if (def.theme === 'canyon') {
+  let smoke: Smoke | null = null;
+  if (def.theme === 'beach') {
+    addBeachProps(group, path, area);
+  } else if (def.theme === 'volcano') {
+    smoke = addVolcanoProps(group, path, area);
+  } else if (def.theme === 'autumn') {
+    addAutumnProps(group, path, area);
+  } else if (def.theme === 'canyon') {
     addCanyonProps(group, path, area);
   } else if (def.theme === 'jungle') {
     addJungleProps(group, path, area);
@@ -199,6 +209,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
     update(time: number, camera: Vector3) {
       clouds.rotation.y = time * 0.004;
       snow?.update(time, camera);
+      smoke?.update(time);
     },
     dispose() {
       disposeObject3D(group);

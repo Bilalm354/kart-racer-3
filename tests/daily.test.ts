@@ -42,6 +42,7 @@ describe('daily track generator', () => {
 
   it('v3 keeps every rule for a year of dates, quickly: short, no long straights, room after hairpins', () => {
     let slowest = 0;
+    const themes = new Set<string>();
     for (let n = 2; n < 367; n++) {
       const date = day(n);
       const t0 = performance.now();
@@ -65,7 +66,10 @@ describe('daily track generator', () => {
       expect(Math.max(...straights.slice(1)), date).toBeLessThanOrEqual(60);
       expect(straights[0]).toBeGreaterThanOrEqual(55);
       expect(straights[0]).toBeLessThanOrEqual(80);
+      themes.add(def.theme!);
     }
+    // the three daily-only themes join the four from the fixed tracks
+    expect([...themes].sort()).toEqual(['alpine', 'autumn', 'beach', 'canyon', 'jungle', 'meadow', 'volcano']);
     // a phone is a few times slower than this; once per day per device
     expect(slowest).toBeLessThan(400);
   }, 60_000);
@@ -102,5 +106,5 @@ describe('daily track generator', () => {
 });
 
 // v2 (busier: 6-9 corners, 1-2 hairpins) replaced v1 on launch day, 2026-12-16, before any older board existed;
-// v3 (shorter, short straights, pacing) from 2026-12-18, before anyone raced it
-const FROZEN = ['50035332', '270c1145', '6208f292', '978bc188'];
+// v3 (shorter, short straights, pacing, 7 themes) from 2026-12-18, before anyone raced it
+const FROZEN = ['50035332', '270c1145', '89325c8a', '978bc188'];

@@ -34,7 +34,7 @@ export interface TrackDef {
   /** where the start line sits, 0..1 along the loop */
   startAt: number;
   /** scenery set to build around the track */
-  theme?: 'meadow' | 'canyon' | 'jungle' | 'alpine';
+  theme?: TrackTheme;
   /** look-only extras for the theme's scenery */
   scenery?: {
     /** stone arches over the road between these two points of the lap, 0..1 (jungle) */
@@ -54,6 +54,9 @@ export interface TrackDef {
     dust?: number;
   };
 }
+
+/** Scenery + music sets. Beach, volcano and autumn are only used by daily tracks (from 18 Dec 2026). */
+export type TrackTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn';
 
 const MEADOW_LOOP: TrackDef = {
   id: 'meadow-loop',

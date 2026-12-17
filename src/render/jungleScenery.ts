@@ -7,7 +7,7 @@ import type { TrackPath } from '../track/trackPath';
 import type { Area } from './canyonScenery';
 
 /** A palm: a leaning trunk of stacked segments and a crown of drooping fronds. */
-function palmTrunk(): BufferGeometry {
+export function palmTrunk(): BufferGeometry {
   const parts: BufferGeometry[] = [];
   for (let i = 0; i < 5; i++) {
     const seg = new CylinderGeometry(0.32 - i * 0.03, 0.4 - i * 0.03, 1.8, 6);
@@ -17,7 +17,7 @@ function palmTrunk(): BufferGeometry {
   return mergeGeometries(parts)!;
 }
 
-function palmCrown(): BufferGeometry {
+export function palmCrown(): BufferGeometry {
   const parts: BufferGeometry[] = [];
   for (let i = 0; i < 7; i++) {
     const frond = new ConeGeometry(0.7, 4.2, 4);
