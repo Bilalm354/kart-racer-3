@@ -110,6 +110,9 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
     if (mode === 'race') {
       const rows = await page.locator('#results-standings li').count();
       if (rows !== 4) errors.push(`${name}: results show ${rows} racers, expected 4`);
+      // CPU times are filled in at once (re-run in the background), nobody left "racing…"
+      await page.waitForFunction(() => ![...document.querySelectorAll('#results-standings li')].some((l) => /racing/.test(l.textContent)), null, { timeout: 5000 })
+        .catch(() => errors.push(`${name}: CPU times not filled in on the results`));
       if (!(await page.isVisible('#results-podium'))) errors.push(`${name}: no podium`);
     }
     // a race's total goes on the board too, checked by the same verifier as the server

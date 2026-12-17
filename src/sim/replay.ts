@@ -108,6 +108,17 @@ export function replayProblem(r: unknown, trackId: string, maxSteps: number): st
   return null;
 }
 
+/** One run's buttons and steer back to the input the sim saw. */
+export function decodeReplayInput(buttons: number, steer: number): KartInput {
+  return {
+    throttle: buttons & 1,
+    brake: (buttons >> 1) & 1,
+    steer: steer / REPLAY_STEER_STEPS,
+    drift: (buttons & 4) !== 0,
+    item: (buttons & 8) !== 0,
+  };
+}
+
 export interface RunReplayOptions {
   /** laps in the race (default: the track's own) */
   laps?: number;
@@ -154,14 +165,7 @@ export function runReplay(
   let ghost: GhostLap | undefined;
   for (let r = 0; r + 2 < runs.length && you.finishTime === null && step < maxSteps; r += 3) {
     const count = runs[r]!;
-    const buttons = runs[r + 1]!;
-    const input: KartInput = {
-      throttle: buttons & 1,
-      brake: (buttons >> 1) & 1,
-      steer: runs[r + 2]! / REPLAY_STEER_STEPS,
-      drift: (buttons & 4) !== 0,
-      item: (buttons & 8) !== 0,
-    };
+    const input = decodeReplayInput(runs[r + 1]!, runs[r + 2]!);
     for (let i = 0; i < count && you.finishTime === null && step < maxSteps; i++, step++) {
       if (step === replay.startPress) sim.pressStart(you);
       sim.step(dt, input);
