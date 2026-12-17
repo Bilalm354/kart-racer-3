@@ -544,6 +544,52 @@ async function phoneControls() {
   await browser.close();
 }
 
+/** A phone on its side: every setup step, the Garage, Settings and the online home fit without scrolling; callouts stay on one line. */
+async function landscapeMenus() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const ctx = await browser.newContext({ ...devices['iPhone 13 landscape'] });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`landscape: ${e.message}`));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)');
+  const fits = async (label, sel) => {
+    await page.waitForTimeout(250);
+    const r = await page.evaluate((sel) => {
+      const panel = document.querySelector(`${sel} .panel`);
+      const btn = [...panel.querySelectorAll('.btn.primary')].find((b) => b.offsetParent);
+      const b = btn?.getBoundingClientRect();
+      return { over: panel.scrollHeight - panel.clientHeight, inView: !!b && b.top >= 0 && b.bottom <= innerHeight };
+    }, sel);
+    if (r.over > 2 || !r.inView) errors.push(`landscape: ${label} does not fit a phone on its side (${r.over}px to scroll, primary button in view: ${r.inView})`);
+  };
+  const close = () => page.keyboard.press('Escape');
+  await page.tap('#title [data-action="settings"]'); await fits('Settings', '#settings'); await close();
+  await page.tap('#title [data-action="garage"]'); await fits('Garage', '#garage'); await close();
+  await page.tap('#title [data-action="live-open"]'); await fits('online home', '#live'); await close();
+  await page.waitForTimeout(250);
+  await openSetupTracks(page, 'race', true);
+  await fits('track step (AI karts)', '#setup');
+  await page.tap('#setup [data-setup-mode="timetrial"]'); await fits('track step (Time Trial)', '#setup');
+  await page.tap('#setup [data-action="back"]'); await fits('kart step', '#setup');
+  // Back and the yellow button side by side, the yellow one on the right
+  const row = await page.evaluate(() => {
+    const [back, next] = ['close', 'next'].map((a) => document.querySelector(`#setup [data-step="kart"] [data-action="${a}"]`).getBoundingClientRect());
+    return Math.abs(back.top - next.top) < 2 && back.right <= next.left;
+  });
+  if (!row) errors.push('landscape: setup buttons are not side by side with the yellow one on the right');
+  await page.screenshot({ path: `${out}landscape-setup.png` });
+  await page.tap('#setup [data-action="next"]');
+  await page.tap('#setup [data-setup-mode="race"]');
+  await page.tap('#setup [data-action="play"]');
+  await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
+  await page.evaluate(() => window.__game.ui.callout('TRIPLE BOOST!', 'big', 3000));
+  await page.waitForTimeout(400);
+  const callout = await page.evaluate(() => { const el = document.querySelector('#callout'); return { fs: parseFloat(getComputedStyle(el).fontSize), w: el.scrollWidth }; });
+  if (callout.fs > 342 * 0.2 || callout.w > 750) errors.push(`landscape: TRIPLE BOOST! is too big (${callout.fs}px font, ${callout.w}px wide)`);
+  await page.screenshot({ path: `${out}landscape-callout.png` });
+  await browser.close();
+}
+
 /**
  * Async challenge end to end: one player creates a challenge and sets a time
  * (3 laps), a second (another browser context, on a phone) opens the link,
@@ -1217,6 +1263,7 @@ if (!only) {
   await allTracksTrial();
   await phoneDrive();
   await phoneControls();
+  await landscapeMenus();
   await keyboardDrift();
   await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
   await run('desktop-tt', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1', mode: 'timetrial' });
@@ -1225,6 +1272,7 @@ if (!only) {
   await run('android-portrait', { ...devices['Pixel 7'] }, { fullRace: false, track: 'dune-canyon' });
   await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
 }
+if (only === 'landscape') await landscapeMenus();
 if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
