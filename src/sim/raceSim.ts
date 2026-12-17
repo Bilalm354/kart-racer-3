@@ -96,6 +96,8 @@ export interface Racer {
   comboLevel: number;
   /** seconds left in which another tap chains into the next combo level */
   comboTimer: number;
+  /** seconds spent (nearly) still mid-race; at `UNSTICK.seconds` the kart is put back on the road */
+  stuckTime: number;
 }
 
 export type SimEvent =
@@ -103,7 +105,16 @@ export type SimEvent =
   | { racer: number; kind: 'race'; e: RaceEvent }
   | { racer: number; kind: 'start'; e: StartResult }
   | { racer: number; kind: 'bump'; impact: number; withKart: boolean }
-  | { racer: number; kind: 'item'; e: 'pickup' | 'use'; box?: number; level?: number };
+  | { racer: number; kind: 'item'; e: 'pickup' | 'use'; box?: number; level?: number }
+  | { racer: number; kind: 'unstick' };
+
+/**
+ * A kart that sits (nearly) still for `seconds` mid-race is put back on the
+ * centre of the road where it is, facing the right way: a new player pinned
+ * against a barrier who never found reverse can still finish. In the sim, so
+ * replays and the ruleset see it. Not in the Paddock (no road to put you on).
+ */
+export const UNSTICK = { speed: 1.5, seconds: 4 } as const;
 
 /** Checkpoints per lap used by every race in the game (and replays). */
 export const RACE_CHECKPOINTS = 16;
@@ -172,6 +183,7 @@ export class RaceSim {
       itemHeld: false,
       comboLevel: 0,
       comboTimer: 0,
+      stuckTime: 0,
     }));
     this.placeOnGrid();
   }
@@ -303,6 +315,7 @@ export class RaceSim {
       const res = r.world.move(desired);
       const impact = applyResolvedMovement(k, desired, res.moved, res.grounded, dt, res.wallNormal, this.opts.easy ? EASY_RULES.wallKeep : 0);
       if (impact > 6) events.push({ racer: r.index, kind: 'bump', impact, withKart: false });
+      this.checkStuck(r, dt, events);
     }
 
     this.collideKarts(events);
@@ -326,6 +339,26 @@ export class RaceSim {
     this.updatePlaces();
     if (this.opts.rubberBand) this.rubberBand();
     return events;
+  }
+
+  /** Count time spent stopped mid-race; past `UNSTICK.seconds`, back to the middle of the road. */
+  private checkStuck(r: Racer, dt: number, events: SimEvent[]) {
+    const k = r.kart;
+    const racing = r.race.phase === 'racing' && r.finishTime === null && !this.opts.surfaceAt;
+    if (!racing || hypot(k.vx, k.vz) >= UNSTICK.speed) {
+      r.stuckTime = 0;
+      return;
+    }
+    r.stuckTime += dt;
+    if (r.stuckTime < UNSTICK.seconds) return;
+    r.stuckTime = 0;
+    const s = this.path.project(k.x, k.z, r.proj.index).s;
+    const f = this.path.frameAt(s);
+    Object.assign(k, createKartState(f.x, f.z, this.path.yawAt(s)));
+    r.world.teleport(f.x, 0, f.z);
+    // no smear across the jump when drawn
+    this.snapshot(r);
+    events.push({ racer: r.index, kind: 'unstick' });
   }
 
   /** Boxes come back after a while; karts with room for one take it. */

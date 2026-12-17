@@ -41,6 +41,7 @@ import type { Garage } from './ui/garage';
 import { bindMenus, type MenuMode } from './ui/menuBindings';
 import { LiveRaceGlue } from './liveRace';
 import { DriftTip, driftTipText } from './ui/driftTip';
+import { StuckTip, stuckTip } from './ui/stuckTip';
 import { DailyFlow } from './ui/dailyFlow';
 import { namesOf } from './ui/dailyRivals';
 import { RivalAlert } from './ui/rivalAlert';
@@ -180,6 +181,7 @@ export class Game {
   private readonly dailyFlow: DailyFlow;
   /** the first-race "Hold DRIFT + steer" tip */
   private readonly driftTip = new DriftTip();
+  private readonly stuckTip = new StuckTip();
   private lastResult: FinishedRun | null = null;
   /** input replay of the current time trial, sent with the score */
   private replay: ReplayRecorder | null = null;
@@ -687,6 +689,7 @@ export class Game {
     this.liveGridSize = liveStart?.gridSize ?? 2;
     this.liveEasy = !!liveStart?.easy;
     this.driftTip.reset(this.world.path, !this.settings.driftTip && !BOT && !practice);
+    this.stuckTip.reset();
     this.ui.setDriftTip(null);
     this.livePauseMenu = false;
     $('#results-gp').classList.add('hidden');
@@ -850,13 +853,21 @@ export class Game {
     this.time += dt;
   }
 
-  /** First race only: "Hold DRIFT + steer" as the first hairpin comes up. */
+  /** First race only: "Hold DRIFT + steer" as the first hairpin comes up. Any race: "Hold BRAKE to reverse" when stuck. */
   private updateDriftTip(dt: number) {
     const p = this.player;
     const on = this.screen === 'race' && !this.paused && p.race.phase === 'racing' && p.race.lap === 1;
     if (on && this.driftTip.update(this.sim.progress(p), p.kart.driftDir !== 0, dt)) {
       this.settings.driftTip = true;
       saveSettings(this.settings);
+    }
+    // stopped mid-race (nosed into a barrier): how to reverse, every time; it wins over the drift tip
+    const k = p.kart;
+    const live = this.screen === 'race' && !this.paused && p.race.phase === 'racing' && p.finishTime === null && !BOT;
+    if (this.stuckTip.update(Math.hypot(k.vx, k.vz), live, dt)) {
+      const tip = stuckTip(this.input.touchActive, this.settings.brakeButton);
+      this.ui.setDriftTip(tip.text, tip.cue);
+      return;
     }
     this.ui.setDriftTip(on && this.driftTip.showing ? driftTipText(this.input.touchActive) : null);
   }
@@ -889,6 +900,12 @@ export class Game {
         if (mine && this.screen === 'race') {
           this.sound.bump(ev.impact);
           this.chase.addShake(Math.min(1, ev.impact / (ev.withKart ? 15 : 25)));
+        }
+        break;
+      case 'unstick':
+        if (mine && this.screen === 'race') {
+          this.chase.snap();
+          this.ui.toast('Back on track', 1400);
         }
         break;
     }

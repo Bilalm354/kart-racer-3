@@ -230,7 +230,7 @@ async function phoneDrive() {
   await page.waitForTimeout(300);
   if (!(await page.evaluate(() => window.__game.kart.boostTime > 0))) errors.push('phone-drive: tapping BOOST on GO did not give a rocket start');
   await page.waitForTimeout(4500);
-  if (await page.isVisible('[data-touch="brake"]')) errors.push('phone-drive: BRAKE button shows by default');
+  if (!(await page.isVisible('[data-touch="brake"]'))) errors.push('phone-drive: BRAKE button is not on by default');
   const k = () => page.evaluate(() => { const g = window.__game; return { speed: Math.hypot(g.kart.vx, g.kart.vz), yaw: g.kart.yaw, steer: g.kart.steer }; });
   const moving = await k();
   console.log('phone-drive: after countdown', moving);
@@ -255,6 +255,24 @@ async function phoneDrive() {
   await page.evaluate(() => { window.__game.sim.player.items = 1; });
   await page.waitForFunction(() => document.querySelector('[data-touch="item"] .item-tip.show')?.textContent === 'TAP!', null, { timeout: 6000 })
     .catch(() => errors.push('phone-drive: no TAP! bubble on BOOST while holding a boost'));
+  // nosed into a barrier: "Hold BRAKE to reverse" with BRAKE pulsing, and holding BRAKE backs off
+  await page.evaluate(() => {
+    // at the right-hand edge of the road, facing the barrier square on
+    const g = window.__game, r = g.sim.player, path = g.sim.path, s = r.proj.s, f = path.frameAt(s);
+    const lat = path.def.width / 2;
+    Object.assign(r.kart, { x: f.x + f.rx * lat, z: f.z + f.rz * lat, vx: 0, vz: 0, yaw: path.yawAt(s) - Math.PI / 2 });
+    r.world.teleport(r.kart.x, 0, r.kart.z);
+  });
+  await page.waitForFunction(() => document.querySelector('#drift-tip')?.textContent === 'Hold BRAKE to reverse', null, { timeout: 5000 })
+    .catch(() => errors.push('phone-drive: no "Hold BRAKE to reverse" tip when stuck on a wall'));
+  if (!(await page.evaluate(() => document.querySelector('[data-touch="brake"]').classList.contains('drift-cue')))) errors.push('phone-drive: BRAKE button not cued when stuck');
+  await page.screenshot({ path: `${out}phone-stuck-tip.png` });
+  const brakeBtn = (type) => page.evaluate((t) => document.querySelector('[data-touch="brake"]').dispatchEvent(new PointerEvent(t, { bubbles: true, pointerType: 'touch' })), type);
+  await brakeBtn('pointerdown');
+  await page.waitForTimeout(700);
+  const backing = await page.evaluate(() => { const g = window.__game; return Math.sin(g.kart.yaw) * g.kart.vx + Math.cos(g.kart.yaw) * g.kart.vz; });
+  await brakeBtn('pointerup');
+  if (backing > -1) errors.push(`phone-drive: holding BRAKE did not reverse (speed ${backing.toFixed(1)})`);
   await browser.close();
 }
 
@@ -433,12 +451,13 @@ async function keyboardAndA11y() {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#settings:not(.hidden)');
   await axeScan(page, 'settings');
-  // the BRAKE touch button is off by default; the Settings switch brings it back
+  // the BRAKE touch button is on by default; the Settings switch hides it and brings it back
   const brakeShown = () => page.evaluate(() => !document.querySelector('[data-touch="brake"]').classList.contains('hidden'));
-  if (await brakeShown()) fail('the BRAKE button shows by default');
+  if (!(await brakeShown())) fail('the BRAKE button is not on by default');
+  await page.click('[data-toggle="brake"]');
+  if (await brakeShown()) fail('the Brake button setting did not hide BRAKE');
   await page.click('[data-toggle="brake"]');
   if (!(await brakeShown())) fail('the Brake button setting did not bring BRAKE back');
-  await page.click('[data-toggle="brake"]');
   await page.focus('#settings [data-action="how"]');
   await page.keyboard.press('Space');
   if (await page.isHidden('#how')) fail('Space on "How to play" did not open it');
@@ -1306,7 +1325,7 @@ async function paddockFreeDrive() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily or paddock) runs just that part
+// ONLY=live (or challenge, gp, daily, paddock, landscape or phone) runs just that part
 const only = process.env.ONLY;
 if (!only || only === 'daily') await dailyTrackRun();
 if (!only || only === 'daily') await rivalAlertRun();
@@ -1329,6 +1348,7 @@ if (!only) {
   await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
 }
 if (only === 'landscape') await landscapeMenus();
+if (only === 'phone') await phoneDrive();
 if (only === 'paddock') await paddockFreeDrive();
 if (only === 'gp') {
   await randomAndGrandPrix();
