@@ -833,6 +833,10 @@ body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue
 @media (orientation: portrait) and (pointer: coarse) {
   .credit { display: none; }
 }
+/* A phone on its side: the title panel reaches the bottom right, so the credit sits bottom left under the logo. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .credit { right: auto; left: calc(14px + var(--safe-left)); }
+}
 /* Upright. Row 1: lap and time left, pause right. Under it the satnav left and the whole map right,
    one size (ui/touchLayout.ts mapSize, MAP_TOP); between them place (or PB), speed and boosts; the
    gaps under the whole map. */

@@ -316,6 +316,7 @@ exports[`locked looks (ask the owner before changing) > title screen 1`] = `
     ".tagline { margin: 6px 0 0; padding: 3px 14px; border-radius: 999px; background: rgba(31, 42, 68, 0.5); font-weight: 900; font-size: 1.2rem; text-shadow: 0 2px 0 var(--ink); }",
     ".credit { position: absolute; bottom: calc(10px + var(--safe-bottom)); right: calc(14px + var(--safe-right)); color: rgba(255, 255, 255, 0.85); font-size: 0.8rem; font-weight: 700; text-decoration: none; }",
     "@media (orientation: portrait) and (pointer: coarse) .credit { display: none; }",
+    "@media (orientation: landscape) and (max-height: 500px) .credit { right: auto; left: calc(14px + var(--safe-left)); }",
     "@media (max-height: 500px) and (orientation: landscape) .title-card { gap: 8px; }",
     "@media (max-height: 500px) and (orientation: landscape) .title-card { flex-direction: row; gap: 22px; margin-top: 30px; }",
     "@media (max-height: 500px) and (orientation: landscape) .mode-card { padding: 8px 14px; }",
