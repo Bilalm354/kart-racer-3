@@ -2,10 +2,10 @@
 
 **▶ Play: [kart-racer-3.vercel.app](https://kart-racer-3.vercel.app)** (phone or desktop, nothing to install)
 
-A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat three AI rivals, or chase your own ghost in Time Trial. Every race is 3 laps, and its total goes on the global leaderboard by itself, tagged Time Trial, Bots or Online.
+A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat three CPU rivals, or chase your own ghost in Time Trial. A **new track is generated every day** with its own leaderboard, and you can **race friends live** (2 to 4 players, by link or code) or challenge them to beat your time. Every race is 3 laps (the daily is 1), and its total goes on the global leaderboard by itself, tagged Time Trial, CPU or Online. Paint your kart in the Garage, or mess about in the Paddock, a playground with ramps, a pond jump and mini games.
 
 <p align="center">
-  <img src="docs/gameplay.webp" alt="A kart drifting through a hairpin with sparks, then boosting down the straight past a rival" width="720">
+  <img src="docs/gameplay.webp" alt="A race on a phone: a pink double boost, then drifting through the corners past rivals on a snowy mountain track" width="320">
 </p>
 
 <p align="center">
@@ -13,15 +13,15 @@ A playful low-poly arcade kart racer that runs in the browser. Drift to charge b
   <img src="docs/podium.jpg" alt="Results screen with a podium and standings" height="360">
 </p>
 
-TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest · Playwright. No model, texture or audio files: karts, tracks, scenery and sound are all generated in code, so the whole game is **~170 KB gzipped** and starts in under two seconds on a throttled phone.
+TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest · Playwright. No model, texture or audio files: karts, tracks, scenery and sound are all generated in code, so the whole game is **~240 KB gzipped** and starts in under two seconds on a throttled phone.
 
 ## Play
 
-- **Phone (portrait or landscape):** the kart accelerates for you. Drag the stick in the bottom-left to steer, hold **DRIFT** through corners (and to reverse when stuck against a wall), **BOOST** to fire a stored boost, **LOOK BACK** to see who's behind. Tap **BOOST** right on **GO!** for a rocket start (it pulses during the countdown). Settings offer a fixed or floating stick or arrow buttons. A full-screen button appears where the browser supports it.
+- **Phone (portrait or landscape):** the kart accelerates for you. Drag the stick in the bottom-left to steer, hold **DRIFT** through corners, **BRAKE** to slow down (hold it when stopped to reverse off a wall), **BOOST** to fire a stored boost, **LOOK BACK** to see who's behind. Tap **BOOST** right on **GO!** for a rocket start (it pulses during the countdown). Settings offer a fixed or floating stick. A full-screen button appears where the browser supports it.
 - **Desktop:** the kart accelerates for you too. <kbd>←</kbd>/<kbd>→</kbd> steer, <kbd>↓</kbd> brake. Hold <kbd>Space</kbd> while turning to drift and release to boost, <kbd>Shift</kbd> fires a stored boost, <kbd>A</kbd> looks back, <kbd>Esc</kbd> pause, <kbd>R</kbd> restart. A key guide stays in the corner while you race. Press <kbd>Shift</kbd> on **GO!** for a rocket start (too early and you stall).
 - **Sound:** mute from the HUD, pause menu or title screen; separate Music, Engine and Effects volumes.
 
-**Easy to pick up:** on Easy the rivals ease off when you fall behind, and the kart never needs a throttle on a phone. **Hard to master:** a drift charges through three spark colours (blue, orange, purple), each a longer boost. Steering into the drift charges faster but tightens the line. On Hard you need clean drifts *and* a rocket start to win. **Boost boxes** sit in loose groups across the road: grab every one you can steer through, up to three stored. Tap boost again quickly to chain them into a faster **X2** and then **X3** boost, which burns pink, then purple. Four tracks, each with its own scenery and music: **Meadow Loop** (two hairpins and a long straight), **Dune Canyon** (sunset switchbacks), **Jungle Ruins** (the small one: a Monaco-style street lap through temple ruins, with the Loews and Rascasse hairpins, a pool chicane and a stone-arch tunnel) and **Alpine Pass** (the big one, in the snow: Suzuka's S-curves, Maggotts-Becketts, Istanbul's three-apex Turn 8 and a Parabolica onto the straight).
+**Easy to pick up:** on Easy every kart runs a little slower and the barriers are soft, and the kart never needs a throttle on a phone. **Hard to master:** a drift charges through three spark colours (blue, orange, purple), each a longer boost. Steering into the drift charges faster but tightens the line. On Hard you need clean drifts *and* a rocket start to win. **Boost boxes** sit in loose groups across the road: grab every one you can steer through, up to three stored. Tap boost again quickly to chain them into a faster **X2** and then **X3** boost, which burns pink, then purple. Four tracks, each with its own scenery and music: **Meadow Loop** (two hairpins and a long straight), **Dune Canyon** (sunset switchbacks), **Jungle Ruins** (the small one: a Monaco-style street lap through temple ruins, with the Loews and Rascasse hairpins, a pool chicane and a stone-arch tunnel) and **Alpine Pass** (the big one, in the snow: Suzuka's S-curves, Maggotts-Becketts, Istanbul's three-apex Turn 8 and a Parabolica onto the straight).
 
 ## How it works
 
@@ -104,7 +104,7 @@ Lighthouse (mobile): Accessibility 100, Best Practices 100, SEO 100, First Conte
 **Built with AI assistance.** I developed this with [Claude Code](https://claude.com/claude-code) as a pair programmer, working in phases: brief, implement, test, look at the screenshots, ship. I set the design goals and acceptance criteria ("two hairpins", "Easy must be beatable by a novice", "replays must be bit-exact"). Claude wrote most of the code and the tests that hold it to those goals, and every change went through lint, typecheck, unit tests, the phone E2E run and a look at the screenshots before deploying. `AGENTS.md` is the project brief that keeps new sessions consistent.
 
 **Accessible menus.** Every screen is scanned with [axe-core](https://github.com/dequelabs/axe-core) in the E2E run, and any serious or critical issue fails it. The scan covers the title, the setup screens (with the leaderboard), Settings, How to play, the pause menu and the results. The E2E run also drives the menus from the keyboard alone:
-- the Difficulty, Track and Kart groups are ARIA radio groups (one Tab stop, arrow keys to choose);
+- the Difficulty and Track groups are ARIA radio groups (one Tab stop, arrow keys to choose);
 - dialogs take focus when they open, make the screen behind them inert, close with <kbd>Esc</kbd>, and give focus back to the button that opened them;
 - a race starts, drives and pauses with no mouse.
 
