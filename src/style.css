@@ -756,7 +756,7 @@ body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue
 /* Narrow portrait: LOOK BACK sits above BOOST, clear of the speedometer. */
 @media (orientation: portrait) {
   /* the top row is full (lap times, buttons): the map goes under the lap times, clear of the speedo */
-  .track-map { top: calc(92px + var(--safe-top)); left: calc(12px + var(--safe-left)); transform: none; width: min(27vw, 150px); }
+  .track-map { top: calc(92px + var(--safe-top)); left: calc(12px + var(--safe-left)); transform: none; width: min(27vw, 150px, calc(50vw - 82px)); }
   .touch-btn.tiny { position: absolute; right: 23px; bottom: calc(100% + 12px); }
 }
 
