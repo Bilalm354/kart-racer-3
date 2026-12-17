@@ -294,7 +294,6 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #garage .panel { width: min(480px, 100%); min-height: min(640px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
 #garage .setting-note { margin: 4px 0 0; }
 #setup .segmented, #garage .segmented { max-width: 340px; margin: 0 auto; background: var(--ink-2); }
-#setup .setup-mode { width: 100%; margin-bottom: 4px; }
 #live .segmented { max-width: 340px; margin: 12px auto 0; background: var(--ink-2); }
 #setup h3 { margin: 12px 0 6px; }
 #setup .setting-note { margin: 8px 0 0; }
@@ -309,7 +308,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .kart-extras .plate-hint { margin: -4px 0 0; text-align: center; }
 .kart-number input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 #setup h3 + .segmented { margin-bottom: 8px; }
-.setup-step.hidden, .setup-race-only.hidden, .lb-note.hidden, #setup-note.hidden { display: none; }
+.setup-step.hidden, .setup-daily-row.hidden, .lb-note.hidden, #setup-note.hidden { display: none; }
 /* one step at a time: the 2x2 track grid, big tiles */
 .setup-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 420px; margin: 14px auto 0; }
 #setup .setup-tracks .track-card { width: auto; padding: 12px 8px 10px; gap: 6px; font-size: 1.05rem; transform: none; }
@@ -333,6 +332,23 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .setup-tile > span { line-height: 1.15; }
 .setup-tile:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 .setup-course { width: 100%; padding-bottom: 6px; }
+/* Quick race's Daily row: the day's track vs CPU, arrows step through the archive */
+.setup-daily-row { display: flex; align-items: stretch; gap: 8px; width: 100%; max-width: 420px; margin: 12px auto 0; }
+.setup-daily-row .setup-daily { flex: 1; flex-direction: row; justify-content: center; gap: 10px; background: var(--sun); color: var(--ink); text-shadow: none; font-size: 1.05rem; }
+.setup-daily-row .setup-daily .tile-icon { color: var(--ink); margin: 0; }
+.setup-daily-row .setup-daily > span, .setup-daily-row .setup-daily small { white-space: nowrap; }
+.setup-daily-row .setup-daily small { font-size: 0.85rem; font-weight: 800; opacity: 1; }
+.day-arrow {
+  flex: none; width: 44px; border: 0; border-radius: 14px; background: var(--ink-2); color: #fff;
+  font: inherit; font-size: 1rem; cursor: pointer;
+}
+.day-arrow:disabled { opacity: 0.35; cursor: default; }
+.day-arrow:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+/* Quick race's last step: three difficulty cards, tap selects, Play starts */
+.setup-diff { display: flex; flex-direction: column; gap: 14px; width: min(380px, 100%); margin: 14px auto 0; }
+.setup-diff .mode-card { width: 100%; }
+.setup-diff .mode-card[aria-checked='true'] { background: var(--sun); box-shadow: 0 0 0 3px var(--ink), 0 5px 0 #d69e00, 0 10px 20px rgba(0, 0, 0, 0.15); }
+.setup-diff .mode-card[aria-checked='true'] span { color: var(--ink); }
 .setup-board .pb { text-shadow: none; margin: 0 0 4px; }
 .setup-board .lb { max-width: 380px; margin: 0 auto; }
 .setup-buttons { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
@@ -1017,7 +1033,6 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 .live-speed { margin-top: 8px; }
 
 /* Time Trial's track step shows three tiles: All tracks, Daily, Random */
-.setup-more.three { grid-template-columns: repeat(3, 1fr); }
 /* the daily's board step: day picker and the day's corners (ui/dailyFlow.ts) */
 .daily-extras { margin: 0 0 8px; }
 .daily-day { display: inline-flex; align-items: center; gap: 8px; font-weight: 900; }
