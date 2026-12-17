@@ -1,16 +1,25 @@
-# Satnav track map (proposal, not built)
+# Satnav map + touch control styles (proposal, not built)
 
-Owner ask: the in-race track map (`ui/trackMap.ts`) follows the kart like a satnav and is zoomed in, instead of the whole track north up. Branch `claude/gallant-hypatia-fmgeqv`. Do not merge without the owner's approval.
+Branch `claude/gallant-hypatia-fmgeqv`. Do not merge without the owner's approval.
 
-Mockups (same moment on Alpine Pass, iPhone 13 upright, red = next tight corner):
-- A. Today: whole track, north up.
-- B. Satnav round: heading up (the map turns with you), ~200 m across, you in the lower third of a circle, rivals off the map as arrows on the rim.
-- C. Satnav tilted: heading up, tipped back with CSS perspective, ~260 m, sees further ahead.
-- D. Follow, north up: centred on you, zoomed in, the map never turns.
+Owner ask (round 2): keep the whole-track map (`ui/trackMap.ts`) and add a satnav map somewhere else: it turns with the kart (heading up) and is zoomed in. Also mock up nicer touch controls (stick, BOOST, LOOK BACK, DRIFT).
 
-Build notes (once a variant is picked):
-- Same SVG, one `<g>` transform per frame (translate + rotate around the kart), so no per-frame path rebuilds. Road drawn at real width.
-- Next tight corner stays red; start line drawn; rivals as dots, or rim arrows when off the map.
-- Smooth the rotation (heading lags a little) so drifting doesn't spin the map.
-- Keep Settings "Track map" on/off. Optional: a setting for Satnav / Whole track.
-- e2e: map still clear of the touch buttons on every phone size (`touchLayout` HUD areas unchanged if size stays).
+Assumed until the owner says otherwise: round satnav, ~200 m across, you in the lower third, next tight corner red, rivals off the map shown as coloured arrows on the rim.
+
+Placement mockups (iPhone 13 upright, Alpine Pass):
+- P1. Satnav top right: small circle under the place and gaps; whole map stays top left.
+- P2. Swap sizes: satnav big top left, whole map small top right.
+- P3. Satnav is the speedo: satnav top centre with the speed in a pill at its bottom; whole map smaller top left.
+
+Control style mockups (same positions unless noted):
+- K0. Today.
+- K1. Frosted glass: every button dark glass with a coloured ring and an icon (DRIFT yellow, BOOST pink, LOOK BACK white).
+- K2. Chunky toy: solid buttons with a pressable bottom edge like the menu `.btn`; ink stick base, yellow knob.
+- K3. Slider + compact: the stick only steers left/right (`Input.steerTo` reads x only), so a horizontal slider; smaller buttons in an arc.
+
+Build notes (once picked):
+- Satnav: a second SVG; one `<g>` transform per frame (translate + rotate about the kart), path built once. Smooth the heading so a drift doesn't spin it.
+- Add its spot to `hudAreas` in `ui/touchLayout.ts` so buttons avoid it; touchLayout test on 9 phones both ways.
+- Settings: "Satnav" toggle next to "Track map".
+- Controls: CSS only in `src/style.css` + icons in `index.html`; K3 also needs the slider in `core/input.ts` and touchLayout. Keep ≥ 44 px targets, axe scan, reduced motion.
+- e2e smoke before pushing (touch + UI change).
