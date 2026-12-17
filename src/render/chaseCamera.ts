@@ -28,8 +28,13 @@ export class ChaseCamera {
     this.camera = new PerspectiveCamera(70, 1, 0.3, 1800);
   }
 
+  /** 0 = wide desktop view, 1 = portrait's high view; phones on their side sit between. */
+  private lift = 0;
+
   resize(width: number, height: number) {
     this.camera.aspect = width / height;
+    // a phone on its side: the low desktop view hides corners until late, so sit partway up
+    this.lift = width < height ? 1 : height <= 500 ? 0.5 : 0;
     this.camera.updateProjectionMatrix();
   }
 
@@ -44,6 +49,7 @@ export class ChaseCamera {
 
   update(k: KartState, dt: number, time: number) {
     const portrait = this.camera.aspect < 1;
+    const mix = (wide: number, tall: number) => wide + (tall - wide) * this.lift;
     const speed = forwardSpeed(k);
     const speedRatio = Math.min(1.5, Math.max(0, speed / TUNING.maxSpeed));
 
@@ -56,16 +62,16 @@ export class ChaseCamera {
 
     // Portrait screens are tall and narrow: sit higher and look further down
     // the road, so the extra height shows track rather than sky.
-    let distance = (portrait ? 7.4 : 6.4) + speedRatio * 1.4;
-    let height = (portrait ? 4.6 : 2.7) + speedRatio * 0.3;
-    const lookAhead = portrait ? 9 : 3;
-    const lookHeight = portrait ? 0 : 1.1;
+    let distance = mix(6.4, 7.4) + speedRatio * 1.4;
+    let height = mix(2.7, 4.6) + speedRatio * 0.3;
+    const lookAhead = mix(3, 9);
+    const lookHeight = mix(1.1, 0);
     let angle = this.yaw;
     const back = this.lookBack && this.orbit === 0;
     if (back) {
       // swing round in front of the kart, looking back down the road
       angle = this.yaw + Math.PI;
-      distance = portrait ? 6.6 : 5.6;
+      distance = mix(5.6, 6.6);
     }
     if (this.orbit > 0) {
       this.orbitAngle += dt * this.orbit;
