@@ -43,6 +43,8 @@ export interface Settings {
   /** show the BRAKE touch button (off: DRIFT reverses when stopped, and drifts take the hairpins) */
   brakeButton: boolean;
   ghost: boolean;
+  /** the whole-track map in the race HUD */
+  trackMap: boolean;
   quality: 'auto' | 'high' | 'low';
   name: string;
   kartColor: number;
@@ -70,6 +72,7 @@ const DEFAULT_SETTINGS: Settings = {
   steerMode: 'fixed',
   brakeButton: false,
   ghost: true,
+  trackMap: true,
   quality: 'auto',
   name: '',
   kartColor: 0,
@@ -95,6 +98,7 @@ export function loadSettings(): Settings {
   if (!LIVERY_IDS.includes(out.kartLivery)) out.kartLivery = 'none';
   if (typeof out.kartPlate !== 'boolean') out.kartPlate = false;
   if (typeof out.brakeButton !== 'boolean') out.brakeButton = false;
+  if (typeof out.trackMap !== 'boolean') out.trackMap = true;
   if (out.kartNumber !== null && !(Number.isInteger(out.kartNumber) && out.kartNumber >= 1 && out.kartNumber <= 99)) out.kartNumber = null;
   return out;
 }

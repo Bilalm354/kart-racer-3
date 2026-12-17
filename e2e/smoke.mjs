@@ -235,6 +235,19 @@ async function phoneDrive() {
   const moving = await k();
   console.log('phone-drive: after countdown', moving);
   if (moving.speed < 10) errors.push(`phone-drive: kart did not accelerate on its own (speed ${moving.speed.toFixed(1)})`);
+  // the track map: shown, your arrow moves with the kart, clear of the touch controls
+  const arrow = () => page.evaluate(() => document.querySelector('#track-map path[fill="#ffd23f"]')?.getAttribute('transform') ?? '');
+  const a1 = await arrow();
+  await page.waitForTimeout(400);
+  if (!(await page.isVisible('#track-map')) || !a1 || a1 === (await arrow())) errors.push('phone-drive: track map missing or your arrow does not move');
+  const clash = await page.evaluate(() => {
+    const m = document.querySelector('#track-map').getBoundingClientRect();
+    return [...document.querySelectorAll('#touch .stick, #touch .touch-btn, .hud-bottom, .hud-top-right, .hud-top-left')].some((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width && r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top;
+    });
+  });
+  if (clash) errors.push('phone-drive: the track map overlaps the HUD or touch controls');
   // drag right on the steering zone with a real touch pointer
   const cdp = await ctx.newCDPSession(page);
   const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 300, id: 1 }] });
