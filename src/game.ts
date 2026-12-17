@@ -51,6 +51,7 @@ import type { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
 import type { LiveFlow, LiveRaceStart } from './ui/liveFlow';
 import { LIVE_LAPS, LIVE_PLAYERS } from './shared/liveProtocol';
+import { PaddockGlue, SPLASH_COLORS } from './paddock/paddockGlue';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
@@ -138,6 +139,8 @@ export class Game {
   private garage!: Garage;
   /** live races and practice: rivals' poses, results, name tags, spectating */
   private readonly liveGlue: LiveRaceGlue;
+  /** the Paddock's plaza and games, while it's the world */
+  private readonly paddock: PaddockGlue;
 
   private screen: Screen = 'title';
   private gameMode: GameMode = 'race';
@@ -218,6 +221,36 @@ export class Game {
       resultsShown: () => this.resultsShown,
       playerName: () => this.settings.name || 'You',
       remodel: (r, color, look) => this.remodel(r, color, look),
+    });
+    this.paddock = new PaddockGlue({
+      scene: () => this.scene,
+      player: () => this.player,
+      racers: () => this.sim.racers,
+      models: () => this.models,
+      lowDetail: () => this.touch || this.settings.quality === 'low',
+      callout: (text, size, ms) => this.ui.callout(text, size, ms),
+      toast: (text, ms) => this.ui.toast(text, ms),
+      sound: (s) => {
+        const snd = this.sound;
+        if (s === 'best') snd.lap(true);
+        else if (s === 'lap') snd.lap(false);
+        else if (s === 'finish') snd.finish();
+        else if (s === 'pickup') snd.pickup();
+        else if (s === 'bump') snd.bump(8);
+        else if (s === 'hop') snd.hop();
+        else if (s === 'click') snd.click();
+        else snd.boost();
+      },
+      splash: (x, z) => {
+        for (let i = 0; i < 46; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 1 + Math.random() * 4;
+          this.sparks.emit(x, 0.5, z, Math.cos(a) * sp, 4 + Math.random() * 6, Math.sin(a) * sp, SPLASH_COLORS[i % 3]!, 0.35 + Math.random() * 0.3, 0.7 + Math.random() * 0.4);
+        }
+      },
+      confetti: () => {
+        this.celebrate = Math.max(this.celebrate, 1.6);
+      },
     });
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -357,6 +390,7 @@ export class Game {
     // 'dev' only if the generated rules are missing this track (a test catches that); a daily's is worked out here
     const ruleset = rulesWith(def.id)[def.id]?.ruleset ?? 'dev';
     this.world = { def, path, track, scenery, walls: track.walls, ruleset };
+    this.paddock.setWorld(def.id === PADDOCK.id);
     this.sound.setTheme(def.theme ?? 'meadow');
     this.scene.add(scenery.group, track.group);
     this.scene.fog = new Fog(def.palette.horizon, 180, 720);
@@ -425,7 +459,8 @@ export class Game {
   /** `looks`: live rivals' livery, number and plate, by racer (the player's own comes from Settings) */
   private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; easy?: boolean; gridSize?: number }, looks: (KartLook | null)[] = []) {
     const w = this.world;
-    this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, ...opts });
+    const surfaceAt = this.paddock.active ? this.paddock.surfaceAt : undefined;
+    this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, surfaceAt, ...opts });
     for (const m of this.models) {
       this.scene.remove(m.root);
       m.dispose();
@@ -573,6 +608,7 @@ export class Game {
     this.livePauseMenu = false;
     this.liveGlue.endPractice();
     this.liveGlue.stopWatching();
+    this.paddock.stop();
     // back from practice on another map: the room's track behind the lobby
     if (this.world.def.id !== this.currentTrackDef().id) this.loadTrack(this.currentTrackDef());
     else this.setupAttract();
@@ -623,7 +659,8 @@ export class Game {
       looks = [null, ...liveStart.rivals.map((r) => lookFrom(r.look))];
     }
     // practice: a kart for every other seat of the room, shown while they practise on this map
-    const practiceSeats = mode === 'practice' ? this.live.otherSeats() : [];
+    // (a free drive from Settings has no room: just you)
+    const practiceSeats = mode === 'practice' && this.live.inRoom ? this.live.otherSeats() : [];
     if (mode === 'practice') {
       you.gridSlot = 0;
       specs = [you, ...practiceSeats.map((seat, i): RacerSpec => {
@@ -642,7 +679,9 @@ export class Game {
       easy: (mode === 'race' && difficulty === 'easy') || !!liveStart?.easy,
       gridSize: liveStart?.gridSize ?? (practice ? LIVE_PLAYERS : undefined),
     }, looks);
-    this.liveGlue.begin(liveStart, practice ? practiceSeats : null, this.world.def.id);
+    this.liveGlue.begin(liveStart, practice && this.live.inRoom ? practiceSeats : null, this.world.def.id);
+    if (practice && this.paddock.active) this.paddock.reset();
+    else this.paddock.stop();
     document.body.classList.toggle('practising', practice);
     document.body.classList.toggle('no-timing', practice && this.world.def.id === PADDOCK.id);
     this.liveGridSize = liveStart?.gridSize ?? 2;
@@ -797,7 +836,8 @@ export class Game {
         const k = p.kart;
         this.recorder.record(p.race.raceTime, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir });
       }
-      if (this.screen === 'race' && p.race.phase === 'racing') this.checkWrongWay(dt);
+      if (this.screen === 'race' && p.race.phase === 'racing' && !this.paddock.active) this.checkWrongWay(dt);
+      if (this.screen === 'race' && this.gameMode === 'practice' && !this.paused) this.paddock.tick(dt, events);
       this.updateDriftTip(dt);
       // keep the results list fresh as rivals cross the line
       if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
@@ -1073,6 +1113,7 @@ export class Game {
       dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       v.yaw = r.prev.yaw + dy * alpha;
       const model = this.models[r.index]!;
+      if (this.screen === 'race') this.paddock.adjustView(r, v);
       model.update(v, dt, this.time);
       // a practice kart for a seat that isn't on this map stays hidden, effects too
       if (dt > 0 && model.root.visible) this.effects.emitEffects(r, v, model, dt);
@@ -1082,11 +1123,14 @@ export class Game {
     const v = this.views[this.liveGlue.cameraRacer().index]!;
     this.chase.lookBack = this.screen === 'race' && !this.paused && this.input.lookBack;
     this.updateGhost(dt);
-    this.chase.update(v, dt, this.time);
+    // the camera only half follows a Paddock jump, so the kart is seen to leave the ground
+    const lift = this.liveGlue.cameraRacer() === p ? this.paddock.cameraDip() : 0;
+    this.chase.update(lift ? { ...v, y: v.y - lift } : v, dt, this.time);
     this.liveGlue.updateRivalTag();
     this.world.track.update(this.time);
     this.boxView?.update(this.time, dt, this.chase.camera.position);
     this.world.scenery.update(this.time, this.chase.camera.position);
+    if (this.screen === 'race') this.paddock.render(this.views, this.time);
     if (dt > 0 && this.celebrate > 0) {
       this.celebrate = Math.max(0, this.celebrate - dt);
       this.effects.confetti(v, dt);

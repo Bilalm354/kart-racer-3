@@ -1086,6 +1086,36 @@ body.reduce-motion .beaten { animation: none; }
 .modal .panel > .btn:last-child { margin-top: auto; width: 100%; }
 
 
+/* Paddock: the drift chain and the mini game running, top left (practice shows no timing there) */
+#paddock-hud {
+  position: absolute;
+  top: calc(16px + var(--safe-top));
+  left: calc(16px + var(--safe-left));
+  z-index: 11;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-family: var(--font);
+  font-weight: 900;
+  text-align: left;
+}
+#paddock-drift {
+  font-size: clamp(24px, 5vw, 40px);
+  color: var(--sun);
+  text-shadow: 0 3px 0 var(--ink), 0 0 12px rgba(0, 0, 0, 0.35);
+  font-variant-numeric: tabular-nums;
+}
+#paddock-game {
+  font-size: 1.05rem;
+  color: #fff;
+  background: var(--ink);
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 /* A fade above the pinned buttons, so a panel that scrolls shows there is more under them */
 .modal .setup-buttons::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 14px; background: linear-gradient(rgba(255, 250, 240, 0), var(--paper)); pointer-events: none; }
 
@@ -1152,12 +1182,15 @@ body.reduce-motion .beaten { animation: none; }
   #settings .field input { padding-top: 0.35em; padding-bottom: 0.35em; }
   #settings #steer-note { display: none; }
   #settings .toggles { gap: 6px; }
-  #settings .toggles .chip { font-size: 0.85rem; padding: 4px 10px; }
+  #settings .toggles .chip { font-size: 0.78rem; padding: 3px 8px; }
   #app #settings .settings-help { margin-top: 6px; }
-  #app #settings h3 { margin: 2px 0 2px; }
+  #app #settings h3 { margin: 2px 0 2px; font-size: 1.05rem; }
   #settings .setting-note { font-size: 0.8rem; margin-top: 4px; }
   #settings .settings-help { margin-top: 8px; }
-  #settings .settings-help .btn { font-size: 0.9rem; padding: 0.45em 1em; }
+  #settings .settings-help .btn { font-size: 0.9rem; padding: 0.35em 1em; }
+  /* How to play and Free drive side by side */
+  #app #settings .settings-help { flex-direction: row; }
+  #app #settings .settings-help .btn { flex: 1 1 0; }
   #app #settings .setup-buttons .btn { flex: 0 1 320px; }
   #settings .setup-buttons { justify-content: center; }
 }
