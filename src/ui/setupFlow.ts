@@ -11,7 +11,7 @@ export type SetupMode = 'race' | 'timetrial';
 export type SetupKind = 'single' | 'all';
 /** track: the 2x2 grid and tiles; kart: colour and look; difficulty: Quick race's last step; board: Time Trial's last step. */
 export type SetupStep = 'track' | 'kart' | 'difficulty' | 'board';
-/** What's selected on the track step: the highlighted track, Grand Prix / All tracks, a track drawn later, or a day's daily (Quick race). */
+/** What's selected on the track step: the highlighted track, Grand Prix / All tracks, a track drawn later, or a day's daily. */
 export type SetupChoice = 'track' | 'all' | 'random' | 'daily';
 
 export interface SetupHost {
@@ -54,8 +54,8 @@ const TEXT: Record<SetupMode, { title: string; kartNote: string; trackNote: stri
 
 /**
  * The screens between the title's mode cards and the race, one choice each:
- * track (2x2 grid, Grand Prix / All tracks, Random, and on Quick race the
- * Daily row with its day arrows), then kart, then difficulty (Quick race) or
+ * track (2x2 grid, Grand Prix / All tracks, Random, and the Daily row with
+ * its day arrows), then kart, then difficulty (Quick race) or
  * the board and ghost (Time Trial), whose Play starts. The title's Daily card
  * skips straight to that day's board. It remembers the last choices.
  */
@@ -64,7 +64,7 @@ export class SetupFlow {
   step: SetupStep = 'track';
   /** Selected on the track step. Random isn't remembered between visits. */
   choice: SetupChoice = 'track';
-  /** the day on Quick race's Daily row */
+  /** the day on the Daily row */
   day = todayUtc();
   /** opened from the title's Daily card (or a ?daily= link): the board is the only step */
   private dailyOnly = false;
@@ -227,12 +227,13 @@ export class SetupFlow {
   private show(step: SetupStep) {
     this.step = step;
     const t = TEXT[this.mode];
-    const race = this.mode === 'race';
     document.querySelectorAll<HTMLElement>('#setup .setup-step').forEach((s) => s.classList.toggle('hidden', s.dataset.step !== step));
     this.renderHeading();
-    // Quick race only: the Daily row (3 laps vs CPU on any day's track)
-    $('#setup .setup-daily-row').classList.toggle('hidden', !race);
-    if (race) this.renderDay();
+    // the board step's day picker may have moved the day: the Daily row follows it
+    const onDay = dailyDate(this.host.currentTrackId());
+    if (step === 'track' && onDay && this.choice === 'daily') this.day = onDay;
+    // the Daily row: 3 laps vs CPU (Quick race) or that day's 1-lap board (Time Trial)
+    this.renderDay();
     $('#setup-all-name').textContent = t.all;
     $('#setup-all-note').textContent = t.allNote;
     this.syncTrack(this.host.currentTrackId());

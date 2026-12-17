@@ -29,6 +29,7 @@ const errors = [];
 /** The setup screen's visible step's Next / Play (every step has its own). */
 const NEXT = '#setup .setup-step:not(.hidden) [data-action="next"]';
 const GO = '#setup .setup-step:not(.hidden) [data-action="go"]';
+const BACK = '#setup .setup-step:not(.hidden) [data-action="back"]';
 
 /**
  * Title card (Quick race / Time Trial) → track step: tap selects, Next → kart step, Next →
@@ -410,8 +411,15 @@ async function keyboardAndA11y() {
 
   // Time Trial (its own title card): track, kart, then the track's leaderboard
   await openSetupTracks(page, 'timetrial');
-  if (await page.isVisible('#setup .setup-daily-row')) fail('Time Trial shows the Daily row');
-  await page.click('#setup .setup-tracks .track-card.current');
+  // the Daily row is here too: today's daily goes to its 1-lap board with the day's map
+  if (await page.isHidden('#setup .setup-daily-row')) fail('Time Trial hides the Daily row');
+  await page.click('#setup [data-choice="daily"]');
+  await page.click(NEXT);
+  await page.click(NEXT);
+  await page.waitForSelector('#daily-extras:not(.hidden)');
+  await page.click(BACK);
+  await page.click(BACK);
+  await page.click('#setup .setup-tracks .track-card');
   await page.click(NEXT);
   await page.click(NEXT);
   await page.waitForSelector('#lb-list li');
