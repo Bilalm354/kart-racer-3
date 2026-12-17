@@ -56,7 +56,12 @@ export interface ScoreSubmission {
   lapTimes: number[];
   /** optional input replay (sim/replay.ts), kept so a time can be re-simulated later */
   replay?: unknown;
+  /** the made-up "Racer 1234" this device posted under before it was named: its rows here take the new name */
+  was?: string;
 }
+
+/** The made-up name an unnamed device posts under (BoardFlow.boardName). */
+export const AUTO_NAME = /^Racer \d{4}$/;
 
 export type Validation =
   | { ok: true; value: ScoreSubmission & { bestLapMs: number } }
@@ -115,6 +120,8 @@ export function validateSubmission(body: unknown, rules: Record<string, TrackRul
       lapTimes,
       bestLapMs: Math.min(...lapTimes),
       replay: b.replay,
+      // only a made-up name can be taken over, and never by itself
+      ...(typeof b.was === 'string' && AUTO_NAME.test(b.was) && b.was.toLowerCase() !== name.toLowerCase() ? { was: b.was } : {}),
     },
   };
 }

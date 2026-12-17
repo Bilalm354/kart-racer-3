@@ -36,6 +36,12 @@ export interface Db {
   /** one stored run, with its replay, to rebuild its ghost */
   /** `name`'s best total on a board (any case), null if none; only needed with push */
   bestOf?(trackId: string, ruleset: string, name: string): Promise<number | null>;
+  /**
+   * Rows `from` (a made-up "Racer 1234") posted on this board from the same IP,
+   * or with this very replay, take the name `to`: naming yourself after an
+   * auto-post moves that row instead of leaving a duplicate.
+   */
+  rename?(trackId: string, ruleset: string, from: string, to: string, ipHash: string, replay: unknown): Promise<void>;
   run(id: number): Promise<{ trackId: string; ruleset: string; mode: ScoreMode; lapTimes: number[]; replay: unknown } | null>;
 }
 
@@ -148,10 +154,14 @@ export async function handleScores(
         if (!verdict.ok) return json(422, { error: verdict.error });
       }
       const v = check.value;
+      // naming yourself after an auto-post: that row takes the name (first, so its best counts below)
+      if (v.was && db.rename) await db.rename(v.trackId, v.ruleset, v.was, v.name, ipHash, v.replay);
       // a daily post can pass people who asked to be told (pushApi.ts)
       const daily = push && db.bestOf && isOpenDaily(v.trackId) ? push : null;
       const prevMs = daily ? await db.bestOf!(v.trackId, v.ruleset, v.name) : null;
-      await db.insert({ ...v, ipHash, ai: v.mode === 'bots' ? (TRACK_RULES[v.trackId]?.ai ?? null) : null });
+      const row = { ...v };
+      delete row.was;
+      await db.insert({ ...row, ipHash, ai: v.mode === 'bots' ? (TRACK_RULES[v.trackId]?.ai ?? null) : null });
       if (daily && (prevMs === null || v.totalMs < prevMs)) {
         try {
           await daily.passed(v.trackId, v.ruleset, v.name, v.totalMs, prevMs);

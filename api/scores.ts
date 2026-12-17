@@ -53,6 +53,13 @@ function neonDb(url: string): Db {
       const best = rows[0]?.best;
       return best === null || best === undefined ? null : Number(best);
     },
+    async rename(trackId, ruleset, from, to, ipHash, replay) {
+      await ensure();
+      await sql`
+        update scores set name = ${to}
+        where track_id = ${trackId} and ruleset = ${ruleset} and name = ${from}
+          and (ip_hash = ${ipHash} or replay = ${JSON.stringify(replay ?? null)}::jsonb)`;
+    },
     async countSince(ipHash, since) {
       await ensure();
       const rows = await sql`select count(*)::int as n from scores where ip_hash = ${ipHash} and created_at > ${since.toISOString()}`;
