@@ -28,6 +28,8 @@ export interface TouchLayout {
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** gap kept between any two controls, px */
 export const TOUCH_GAP = 14;
+/** the toast's widest, on a phone on its side (style.css #toast) */
+export const TOAST_W = 240;
 /** half the speedometer's width: on a phone on its side it sits at the bottom centre */
 export const SPEEDO_HALF = 90;
 
@@ -42,7 +44,8 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
   const drift = land ? clamp(s * 0.34, 96, 150) / 2 : pad;
   const boost = clamp(s * (land ? 0.28 : 0.26), 80, 124) / 2;
   const look = clamp(s * (land ? 0.17 : 0.16), 54, 76) / 2;
-  const brake = clamp(s * 0.2, 64, 90) / 2;
+  // small: on by default now, so it mustn't crowd the right thumb
+  const brake = clamp(s * 0.17, 58, 76) / 2;
   const stick = land ? clamp(s * 0.46, 140, 200) / 2 : pad;
   const m = Math.round(s * 0.05) + 4;
 
@@ -97,7 +100,7 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
     boostC = b;
     lookC = l;
   }
-  // BRAKE (off by default, Settings can show it): the free spot nearest DRIFT
+  // BRAKE (on by default, Settings can hide it): the free spot nearest DRIFT
   let brakeC: Circle = { x: driftC.x, y: driftC.y - drift - TOUCH_GAP - brake, r: brake };
   let best = Infinity;
   for (let y = brake; y <= h - brake; y += 4)
@@ -130,36 +133,46 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
 export interface Rect { left: number; top: number; right: number; bottom: number }
 
 /** Upright: the whole map's and the satnav's size, px (style.css `--map`). */
-export const mapSize = (w: number) => Math.min(w * 0.3, 132);
-/** On its side and on desktop: each map's size, side by side at the top centre (style.css). */
+export const mapSize = (w: number) => Math.min(w * 0.28, 124);
+/** On its side and on desktop: each map's size (style.css): the satnav top centre, the whole map top left. */
 export const sideMapSize = (h: number) => clamp(h * 0.23, 76, 160);
+/** On its side: the whole map's left edge, beside the lap and time (style.css `.track-map`). */
+export const SIDE_MAP_LEFT = 150;
 /** Upright: how far down the maps' row starts, under the lap times (style.css). */
 export const MAP_TOP = 92;
 /** Upright: half the width and the bottom of the centre column (place, speed, boosts, gaps). */
 export const CENTRE_HALF = 95;
 export const CENTRE_BOTTOM = 300;
+/** Upright: the gaps under the whole map (two rows, ".hud-gaps"): height and widest, px. */
+export const GAPS_H = 56;
+export const GAPS_W = 130;
 
 /**
  * Screen areas the race HUD uses (style.css). On its side: the top bar, the place and gaps
- * under its right end, both maps at the top centre, the speedometer at the bottom centre and
- * the toast. Upright: the top bar, the whole map (left) and satnav (right) under it, the centre
- * column between them, and your own kart.
+ * under its right end, the satnav at the top centre, the whole map top left, the speedometer at
+ * the bottom centre and the toast. Upright: the top bar, the satnav (left) and whole map (right)
+ * under it (the gaps under the map), the centre column between them (place, speed, boosts),
+ * and your own kart.
  */
 export function hudAreas(w: number, h: number, safe: Insets = NO_INSETS): Rect[] {
   const areas: Rect[] = [{ left: 0, top: 0, right: w, bottom: safe.top + 64 }];
   if (w > h) {
     areas.push({ left: w - safe.right - 130, top: 0, right: w, bottom: safe.top + 160 });
-    // the track map and satnav side by side (.track-map, .satnav): top centre
+    // the satnav top centre, the whole map top left beside the lap (.satnav, .track-map)
     const m = sideMapSize(h);
-    areas.push({ left: w / 2 - m - 4, top: 0, right: w / 2 + m + 4, bottom: safe.top + 10 + m });
+    areas.push({ left: w / 2 - m / 2 - 4, top: 0, right: w / 2 + m / 2 + 4, bottom: safe.top + 10 + m });
+    areas.push({ left: 0, top: 0, right: safe.left + SIDE_MAP_LEFT + m + 4, bottom: safe.top + 10 + m });
     areas.push({ left: w / 2 - SPEEDO_HALF, top: h - safe.bottom - 100, right: w / 2 + SPEEDO_HALF, bottom: h });
-    // the toast ("Boost ready! Tap BOOST", #toast): on its side it sits left, under the lap
-    areas.push({ left: safe.left, top: h * 0.22 - 4, right: safe.left + 20 + 300, bottom: h * 0.22 + 44 });
+    // the toast ("Boost ready! Tap BOOST", #toast): on its side it sits left under the lap, over the
+    // whole map's lower half for the second it shows (below the map there's no room above the stick)
+    areas.push({ left: safe.left, top: h * 0.22 - 4, right: safe.left + 20 + TOAST_W, bottom: h * 0.22 + 50 });
   } else {
     const m = mapSize(w);
     const bottom = safe.top + MAP_TOP + m;
     areas.push({ left: 0, top: 0, right: safe.left + 12 + m, bottom });
-    areas.push({ left: w - safe.right - 12 - m, top: 0, right: w, bottom });
+    // the whole map, with the gaps to the karts either side under it
+    areas.push({ left: Math.min(w - safe.right - 12 - m, w - safe.right - 12 - GAPS_W), top: 0, right: w, bottom: bottom + GAPS_H });
+    // between them: place, speed, boosts, gaps
     areas.push({ left: w / 2 - CENTRE_HALF, top: 0, right: w / 2 + CENTRE_HALF, bottom: safe.top + CENTRE_BOTTOM });
     // your own kart, in the middle of the road
     areas.push({ left: w / 2 - 48, top: h * 0.45, right: w / 2 + 48, bottom: h * 0.63 });

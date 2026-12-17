@@ -92,3 +92,16 @@ describe('kart looks', () => {
     expect(loadSettings().kartPlate).toBe(false);
   });
 });
+
+describe('BRAKE button', () => {
+  it('is on by default', () => {
+    expect(loadSettings().brakeButton).toBe(true);
+  });
+
+  it('is turned on once for players who had it off, then their choice stands', () => {
+    withSaved({ brakeButton: false, played: true });
+    expect(loadSettings().brakeButton).toBe(true);
+    withSaved({ brakeButton: false, brakeOnce: true });
+    expect(loadSettings().brakeButton).toBe(false);
+  });
+});
