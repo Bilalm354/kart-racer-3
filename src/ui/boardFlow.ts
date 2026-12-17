@@ -131,6 +131,8 @@ export class BoardFlow {
   /** Which board entry the race being finished would make (null: challenges and the creator's runs). */
   boardRun(): BoardRun | null {
     if (this.host.gameMode() === 'timetrial') return { mode: 'tt' };
+    // a daily raced against CPU karts (3 laps) has no board: the daily's board is the 1-lap Time Trial
+    if (this.host.gameMode() === 'race' && dailyDate(this.host.trackId())) return null;
     if (this.host.gameMode() === 'race') return { mode: 'bots', difficulty: this.host.settings().difficulty };
     if (this.host.gameMode() === 'live' && this.host.liveEasy()) return null;
     if (this.host.gameMode() === 'live') return { mode: 'online', slot: this.host.gridSlot(), gridSize: this.host.gridSize() };
@@ -182,7 +184,10 @@ export class BoardFlow {
   offerBoard() {
     this.passedRows = [];
     const run = this.host.lastResult();
-    if (!run?.board) return;
+    if (!run?.board) {
+      this.ui.hideBoard();
+      return;
+    }
     const name = this.boardName();
     // the name box only while the player is still "Racer 1234"; a named player renames in Settings
     const named = !this.host.bot && !!this.host.settings().name;

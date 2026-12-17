@@ -5,7 +5,7 @@ How Kart Racer 3 looks and feels. The owner loves the current design: **match it
 ## Feel
 
 - **Playful, chunky, toy-like.** Bright sky, sun-yellow, deep navy ink. Heavy rounded type, italic for anything shouted (logo, headings, mode names, place).
-- **Calm menus over a busy world.** The 3D scene (an attract race) is always behind. Menus sit in one panel, never scattered over the scene. The title has three mode cards and nothing else.
+- **Calm menus over a busy world.** The 3D scene (an attract race) is always behind. Menus sit in one panel, never scattered over the scene. The title has four mode cards (Daily, Quick race, Time Trial, Online) and nothing else.
 - **One choice per screen.** One decision each, the primary button at the bottom.
 - **One panel size.** Every centred panel (setup, results, pause, settings, how to play, challenge, online, Garage) is setup's size: `width: min(480px, 100%)`, `min-height: min(720px, 100dvh - 32px)`, buttons pinned at the bottom, so they're always in the same thumb spot. Only short landscape screens get wider two-column layouts.
 - **Buttons stack vertically.** Never side by side in a centred panel: one full-width column, the yellow primary on top (CSS `order`), Back / Menu below, small extras (Garage, Change name) as a link under the stack. Name and code forms stack too (field above its button).
@@ -49,7 +49,7 @@ Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything o
 - Short, plain, friendly, second person: "Put my name on it", "Got a code?", "Start here". One line per explanation.
 - **Share is a dare.** Every share button just says **Share**; the message it sends dares a friend and carries the link: "I did today's Kart Racer track in 0:28.900 (#1). Think you can beat it? 🏁". Name who you passed when you did ("I just beat Ada on ..."), and when someone passes you, the title alert offers Race back and Share.
 - Numbers are tabular (`font-variant-numeric: tabular-nums` in the HUD) so times don't jitter.
-- No jargon on screen (no "ruleset", "replay", "seat").
+- No jargon on screen (no "ruleset", "replay", "seat"). Computer rivals are "CPU", never "AI" or "bots".
 
 ## Motion
 

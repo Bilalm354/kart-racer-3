@@ -28,7 +28,7 @@ const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
 ];
 const KART_COLOR_NAMES = ['Red', 'Blue', 'Green', 'Purple', 'Orange', 'Pink', 'Navy', 'Lime', 'Teal', 'White'];
 /** Leaderboard row tags: where the run was set. */
-const MODE_TAGS = { tt: 'TT', bots: 'Bots', online: 'Online' } as const;
+const MODE_TAGS = { tt: 'TT', bots: 'CPU', online: 'Online' } as const;
 const MODE_NAMES = { tt: 'Time Trial', bots: 'Race against the bots', online: 'Online race' } as const;
 
 /**
@@ -521,7 +521,7 @@ export class UI {
   }
 
   /** Results with nothing for the leaderboard (challenges, the creator's lap). */
-  private hideBoard() {
+  hideBoard() {
     $('#submit-form').classList.add('hidden');
     $('#board-rename').classList.add('hidden');
     $('#board-status').textContent = '';
