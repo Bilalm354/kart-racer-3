@@ -159,7 +159,14 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-action="daily-share"]', () => host.shareDaily());
   on('[data-action="settings"]', () => {
     $<HTMLInputElement>('#settings-name').value = settings.name;
+    // the Paddock is only a tap away from the title (not mid-race from the pause menu)
+    for (const el of document.querySelectorAll('#settings [data-action="free-drive"]')) el.classList.toggle('hidden', host.screen() !== 'title');
     ui.overlay('settings', true);
+  });
+  // a free drive round the Paddock playground, no room needed
+  on('[data-action="free-drive"]', () => {
+    ui.overlay('settings', false);
+    host.startPractice('paddock');
   });
   // results → Change name: Settings with the name box focused
   on('[data-action="rename"]', () => {
@@ -182,7 +189,8 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-action="resume"]', () => host.setPaused(false));
   on('[data-action="restart"]', () => host.restart());
   // practice laps end back in the room's lobby, not on the title
-  on('[data-action="quit"]', () => (host.gameMode() === 'practice' && host.screen() === 'race' ? f.live.endPractice() : host.toTitle()));
+  // (a free drive from Settings has no room: back to the title)
+  on('[data-action="quit"]', () => (host.gameMode() === 'practice' && host.screen() === 'race' && f.live.inRoom ? f.live.endPractice() : host.toTitle()));
   on('[data-action="again"]', () => {
     const gp = host.gp();
     const series = host.series();

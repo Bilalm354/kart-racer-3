@@ -5,7 +5,7 @@
  * Each track theme has its own key, chords and tempo.
  */
 
-export type MusicTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn';
+export type MusicTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn' | 'paddock';
 
 interface Song {
   bpm: number;
@@ -16,6 +16,8 @@ interface Song {
   /** bass hits within a bar (16 steps) */
   bass: number[];
   lead: OscillatorType;
+  /** a laid-back kit: kick on 1 and 3, a rim on 3, soft hats */
+  soft?: boolean;
 }
 
 const SONGS: Record<MusicTheme, Song> = {
@@ -75,6 +77,15 @@ const SONGS: Record<MusicTheme, Song> = {
     bass: [0, 6, 8, 14],
     lead: 'triangle',
   },
+  // paddock: slow and warm for a sunset free drive (Fmaj7 Em7 Dm7 Cmaj7), sparse bass
+  paddock: {
+    bpm: 92,
+    chords: [[41, 64, 69, 72], [40, 62, 67, 71], [38, 62, 65, 69], [36, 59, 64, 67]],
+    arp: [1, -1, -1, 2, -1, 3, -1, -1, 2, -1, -1, 1, -1, 3, -1, -1],
+    bass: [0, 7, 10],
+    lead: 'sine',
+    soft: true,
+  },
 };
 
 const midi = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
@@ -132,9 +143,15 @@ export class Music {
     const i = step % 16;
     const chord = s.chords[bar]!;
     // drums: four on the floor, a snare on 2 and 4, off-beat hats
-    if (i % 4 === 0) this.kick(t);
-    if (i === 4 || i === 12) this.snare(t);
-    if (i % 2 === 1) this.hat(t, i % 4 === 3 ? 0.05 : 0.03);
+    if (this.song.soft) {
+      if (i === 0 || i === 10) this.kick(t);
+      if (i === 8) this.snare(t);
+      if (i % 4 === 2) this.hat(t, 0.02);
+    } else {
+      if (i % 4 === 0) this.kick(t);
+      if (i === 4 || i === 12) this.snare(t);
+      if (i % 2 === 1) this.hat(t, i % 4 === 3 ? 0.05 : 0.03);
+    }
     // bass
     if (s.bass.includes(i)) this.note(midi(chord[0]!), t, len * 1.6, 'triangle', 0.32, 900);
     // arpeggio

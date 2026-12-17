@@ -1269,7 +1269,45 @@ async function dailyTrackRun() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily, landscape, controls) runs just that part
+// The Paddock as a free drive from Settings (no room): it opens, the kart drives onto the plaza,
+// a boosted run off the pond ramp clears it (SENT IT), and Quit goes back to the title.
+async function paddockFreeDrive() {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await ctx.newPage();
+  const fail = (m) => errors.push(`paddock: ${m}`);
+  page.on('pageerror', (e) => fail(e.message));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)');
+  await page.tap('#title [data-action="settings"]');
+  await page.tap('#settings [data-action="free-drive"]');
+  await page.waitForFunction(() => window.__game.gameMode === 'practice' && window.__game.world.def.id === 'paddock', null, { timeout: 10000 })
+    .catch(() => fail('Free drive did not open the Paddock'));
+  // (empty until a drift or a game starts, so check the class, not the size)
+  if (await page.evaluate(() => document.querySelector('#paddock-hud').classList.contains('hidden'))) fail('the Paddock HUD is hidden');
+  if (await page.isVisible('#live-mini')) fail('a free drive shows the live room panel');
+  // a boosted run at the pond ramp
+  await page.evaluate(() => {
+    const g = window.__game; const r = g.player; const yaw = Math.PI / 2;
+    Object.assign(r.kart, { x: 70, z: 47, yaw, vx: 45, vz: 0, boostTime: 2, boostPower: 1, boostStrength: 1 });
+    r.world.teleport(70, 0, 47); r.prev.x = 70; r.prev.z = 47; r.prev.yaw = yaw; g.chase.snap();
+  });
+  await page.waitForFunction(() => window.__game.paddock.games.airborne, null, { timeout: 5000 }).catch(() => fail('the ramp did not launch the kart'));
+  await page.waitForFunction(() => document.querySelector('#callout').textContent === 'SENT IT!', null, { timeout: 5000, polling: 50 })
+    .catch(() => fail('a boosted jump did not clear the pond'));
+  await page.screenshot({ path: `${out}paddock-sent-it.png` });
+  // Settings from the pause menu: no Free drive mid-drive; Quit goes to the title (no room to go back to)
+  await page.tap('#pause-btn');
+  await page.tap('#pause [data-action="settings"]');
+  if (await page.isVisible('#settings [data-action="free-drive"]')) fail('Free drive offered from the pause menu');
+  await page.tap('#settings [data-action="close"]');
+  await page.tap('#pause [data-action="quit"]');
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 5000 }).catch(() => fail('Quit from a free drive did not reach the title'));
+  if (!(await page.evaluate(() => document.querySelector('#paddock-hud').classList.contains('hidden')))) fail('the Paddock HUD stayed on the title');
+  await browser.close();
+}
+
+// ONLY=live (or challenge, gp, daily, paddock, landscape, controls) runs just that part
 const only = process.env.ONLY;
 if (!only || only === 'daily') await dailyTrackRun();
 if (!only || only === 'daily') await rivalAlertRun();
@@ -1282,6 +1320,7 @@ if (!only) {
   await phoneDrive();
   await phoneControls();
   await landscapeMenus();
+  await paddockFreeDrive();
   await keyboardDrift();
   await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
   await run('desktop-tt', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1', mode: 'timetrial' });
@@ -1292,11 +1331,12 @@ if (!only) {
 }
 if (only === 'landscape') await landscapeMenus();
 if (only === 'controls') await phoneControls();
+if (only === 'paddock') await paddockFreeDrive();
 if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
 }
-const liveServer = only === 'gp' || only === 'daily' ? null : await startLiveServer();
+const liveServer = only === 'gp' || only === 'daily' || only === 'paddock' ? null : await startLiveServer();
 try {
   if (!only || only === 'challenge') await challenge();
   if (!only || only === 'live') await liveRace();

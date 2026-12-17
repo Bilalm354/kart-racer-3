@@ -1,3 +1,4 @@
+import type { WallSegment } from './walls.js';
 /**
  * Tracks are plain data, so new ones can be added (or loaded from a server
  * later) without touching the code that builds them.
@@ -35,6 +36,10 @@ export interface TrackDef {
   startAt: number;
   /** scenery set to build around the track */
   theme?: TrackTheme;
+  /** no barrier on the inside of the loop: an open plaza in the middle (the Paddock) */
+  openInfield?: boolean;
+  /** more barriers, beyond the ones along the road (the Paddock's planters) */
+  extraWalls?: WallSegment[];
   /** look-only extras for the theme's scenery */
   scenery?: {
     /** stone arches over the road between these two points of the lap, 0..1 (jungle) */
@@ -56,7 +61,7 @@ export interface TrackDef {
 }
 
 /** Scenery + music sets. Beach, volcano and autumn are only used by daily tracks (from 18 Dec 2026). */
-export type TrackTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn';
+export type TrackTheme = 'meadow' | 'canyon' | 'jungle' | 'alpine' | 'beach' | 'volcano' | 'autumn' | 'paddock';
 
 const MEADOW_LOOP: TrackDef = {
   id: 'meadow-loop',
