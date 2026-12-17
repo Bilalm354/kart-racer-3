@@ -38,6 +38,7 @@ Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything o
 - **Touch buttons**: round, sun yellow, ≥ 88 px (104 px on bigger phones), labels in caps. Nothing tappable under 44 px. Upright they mirror each other: the stick and DRIFT one size at the bottom corners, LOOK BACK over the stick, BOOST over DRIFT.
 - **Steering stick**: a dark ink base with a white rim and yellow ‹ › arrows (it only steers sideways), a chunky sun-yellow knob with DRIFT's `#d69e00` shadow.
 - **Maps**: the whole track in a translucent ink rounded square; the satnav round, ink with a white rim, road white with an ink edge, next tight corner red, you a yellow arrow. Upright they sit either side of the place and speed, one size.
+- **Speedometer (`.speed`, `#hud-speed`)**: big italic weight-900 number with a small upright "km/h". **The owner loves it: don't change its styling (font, size, weight, italic, shadow, colour, unit) without asking first.**
 - **Badges/tags**: small pills; the "Start here" tag bobs.
 
 ## 3D

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**Kart Racer 3**: a playful low-poly arcade kart racer for desktop and phones, built as a portfolio piece (it should impress a recruiter who opens the link on a phone). TypeScript, three.js, Vite. All karts, tracks, scenery and sound are generated in code: no model, texture or audio files. Read this first; README.md is the player/recruiter-facing overview. **DESIGN.md** is the visual language (tokens, components, words, motion): read it before touching UI or how anything looks.
+**Kart Racer 3**: a playful low-poly arcade kart racer for desktop and phones, built as a portfolio piece (it should impress a recruiter who opens the link on a phone). TypeScript, three.js, Vite. All karts, tracks, scenery and sound are generated in code: no model, texture or audio files. Read this first; README.md is the player/recruiter-facing overview. **DESIGN.md** is the visual language (tokens, components, words, motion): read it before touching UI or how anything looks. **Never restyle the speedometer number (`.speed`) without the owner's OK.**
 
 **Keep this file current.** When a change makes anything here wrong or incomplete (new module, command, architecture rule, deploy step, or a lesson worth not relearning), update this file in the same commit. Keep it short: facts a new session needs, not a changelog.
 
