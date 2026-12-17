@@ -553,6 +553,7 @@ async function landscapeMenus() {
   if (!row) errors.push('landscape: setup buttons are not side by side with the yellow one on the right');
   await page.screenshot({ path: `${out}landscape-setup.png` });
   await page.tap('#setup [data-action="next"]');
+  await page.tap('#setup [data-setup-mode="race"]');
   await page.tap('#setup [data-action="play"]');
   await page.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
   await page.evaluate(() => window.__game.ui.callout('TRIPLE BOOST!', 'big', 3000));
@@ -1240,6 +1241,7 @@ if (!only) {
   await run('android-portrait', { ...devices['Pixel 7'] }, { fullRace: false, track: 'dune-canyon' });
   await run('canyon', { viewport: { width: 1280, height: 720 } }, { fullRace: false, track: 'dune-canyon' });
 }
+if (only === 'landscape') await landscapeMenus();
 if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
