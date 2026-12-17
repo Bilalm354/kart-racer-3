@@ -1159,8 +1159,8 @@ body.reduce-motion .beaten { animation: none; }
   #settings .slider-row input[type='range'] { height: 24px; }
   #settings .field input { padding-top: 0.35em; padding-bottom: 0.35em; }
   #settings #steer-note { display: none; }
-  #settings .toggles { gap: 6px; }
-  #settings .toggles .chip { font-size: 0.85rem; padding: 4px 10px; }
+  #settings .toggles { gap: 5px; }
+  #settings .toggles .chip { font-size: 0.78rem; padding: 3px 8px; }
   #app #settings .settings-help { margin-top: 6px; }
   #app #settings h3 { margin: 2px 0 2px; }
   #settings .setting-note { font-size: 0.8rem; margin-top: 4px; }
