@@ -23,13 +23,47 @@ import { computeWalls } from './walls.js';
 export const DAILY_LAUNCH = '2026-12-16';
 export const DAILY_PREFIX = 'daily-';
 
+/**
+ * The first day of the v3 generator: shorter tracks, no long straights, and
+ * room to breathe after a hairpin or a run of tight corners. Days before it
+ * keep v2 exactly (their boards depend on it).
+ */
+export const DAILY_V3_FROM = '2026-12-18';
+
 const WIDTH = 20;
 const VERGE = 4;
-/** the start straight is at least this long: room to boost */
-const MIN_START_STRAIGHT = 120;
-/** a lap of about 40-50 s */
-const MIN_LENGTH = 1450;
-const MAX_LENGTH = 1950;
+
+/** What a generator version builds. */
+interface GenRules {
+  corners: [number, number];
+  /** the start straight (solved): room to boost */
+  start: [number, number];
+  /** the other solved straight, the one most across the start */
+  across: [number, number];
+  length: [number, number];
+  /** start line and pads, metres into the start straight */
+  startLine: number;
+  padsAfter: number;
+  /** v3: a gap after hairpins and runs of tight corners (pacingProblem) */
+  pacing: boolean;
+}
+
+/** v2: 6-9 corners, 1450-1950 m, a 120 m+ start straight (~38-48 s) */
+const V2: GenRules = {
+  corners: [6, 9], start: [120, Infinity], across: [20, Infinity], length: [1450, 1950], startLine: 30, padsAfter: 70, pacing: false,
+};
+/** v3: 5-7 corners, 850-1150 m (like the fixed tracks), every straight short */
+const V3: GenRules = {
+  corners: [5, 7], start: [55, 80], across: [30, 60], length: [850, 1150], startLine: 30, padsAfter: 22, pacing: true,
+};
+export const dailyVersion = (date: string): 2 | 3 => (date >= DAILY_V3_FROM ? 3 : 2);
+
+/** v3 pacing: a turn this tight (radius, m) is a "tight corner" */
+const TIGHT_RADIUS = 40;
+/** v3 pacing: a straight this long resets a run of tight corners; one follows every hairpin */
+const BREATHER = 30;
+/** v3 pacing: at most this many tight corners in a row without a breather */
+const MAX_TIGHT_RUN = 2;
 /** a corner tighter than this (radius, m) is a hairpin; a daily has one or two */
 const HAIRPIN_RADIUS = 25;
 /** two bits of road further apart along the lap than this must be this far apart in space */
@@ -166,7 +200,7 @@ const pieceLength = (p: TrackPiece) => ('straight' in p ? p.straight : (Math.abs
 const mirror = (p: TrackPiece, dir: number): TrackPiece => ('straight' in p ? { ...p } : { turn: p.turn * dir, r: p.r });
 
 /** One try at a layout from a seed: the pieces and named corners, or null if it can't close. */
-function attempt(seed: number): { layout: TrackPiece[]; corners: { name: string; piece: number }[]; theme: (typeof THEMES)[number] } | null {
+function attempt(seed: number, rules: GenRules): { layout: TrackPiece[]; corners: { name: string; piece: number }[]; theme: (typeof THEMES)[number] } | null {
   const rand = rng(seed);
   const pick = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)]!;
   const between = (lo: number, hi: number) => Math.round(lo + rand() * (hi - lo));
@@ -174,7 +208,7 @@ function attempt(seed: number): { layout: TrackPiece[]; corners: { name: string;
   const theme = pick(THEMES);
   // 6-9 named corners, no repeats, one or two hairpins, short straights between;
   // a corner turns against the loop when the turning left can't take it, and now and then anyway
-  const count = between(6, 9);
+  const count = between(rules.corners[0], rules.corners[1]);
   const hairpinSlots = new Set([between(0, count - 2)]);
   if (rand() < 0.5) hairpinSlots.add(between(0, count - 2));
   const layout: TrackPiece[] = [{ straight: 0 }];
@@ -199,6 +233,19 @@ function attempt(seed: number): { layout: TrackPiece[]; corners: { name: string;
   const rest = (dir * 2 * Math.PI - walk(layout).h) * (180 / Math.PI);
   if (rest * dir < 20 || rest * dir > 200) return null;
   layout.push({ turn: rest, r: between(38, 55) });
+  // v3: lengthen the straight after a hairpin, and between two corners that both have tight turns
+  if (rules.pacing) {
+    // corner i spans pieces [starts[i], starts[i + 1] - 1); the closing turn is the last "corner"
+    const starts = [...corners.map((c) => c.piece), layout.length - 1, layout.length];
+    const tight = (i: number) => layout.slice(starts[i], starts[i + 1]).some((p) => 'turn' in p && p.r < TIGHT_RADIUS);
+    corners.forEach((c, i) => {
+      if (!CORNERS.find((d) => d.name === c.name)!.hairpin && !(tight(i) && tight(i + 1))) return;
+      const gap = starts[i + 1]! - 1;
+      const { straight } = layout[gap] as { straight: number };
+      layout[gap] = { straight: Math.min(straight + BREATHER - 12, rules.across[1]) };
+    });
+  }
+  if (rules.pacing) return closeV3(layout, corners, theme, rules, between);
   // the second solved straight: the one most across the start straight
   const { headings } = walk(layout);
   let across = -1;
@@ -219,12 +266,77 @@ function attempt(seed: number): { layout: TrackPiece[]; corners: { name: string;
   const b = -end.x / sin(hb);
   const a = -end.z - b * cos(hb);
   const base = (layout[across] as { straight: number }).straight;
-  if (a < MIN_START_STRAIGHT || base + b < 20) return null;
+  if (a < rules.start[0] || base + b < rules.across[0]) return null;
   layout[0] = { straight: a };
   layout[across] = { straight: base + b };
   const length = layout.reduce((sum, p) => sum + pieceLength(p), 0);
-  if (length < MIN_LENGTH || length > MAX_LENGTH) return null;
+  if (length < rules.length[0] || length > rules.length[1]) return null;
   return { layout, corners, theme };
+}
+
+type Attempt = NonNullable<ReturnType<typeof attempt>>;
+
+/**
+ * v3 closes the loop with whichever two straights need the least stretch:
+ * every pair is tried, the start straight included, and every straight must
+ * stay short (rules.across[1]; the start straight within rules.start).
+ */
+function closeV3(
+  layout: TrackPiece[], corners: Attempt['corners'], theme: Attempt['theme'], rules: GenRules, between: (lo: number, hi: number) => number,
+): Attempt | null {
+  layout[0] = { straight: between(rules.start[0], rules.start[1]) };
+  const { x, z, headings } = walk(layout);
+  const straights = layout.flatMap((p, i) => ('straight' in p ? [i] : []));
+  const fits = (i: number, len: number) => (i === 0 ? len >= rules.start[0] && len <= rules.start[1] : len >= 12 && len <= rules.across[1]);
+  let best: { i: number; j: number; li: number; lj: number } | null = null;
+  for (const i of straights) {
+    for (const j of straights) {
+      if (j <= i) continue;
+      const hi = headings[i]!;
+      const hj = headings[j]!;
+      // di*(sin hi, cos hi) + dj*(sin hj, cos hj) = -(x, z)
+      const det = sin(hi) * cos(hj) - cos(hi) * sin(hj);
+      if (Math.abs(det) < 0.5) continue;
+      const li = (layout[i] as { straight: number }).straight + (-x * cos(hj) + z * sin(hj)) / det;
+      const lj = (layout[j] as { straight: number }).straight + (x * cos(hi) - z * sin(hi)) / det;
+      if (!fits(i, li) || !fits(j, lj)) continue;
+      if (!best || Math.max(li, lj) < Math.max(best.li, best.lj)) best = { i, j, li, lj };
+    }
+  }
+  if (!best) return null;
+  layout[best.i] = { straight: best.li };
+  layout[best.j] = { straight: best.lj };
+  const length = layout.reduce((sum, p) => sum + pieceLength(p), 0);
+  if (length < rules.length[0] || length > rules.length[1]) return null;
+  if (pacingProblem(layout)) return null;
+  return { layout, corners, theme };
+}
+
+/**
+ * v3 pacing, round the whole loop: every hairpin is followed by a straight of
+ * at least BREATHER m, and no more than MAX_TIGHT_RUN tight turns come in a row
+ * without one. (A hairpin into a chicane into another tight corner was too much.)
+ */
+export function pacingProblem(layout: TrackPiece[]): string | null {
+  const n = layout.length;
+  // twice round, judging only the second lap, so a run over the start line counts
+  let run = 0;
+  let straight = 0;
+  let afterHairpin = false;
+  for (let k = 0; k <= 2 * n; k++) {
+    const p = layout[k % n]!;
+    const judged = k >= n;
+    if ('straight' in p) {
+      straight += p.straight;
+      continue;
+    }
+    if (straight >= BREATHER) run = 0;
+    else if (afterHairpin && judged) return 'no straight after a hairpin';
+    straight = 0;
+    afterHairpin = p.r < HAIRPIN_RADIUS;
+    if (p.r < TIGHT_RADIUS && ++run > MAX_TIGHT_RUN && judged) return 'too many tight corners in a row';
+  }
+  return null;
 }
 
 /** The rules a daily layout must keep (the same ones tests/track.test.ts holds the fixed tracks to). */
@@ -305,11 +417,12 @@ export function dailyTrack(date: string): DailyTrack {
   const hit = cache.get(date);
   if (hit) return hit;
   const base = hashString(`daily:${date}`);
-  for (let n = 0; n < 2000; n++) {
-    const got = attempt((base + Math.imul(n, 0x9e3779b1)) >>> 0);
+  const rules = dailyVersion(date) === 3 ? V3 : V2;
+  for (let n = 0; n < (rules.pacing ? 20_000 : 2000); n++) {
+    const got = attempt((base + Math.imul(n, 0x9e3779b1)) >>> 0, rules);
     if (!got) continue;
     const palette = TRACKS.find((t) => t.theme === got.theme)?.palette ?? TRACKS[0]!.palette;
-    const startMetres = 30;
+    const startMetres = rules.startLine;
     const length = got.layout.reduce((sum, p) => sum + pieceLength(p), 0);
     const def: TrackDef = {
       id: dailyId(date),
@@ -320,8 +433,8 @@ export function dailyTrack(date: string): DailyTrack {
       laps: 1,
       startAt: startMetres / length,
       boostPads: [
-        { at: (startMetres + 70) / length, lateral: -4 },
-        { at: (startMetres + 70) / length, lateral: 4 },
+        { at: (startMetres + rules.padsAfter) / length, lateral: -4 },
+        { at: (startMetres + rules.padsAfter) / length, lateral: 4 },
       ],
       theme: got.theme,
       palette: { ...palette },

@@ -134,7 +134,10 @@
               <button class="mode-card" data-action="trial"><b>Time Trial</b><span>Just you and the clock, 3 laps. Beat the board.</span></button>
               <button class="mode-card" data-action="live-open"><b>Play a friend online</b><span>Send a link, race live, each on your own device.</span></button>
             </div>
-            <button class="link-btn" data-action="code">Got a code?</button>
+            <div class="title-links">
+              <button class="link-btn" data-action="code">Got a code?</button>
+              <button class="link-btn install-link hidden" data-action="install"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>Install app</button>
+            </div>
           </div>
         </div>
         <div class="title-corner">
@@ -164,6 +167,21 @@
           <p>Drive through the spinning boxes to store boosts (up to three, grab as many as you can reach). Fire one whenever you like with <b class="touch-only-inline">BOOST</b><b class="desktop-only-inline"><kbd>Shift</kbd></b>. Tap again quickly for a faster <b>X2</b>, then <b>X3</b>.</p>
           <p><b>Quick Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best run. Every race is 3 laps, and your total goes on the leaderboard by itself.</p>
           <p><b>Challenge</b> your friends after a Time Trial (or from Play a friend online): send them a link or a 4-letter code. Everyone races 3 laps against the leader's ghost, as often as they like. Best total wins after 7 days.</p>
+          <div class="menu setup-buttons">
+            <button class="btn primary" data-action="close">Got it</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="install" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="install-title">
+        <div class="panel install-panel">
+          <h2 id="install-title">Install the app</h2>
+          <p>Play full screen from your Home Screen, even offline.</p>
+          <ol class="install-steps">
+            <li>Tap <b>Share</b> <svg class="ios-share" viewBox="0 0 24 24" role="img" aria-label="(the square with an arrow)"><path d="M12 3v12M8 7l4-4 4 4M7 10H5v11h14V10h-2"/></svg> in Safari's toolbar.</li>
+            <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+            <li>Tap <b>Add</b>, then open Kart Racer 3 from your Home Screen.</li>
+          </ol>
           <button class="btn primary" data-action="close">Got it</button>
         </div>
       </div>
@@ -195,7 +213,7 @@
           <section>
           <h3>Your name</h3>
           <div class="field"><input id="settings-name" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" /></div>
-          <p class="setting-note">Shown on the leaderboards. Times you already posted keep the old name.</p>
+          <p class="setting-note name-note">Shown on the leaderboards. Times you already posted keep the old name.</p>
           </section>
           <section>
           <h3>Sound</h3>
@@ -211,7 +229,7 @@
           <div class="toggles">
             <button class="chip" data-toggle="brake" aria-pressed="false">Brake button</button>
           </div>
-          <p class="setting-note">No brake needed: drift round the hairpins. Stuck? Hold <b>DRIFT</b> to reverse.</p>
+          <p class="setting-note brake-note">No brake needed: drift round the hairpins. Stuck? Hold <b>DRIFT</b> to reverse.</p>
           </section>
           <section>
           <h3>Game</h3>
@@ -229,7 +247,9 @@
           <p class="setting-note free-drive-note">Free drive: the Paddock playground. Ramps, a pond to jump, donuts, bowling and mini games.</p>
           </section>
           </div>
-          <button class="btn primary" data-action="close">Done</button>
+          <div class="menu setup-buttons">
+            <button class="btn primary" data-action="close">Done</button>
+          </div>
         </div>
       </div>
 

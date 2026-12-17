@@ -8,7 +8,7 @@ import type { SteerMode } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'garage' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'garage' | 'install' | 'none';
 
 export interface GapInfo {
   name: string;
@@ -17,9 +17,9 @@ export interface GapInfo {
   s: number;
 }
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live', 'garage'];
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live', 'garage', 'install'];
 /** later ones open on top of earlier ones (Settings over Pause, How to play over Settings) */
-const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'garage', 'settings', 'how'];
+const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'garage', 'settings', 'how', 'install'];
 
 const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'music', label: 'Music' },
@@ -263,6 +263,8 @@ export class UI {
   callout(text: string, kind: 'big' | 'small' | 'warn' = 'big', ms = 900) {
     const el = $('#callout');
     el.textContent = text;
+    // long callouts shrink to stay on one line across the screen
+    el.style.setProperty('--len', String(Math.max(text.length, 6)));
     el.className = '';
     void el.offsetWidth; // restart the animation
     el.className = `pop ${kind === 'big' ? '' : kind === 'warn' ? 'small warn' : 'small'}`;

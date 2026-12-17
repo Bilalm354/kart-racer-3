@@ -4,7 +4,7 @@ Agreed with the owner on 16-17 Dec 2026 (mockup: `docs/mockups/menu-flow.png`). 
 
 ## What changed
 
-- **Title:** four cards: Daily track (yellow, 1 lap; shorter dailies are next, `docs/daily-v3-handoff.md`), Quick race, Time Trial, Play a friend online.
+- **Title:** four cards: Daily track (yellow, 1 lap; shorter dailies from 18 Dec, `docs/daily-v3-handoff.md`), Quick race, Time Trial, Play a friend online.
 - **Words:** "AI karts" / "Bots" became "CPU" everywhere on screen. "Dare your friends" is gone from the Daily card and its rival note. Share messages still say "Think you can beat it?" (not asked to change).
 - **No Race / Time Trial toggle.** The title card picks the mode.
 - **Order:** track → kart → difficulty (Quick race: three cards, then Play) or board (Time Trial, then Play).

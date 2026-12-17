@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLeaderboard, ScoreRejected, type ScoreSubmit } from '../src/services/leaderboard';
+import { createLeaderboard, RECENT_POST_MS, ScoreRejected, withRecentPost, type ScoreSubmit } from '../src/services/leaderboard';
 
 // The game must never break because of the leaderboard: whatever the server
 // does, scores land on this device and the board still shows.
@@ -79,5 +79,51 @@ describe('leaderboard fallback', () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, { configured: false })));
     const lb = createLeaderboard();
     await expect(lb.submit('meadow', run('Fe', 5_000))).rejects.toThrow();
+  });
+});
+
+// The CDN can serve a board up to ~70 s old: right after a post, this device
+// asks past the cache and keeps its own new time on the board.
+describe('board right after a post', () => {
+  const urls: string[] = [];
+  const old = [
+    { mode: 'tt' as const, name: 'Bilal', totalMs: 34_667, bestLapMs: 34_667, createdAt: '2026-12-17T00:50:00Z' },
+    { mode: 'tt' as const, name: 'Ada', totalMs: 34_000, bestLapMs: 34_000, createdAt: '2026-12-17T00:40:00Z' },
+  ];
+  const sorted = () => [...old].sort((a, b) => a.totalMs - b.totalMs);
+
+  beforeEach(() => {
+    urls.length = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      urls.push(url);
+      return init?.method === 'POST' ? reply(201, { ok: true }) : reply(200, { entries: sorted() });
+    }));
+  });
+
+  it('shows the new best even when the server answers with a cached board', async () => {
+    const lb = createLeaderboard();
+    await lb.top('daily-2026-12-17', RULES);
+    expect(urls[0]).not.toContain('fresh=');
+    await lb.submit('daily-2026-12-17', run('Bilal', 33_400));
+    const top = await lb.top('daily-2026-12-17', RULES);
+    expect(urls.at(-1)).toMatch(/&fresh=\d+$/);
+    expect(top.map((e) => [e.name, e.totalMs])).toEqual([['Bilal', 33_400], ['Ada', 34_000]]);
+  });
+
+  it('a slower post never replaces a better board time', async () => {
+    const lb = createLeaderboard();
+    await lb.submit('daily-2026-12-17', run('Bilal', 36_000));
+    const top = await lb.top('daily-2026-12-17', RULES);
+    expect(top.find((e) => e.name === 'Bilal')?.totalMs).toBe(34_667);
+  });
+
+  it('only for a few minutes, and only on that track and ruleset', async () => {
+    const lb = createLeaderboard();
+    await lb.submit('daily-2026-12-17', run('Bilal', 33_400));
+    expect((await lb.top('meadow', RULES)).find((e) => e.name === 'Bilal')?.totalMs).toBe(34_667);
+    expect((await lb.top('daily-2026-12-17', 'other')).find((e) => e.name === 'Bilal')?.totalMs).toBe(34_667);
+    expect(urls.at(-1)).not.toContain('fresh=');
+    const later = Date.now() + RECENT_POST_MS + 1000;
+    expect(withRecentPost(sorted(), { mode: 'tt', name: 'Bilal', totalMs: 33_400, bestLapMs: 33_400, at: Date.now() }, 10, later)).toEqual(sorted());
   });
 });

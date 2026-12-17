@@ -136,7 +136,6 @@ body.muted .slider-row input[type='range'] { opacity: 0.5; }
 #settings h3 { margin: 14px 0 6px; }
 /* on the light panel the see-through track is too faint behind white text */
 #settings .segmented { margin: 0 auto; background: var(--ink-2); }
-#settings .btn.primary { margin-top: 16px; }
 #settings .panel { max-width: none; }
 .settings-grid { display: grid; gap: 4px 28px; }
 @media (orientation: landscape) and (max-height: 500px) {
@@ -265,6 +264,13 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #results .results-push svg { width: 18px; height: 18px; fill: var(--sun); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
 #results .push-note { margin: 0 auto 6px; }
 #results .results-garage { color: var(--ink); text-shadow: none; font-size: 0.9em; margin: 8px auto 0; display: block; }
+.title-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+.install-link { display: inline-flex; align-items: center; gap: 4px; }
+.install-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 2px 0 var(--ink)); }
+.install-link.hidden { display: none; }
+.install-steps { text-align: left; margin: 8px 0 16px; padding-left: 1.4em; line-height: 1.6; }
+.install-steps li { margin-bottom: 6px; }
+.ios-share { width: 20px; height: 20px; vertical-align: -4px; fill: none; stroke: var(--blue); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .link-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
 /* settings and mute in the top-right corner of the title */
 .title-corner { position: absolute; top: calc(12px + var(--safe-top)); right: calc(14px + var(--safe-right)); display: flex; gap: 10px; }
@@ -533,14 +539,16 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   text-align: center;
   pointer-events: none;
   z-index: 12;
-  font-size: clamp(56px, 14vw, 140px);
+  /* by width and height (landscape phones are short), and never wider than the screen */
+  font-size: min(clamp(40px, min(14vw, 18vh), 140px), calc(90vw / (var(--len, 8) * 0.64)));
+  white-space: nowrap;
   font-weight: 900;
   font-style: italic;
   color: var(--sun);
   text-shadow: 0 6px 0 var(--ink), 0 12px 30px rgba(0, 0, 0, 0.3);
 }
 #callout.pop { animation: callout 0.9s ease forwards; }
-#callout.small { font-size: clamp(34px, 7vw, 64px); color: #fff; }
+#callout.small { font-size: min(clamp(30px, min(7vw, 11vh), 64px), calc(90vw / (var(--len, 8) * 0.64))); color: #fff; }
 #callout.warn { color: var(--red); }
 @keyframes callout {
   0% { transform: scale(2.2); opacity: 0; }
@@ -1101,4 +1109,91 @@ body.reduce-motion .beaten { animation: none; }
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* A fade above the pinned buttons, so a panel that scrolls shows there is more under them */
+.modal .setup-buttons::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 14px; background: linear-gradient(rgba(255, 250, 240, 0), var(--paper)); pointer-events: none; }
+
+/*
+ * Phones on their side (DESIGN.md): wider two-column panels, and the bottom
+ * buttons side by side, Back on the left, the yellow one on the right.
+ */
+@media (max-height: 500px) and (orientation: landscape) {
+  #callout { top: 18%; }
+  .modal .panel { padding: 12px 20px 8px; }
+  .modal .panel h2 { font-size: 1.35rem; margin-bottom: 2px; }
+  #app .modal .setup-buttons, #app .modal .panel > .menu:last-of-type, #app .modal .panel > .results-actions {
+    flex-direction: row; flex-wrap: wrap; align-items: stretch; max-width: none; padding-top: 10px;
+  }
+  #app .modal .setup-buttons .btn, #app .modal .panel > .menu:last-of-type .btn, #app .modal .panel > .results-actions .btn {
+    flex: 1 1 140px; width: auto; padding: 0.5em 1em;
+  }
+  #app .modal .setup-buttons .btn.primary, #app .modal .panel > .menu:last-of-type .btn.primary, #app .modal .panel > .results-actions .btn.primary { order: 1; }
+
+  /* setup and Garage: kart on the left, its controls on the right */
+  #setup .panel, #garage .panel, #live:has([data-view='home']:not(.hidden)) .panel { width: min(760px, 100%); max-width: none; }
+  #setup .setting-note, #garage .setting-note { margin: 0; }
+  .kart-editor { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: 20px; align-items: center; }
+  #setup-kart { grid-row: 1 / 3; height: 100%; min-height: 120px; margin: 0; }
+  .kart-editor .kart-picker { gap: 8px 12px; padding: 4px 0; align-self: end; }
+  .kart-extras { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin-top: 4px; align-self: start; }
+  .kart-number input { padding: 5px 8px; font-size: 1rem; }
+
+  /* track step: the two toggles side by side, every track in one row */
+  #setup [data-step='track'] { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-content: start; }
+  #setup [data-step='track'] > .setup-course, #setup [data-step='track'] > .setup-buttons { grid-column: 1 / -1; }
+  #setup [data-step='track'] > .setup-mode { margin: 0; align-self: center; }
+  #setup .setup-race-only #setup-diff-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #setup .setup-race-only .segmented { margin: 0; max-width: none; }
+  #setup [data-step='track']:has(.setup-race-only.hidden) > .setup-mode { grid-column: 1 / -1; max-width: 420px; justify-self: center; }
+  #setup .setup-tracks { grid-template-columns: repeat(4, 1fr); max-width: none; gap: 10px; margin-top: 10px; }
+  #setup .setup-tracks .track-card { padding: 6px 4px; gap: 2px; font-size: 0.85rem; }
+  #setup .setup-tracks .track-card svg { width: min(64px, 15vh); height: min(64px, 15vh); }
+  .setup-more { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; max-width: none; gap: 10px; margin-top: 10px; }
+  .setup-more.three { grid-template-columns: none; }
+  .setup-tile { flex-direction: row; justify-content: center; gap: 8px; padding: 6px; }
+  .setup-tile small { display: none; }
+  .setup-tile .tile-icon { margin: 0; }
+
+  /* the pinned buttons sit on the panel's bottom edge, nothing scrolls out under them */
+  #app .modal .panel { padding-bottom: 0; }
+  #app .modal .setup-buttons { padding-bottom: 10px; }
+  #how .panel, #challenge .panel { width: min(760px, 100%); max-width: none; }
+
+  /* online home: name, then the two cards side by side */
+  #live .live-sub { margin: 0; }
+  #live .live-field { margin-top: 8px; gap: 4px; }
+  #live .live-field input { padding: 0.4em 0.7em; }
+  #live .live-modes { flex-direction: row; width: 100%; max-width: 600px; gap: 12px; margin-top: 12px; }
+  #live .live-modes .mode-card { padding: 8px 14px; }
+
+  /* Settings: tighter, Done pinned at the bottom */
+  #settings .name-note, #settings .brake-note { display: none; }
+  /* two balanced columns: name + sound, then touch + game */
+  #app #settings .settings-grid { display: block; columns: 2; column-gap: 28px; }
+  #settings .settings-grid > section { break-inside: avoid; }
+  #settings .sound-settings { gap: 2px; margin: 4px auto 0; }
+  #settings .slider-row input[type='range'] { height: 24px; }
+  #settings .field input { padding-top: 0.35em; padding-bottom: 0.35em; }
+  #settings #steer-note { display: none; }
+  #settings .toggles { gap: 6px; }
+  #settings .toggles .chip { font-size: 0.85rem; padding: 4px 10px; }
+  #app #settings .settings-help { margin-top: 6px; }
+  #app #settings h3 { margin: 2px 0 2px; }
+  #settings .setting-note { font-size: 0.8rem; margin-top: 4px; }
+  #settings .settings-help { margin-top: 8px; }
+  #settings .settings-help .btn { font-size: 0.9rem; padding: 0.45em 1em; }
+  #app #settings .setup-buttons .btn { flex: 0 1 320px; }
+  #settings .setup-buttons { justify-content: center; }
+}
+/* the shortest phones on their side (iPhone SE, Pixel 5): a little tighter still */
+@media (max-height: 360px) and (orientation: landscape) {
+  #app .modal .panel { padding-top: 8px; }
+  #app .modal .panel h2 { font-size: 1.2rem; }
+  #app #setup-note, #app #garage .setting-note { display: none; }
+  .kart-editor .kart-picker { grid-template-columns: repeat(5, 32px); gap: 6px 10px; }
+  .kart-editor .kart-picker .swatch { width: 32px; height: 32px; }
+  #app .modal .setup-buttons .btn { padding-top: 0.4em; padding-bottom: 0.4em; font-size: 0.95rem; }
+  #setup .setup-tracks, .setup-more { margin-top: 6px; }
+  .setup-tile { padding: 4px; }
+  #live .live-sub { display: none; }
 }
