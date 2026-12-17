@@ -1,0 +1,15 @@
+import { chromium, devices } from 'playwright';
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+await ctx.addInitScript(() => localStorage.setItem('kr3:settings', JSON.stringify({ played: true, driftTip: true, muted: true, boardName: 'Bilal' })));
+const page = await ctx.newPage();
+await page.goto('http://localhost:5199/?test&bot&daily=2026-12-17', { waitUntil: 'load' });
+await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 60000 });
+await page.waitForTimeout(1500);
+console.log(await page.evaluate(() => document.querySelector('#setup [data-step="board"]').outerHTML.slice(0, 3000)));
+await page.tap('#setup .setup-step:not(.hidden) [data-action="go"]');
+await page.waitForSelector('#results:not(.hidden)', { timeout: 90000 });
+await page.waitForTimeout(2500);
+console.log('----'); console.log(await page.evaluate(() => document.querySelector('#results .panel').outerHTML.replace(/\s+/g, ' ').slice(0, 5000)));
+await page.screenshot({ path: 'scripts/out/rampage/probe-results.png' });
+await browser.close();
