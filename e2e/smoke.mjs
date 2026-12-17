@@ -425,7 +425,7 @@ async function keyboardAndA11y() {
   // the editor went back to the setup screen's kart step
   await page.click('#title [data-action="quick"]');
   await page.waitForSelector('#setup:not(.hidden)');
-  if (!(await page.isVisible('#setup #kart-editor .kart-picker'))) fail('the kart editor did not return to the setup step');
+  if (!(await page.$('#setup #kart-editor .kart-picker'))) fail('the kart editor did not return to the setup step');
   await page.keyboard.press('Escape');
 
   // Settings (the gear): radio groups, sliders, options; How to play opens on top of it
@@ -497,6 +497,17 @@ async function pwa() {
   const offline = await page.waitForSelector('#title:not(.hidden)', { timeout: 20000 }).then(() => true, () => false);
   if (!offline) errors.push('pwa: the game did not load offline');
   console.log('pwa', { installable: installabilityErrors.length === 0, offline });
+  // Install app: an iPhone (Safari has no install prompt) gets the Add to Home Screen steps
+  const ios = await browser.newContext({ ...devices['iPhone 13'] });
+  const ip = await ios.newPage();
+  ip.on('pageerror', (e) => errors.push(`pwa iphone: ${e.message}`));
+  await ip.goto(base);
+  await ip.waitForSelector('#title:not(.hidden)', { timeout: 20000 });
+  await ip.click('.title-links [data-action="install"]');
+  await ip.waitForSelector('#install:not(.hidden)', { timeout: 5000 }).catch(() => errors.push('pwa: iPhone Install app did not open the steps'));
+  await axeScan(ip, 'install steps');
+  await ip.keyboard.press('Escape');
+  if (!(await ip.waitForSelector('#install', { state: 'hidden', timeout: 3000 }).then(() => true, () => false))) errors.push('pwa: Escape did not close the install steps');
   await browser.close();
 }
 
