@@ -16,7 +16,7 @@ import { hashString } from '../sim/items.js';
 import { createKartState, stepKart } from '../sim/kartPhysics.js';
 import { Race } from '../sim/race.js';
 import { TrackPath } from './trackPath.js';
-import { TRACKS, type TrackDef, type TrackPiece } from './tracks.js';
+import { TRACKS, type TrackDef, type TrackPiece, type TrackTheme } from './tracks.js';
 import { computeWalls } from './walls.js';
 
 /** The first daily track; the archive starts here. */
@@ -98,7 +98,34 @@ const CORNERS: CornerDef[] = [
   { name: 'Adelaide-style hairpin', hairpin: true, pieces: [{ turn: 160, r: 18 }] },
 ];
 
+/** v2's themes, picked by the layout's RNG (so they stay as they were) */
 const THEMES = ['meadow', 'canyon', 'jungle', 'alpine'] as const;
+/** v3: every theme, picked from its own hash of the date (the layout RNG is untouched) */
+const V3_THEMES: readonly TrackTheme[] = ['meadow', 'canyon', 'jungle', 'alpine', 'beach', 'volcano', 'autumn'];
+
+type Palette = TrackDef['palette'];
+/** Palettes of the themes no fixed track uses (look only: the ruleset ignores them). */
+const DAILY_PALETTES: Partial<Record<TrackTheme, Palette>> = {
+  beach: {
+    grass: 0xf0d9a0, road: 0x5b5d66, sky: 0x3fa9f5, horizon: 0xc9f1ff,
+    skyLight: 0xf2fbff, groundLight: 0xd8b878, ambient: 1.8, sun: 0xfff3d6, sunIntensity: 2.8, dust: 0xead39a,
+  },
+  volcano: {
+    grass: 0x2b2427, road: 0x625d5c, sky: 0x4a3352, horizon: 0xf08a5a,
+    skyLight: 0xffc9a8, groundLight: 0x5a2f24, ambient: 1.6, sun: 0xffb27a, sunIntensity: 2.4, dust: 0x4a4042,
+  },
+  autumn: {
+    grass: 0x9aa64a, road: 0x4f4b4f, sky: 0x6fa6dc, horizon: 0xffe0b0,
+    skyLight: 0xfff0d6, groundLight: 0x8a6a33, ambient: 1.8, sun: 0xffdcaa, sunIntensity: 2.5, dust: 0xa8783e,
+  },
+};
+
+const paletteOf = (theme: TrackTheme): Palette =>
+  DAILY_PALETTES[theme] ?? TRACKS.find((t) => t.theme === theme)?.palette ?? TRACKS[0]!.palette;
+
+/** The day's theme: v2 keeps the one its layout drew; v3 draws from all seven by the date alone. */
+const themeOf = (date: string, drawn: TrackTheme): TrackTheme =>
+  dailyVersion(date) === 3 ? V3_THEMES[(hashString(`theme:${date}`) >>> 0) % V3_THEMES.length]! : drawn;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** A corner of the day's track: its name and where it starts along the lap (m from the start line). */
@@ -421,7 +448,8 @@ export function dailyTrack(date: string): DailyTrack {
   for (let n = 0; n < (rules.pacing ? 20_000 : 2000); n++) {
     const got = attempt((base + Math.imul(n, 0x9e3779b1)) >>> 0, rules);
     if (!got) continue;
-    const palette = TRACKS.find((t) => t.theme === got.theme)?.palette ?? TRACKS[0]!.palette;
+    const theme = themeOf(date, got.theme);
+    const palette = paletteOf(theme);
     const startMetres = rules.startLine;
     const length = got.layout.reduce((sum, p) => sum + pieceLength(p), 0);
     const def: TrackDef = {
@@ -436,7 +464,7 @@ export function dailyTrack(date: string): DailyTrack {
         { at: (startMetres + rules.padsAfter) / length, lateral: -4 },
         { at: (startMetres + rules.padsAfter) / length, lateral: 4 },
       ],
-      theme: got.theme,
+      theme,
       palette: { ...palette },
     };
     const path = new TrackPath(def);
