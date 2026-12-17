@@ -58,6 +58,8 @@ export interface KartState {
   grounded: boolean;
   /** previous frame's drift button, for edge detection */
   driftHeld: boolean;
+  /** seconds the drift button has been held (picks the drift's side after `driftDecide`) */
+  driftHoldTime: number;
 }
 
 export interface StepEnv {
@@ -128,6 +130,12 @@ export const TUNING = {
   driftBoostStrength: 0.6,
   padBoostDuration: 1.25,
   hopDuration: 0.28,
+  /**
+   * A drift picks its side this long after DRIFT is pressed, not on the first
+   * frame: when you flick from one drift into the next, the stick is often
+   * still on the old side as the button goes down.
+   */
+  driftDecide: 0.15,
   gravity: 32,
 } as const;
 
@@ -152,6 +160,7 @@ export function createKartState(x = 0, z = 0, yaw = 0): KartState {
     hopTime: 0,
     grounded: true,
     driftHeld: false,
+    driftHoldTime: 0,
   };
 }
 
@@ -216,6 +225,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   // --- Hop and drift (needs forward speed)
   const driftPressed = input.drift && !s.driftHeld;
   s.driftHeld = input.drift;
+  s.driftHoldTime = input.drift ? s.driftHoldTime + dt : 0;
   if (driftPressed && s.grounded && s.driftDir === 0) {
     s.hopTime = T.hopDuration;
     events.push({ type: 'hop' });
@@ -223,8 +233,9 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   s.hopTime = Math.max(0, s.hopTime - dt);
 
   if (s.driftDir === 0) {
-    // A drift starts while the button is held, you're steering and fast enough.
-    if (input.drift && vF0 > T.driftMinSpeed && Math.abs(targetSteer) > 0.3) {
+    // A drift starts while the button is held (past the hop's decision
+    // window), you're steering and fast enough.
+    if (input.drift && s.driftHoldTime >= T.driftDecide - 1e-9 && vF0 > T.driftMinSpeed && Math.abs(targetSteer) > 0.3) {
       s.driftDir = targetSteer > 0 ? 1 : -1;
       s.driftCharge = 0;
       s.driftLevel = 0;

@@ -120,7 +120,9 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
   // --- Drift through sustained, tight-enough bends.
   let wantDrift = false;
   let steer: number;
-  const bend = curvatureAhead(path, s, 2, 18);
+  // Not drifting yet: look one hop further, since a drift picks its side
+  // `driftDecide` after the button goes down.
+  const bend = curvatureAhead(path, s, kart.driftDir === 0 ? 2 + v * TUNING.driftDecide : 2, 18);
   const bendDir = bend > 0 ? -1 : 1; // left bend = drift left (-1)
   const bendRadius = 1 / Math.max(1e-4, Math.abs(bend));
   if (drift) {
@@ -136,6 +138,8 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
         && kRight * kart.driftDir > -0.004 && !(ending && noseErr < -0.05);
     } else {
       wantDrift = bendRadius < driftBelowRadius && v > TUNING.driftMinSpeed + 5 && kRight * bendDir > 0.006;
+      // already in the hop: commit to it rather than letting go mid-decision
+      if (kart.driftHeld && bendRadius < driftBelowRadius * 1.6 && v > TUNING.driftMinSpeed) wantDrift = true;
     }
   }
   if (kart.driftDir !== 0 && wantDrift) {
