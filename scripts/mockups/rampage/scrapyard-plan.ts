@@ -22,7 +22,6 @@ const L: TrackPiece[] = [
   { turn: 90, r: 45 },         // 13 sweeper
 ];
 const PAIR = (process.env.PAIR ?? '9,11').split(',').map(Number); const solveA = PAIR[0]!, solveB = PAIR[1]!;
-function end(pcs: TrackPiece[]) { const r = layoutPoints(pcs, 1); const p = r.points; return r; }
 function endXZ(pcs: TrackPiece[]): [number, number] {
   let x = 0, z = 0, h = 0;
   for (const p of pcs) {
@@ -39,7 +38,7 @@ const det = J[0]![0]! * J[1]![1]! - J[0]![1]! * J[1]![0]!;
 const da = (-e0[0] * J[1]![1]! + e0[1] * J[0]![1]!) / det;
 const db = (-J[0]![0]! * e0[1] + J[1]![0]! * e0[0]) / det;
 const layout = set(+(a0 + da).toFixed(2), +(b0 + db).toFixed(2));
-console.log('solved straights', (layout[solveA] as any).straight, (layout[solveB] as any).straight, 'gap', layoutPoints(layout).gap.toFixed(3));
+console.log('solved straights', (layout[solveA] as { straight: number }).straight, (layout[solveB] as { straight: number }).straight, 'gap', layoutPoints(layout).gap.toFixed(3));
 
 const def: TrackDef = { id: 'scrapyard', name: 'Scrapyard', layout, width: 20, verge: 3, laps: 1, startAt: 0.01, boostPads: [], palette: { grass: 0, road: 0, sky: 0, horizon: 0 } } as TrackDef;
 const path = new TrackPath(def);
@@ -63,7 +62,7 @@ let tyres = '';
 for (const [a, b] of pinches) for (const side of [-1, 1]) for (let s = a; s <= b; s += 2.2) { const p = off(s, side * 6.6); tyres += `<circle cx="${X(p)}" cy="${Y(p)}" r="1.4"/>`; }
 const boxSvg = boxes.map((s) => [-6, -3, 0, 3, 6].map((l) => { const p = off(s, l); return `<rect x="${X(p) - 1.2}" y="${Y(p) - 1.2}" width="2.4" height="2.4" transform="rotate(45 ${X(p)} ${Y(p)})"/>`; }).join('')).join('');
 const label = (s: number, lat: number, t: string, c = '#fff') => { const p = off(s, lat); return `<text x="${X(p)}" y="${Y(p)}" fill="${c}">${t}</text>`; };
-const st = path.frameAt(def.startAt * path.length) as any;
+const st = path.frameAt(def.startAt * path.length);
 // 8 rivals spread evenly
 const rivals = Array.from({ length: 8 }, (_, i) => off(def.startAt * path.length + (i + 1) * path.length / 9, (i % 2 ? 4 : -4)));
 const cols = ['#4cc3ff', '#5ad06a', '#b06cff', '#ff8a3d', '#ff6fb0', '#2ec4b6', '#ffffff', '#9aa3b8'];
