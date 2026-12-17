@@ -16,6 +16,7 @@ import {
 import type { RaceEvent } from './sim/race';
 import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSim';
 import { rivalSpecs } from './sim/rivals';
+import { RaceFinish } from './sim/raceFinish';
 import { GrandPrix } from './sim/grandPrix';
 import type { StartResult } from './sim/startBoost';
 import { TrialSeries } from './sim/trialSeries';
@@ -56,6 +57,8 @@ import { PaddockGlue, SPLASH_COLORS } from './paddock/paddockGlue';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
+/** background re-run steps per frame after a CPU race (~0.1 s of work in all, spread so phones keep 60 fps; done before the results show) */
+const RACE_FINISH_STEPS = 120;
 
 type Screen = 'title' | 'race' | 'finished';
 /**
@@ -185,6 +188,8 @@ export class Game {
   /** the player's kart blinks until then (this.time) after being put back on the road */
   private blinkUntil = 0;
   private lastResult: FinishedRun | null = null;
+  /** a race vs the CPU you've finished: the rest of it re-run in the background, so their times show at once */
+  private raceFinish: RaceFinish | null = null;
   /** input replay of the current time trial, sent with the score */
   private replay: ReplayRecorder | null = null;
   private frameTimes: number[] = [];
@@ -642,6 +647,7 @@ export class Game {
     this.screen = 'race';
     this.paused = false;
     this.resultsShown = false;
+    this.raceFinish = null;
     this.liveGlue.endPractice();
     this.liveGlue.stopWatching();
     this.celebrate = 0;
@@ -773,6 +779,7 @@ export class Game {
   }
 
   private frame(dt: number) {
+    this.advanceRaceFinish();
     const lr = this.liveGlue.race;
     if (lr && !lr.started && this.screen === 'race') {
       const late = (Date.now() - lr.countdownAt) / 1000;
@@ -1011,6 +1018,7 @@ export class Game {
         this.screen = 'finished';
         this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish(), board: this.board.boardRun() ?? undefined };
         this.replay = null;
+        this.startRaceFinish();
         const lr = this.liveGlue.race;
         if (lr) {
           lr.finishedAt = Date.now();
@@ -1087,18 +1095,59 @@ export class Game {
     }
   }
 
+  /** Quick race / Grand Prix vs the CPU: start re-running the rest of the race from your replay. */
+  private startRaceFinish() {
+    const replay = this.lastResult?.replay;
+    this.raceFinish = null;
+    if (this.gameMode !== 'race' || !replay || this.sim.racers.length < 2) return;
+    const w = this.world;
+    this.raceFinish = new RaceFinish(w.path, w.walls, w.track.pads, replay, {
+      laps: this.sim.opts.laps,
+      difficulty: this.settings.difficulty,
+    });
+  }
+
+  /** A slice of the background re-run each frame; once done, the results fill in every time. */
+  private advanceRaceFinish() {
+    const f = this.raceFinish;
+    if (!f || f.done) return;
+    if (!f.advance(RACE_FINISH_STEPS)) return;
+    const totals = f.totals();
+    // a re-run that doesn't reproduce your own time is no use: wait for the karts instead
+    if (totals[0] !== this.lastResult?.totalMs) {
+      this.raceFinish = null;
+      return;
+    }
+    if (this.resultsShown && this.gameMode === 'race') this.showRaceResults();
+  }
+
+  /** Each racer's total: crossed the line, or worked out by the background re-run. */
+  private totalOf(r: Racer): number | null {
+    if (r.finishTime !== null) return r.race.lapTimes.reduce((a, b) => a + b, 0);
+    const f = this.raceFinish;
+    return f?.done ? f.totals()[r.index] ?? null : null;
+  }
+
+  /** Finishing order, the re-run's finishers in by their times. */
+  private raceStandings(): Racer[] {
+    const live = this.sim.standings();
+    const t = (r: Racer) => this.totalOf(r) ?? Infinity;
+    // stable: karts still racing keep their order on the road
+    return live.map((r, i) => ({ r, i })).sort((a, b) => t(a.r) - t(b.r) || a.i - b.i).map((x) => x.r);
+  }
+
   private showRaceResults() {
-    const standings = this.sim.standings().map((r) => ({
+    const racers = this.raceStandings();
+    const standings = racers.map((r) => ({
       name: r.spec.name,
       color: r.spec.color,
-      timeMs: r.finishTime === null ? null : r.race.lapTimes.reduce((a, b) => a + b, 0),
+      timeMs: this.totalOf(r),
       you: r === this.player,
     }));
     this.ui.showRaceResults(standings, this.player.race.lapTimes);
     const gp = this.gp;
     if (!gp) return;
     const key = (r: Racer) => (r === this.player ? 'you' : r.spec.name);
-    const racers = this.sim.standings();
     gp.setResult(racers.map(key));
     const rows = gp.standings().map((row) => {
       const r = racers.find((x) => key(x) === row.key);
