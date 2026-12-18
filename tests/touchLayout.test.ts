@@ -43,23 +43,21 @@ describe('touch layout', () => {
         for (const r of hudAreas(w, h, safe)) expect(hits(c, r), `${k} vs HUD ${JSON.stringify(r)}`).toBe(false);
       }
       if (w > h) {
-        // on its side: BOOST in the corner, DRIFT on the arc left of it, LOOK BACK above DRIFT (on the
-        // smallest screens, where the big DRIFT has no room on the arc, the two swap)
-        const [corner, arc] = w >= 600 ? [l.boost, l.drift] : [l.drift, l.boost];
-        expect(arc.x).toBeLessThan(corner.x);
-        expect(l.look.y).toBeLessThan(arc.y);
+        // on its side: BOOST is left of DRIFT, LOOK BACK above BOOST
+        expect(l.boost.x).toBeLessThan(l.drift.x);
+        expect(l.look.y).toBeLessThan(l.boost.y);
       } else {
-        // upright two mirrored arcs (a V): stick high and out over LOOK BACK low and in on the left,
-        // DRIFT high and out over BOOST low and in on the right; stick and DRIFT one size and height
+        // upright the controls mirror each other: stick and DRIFT one size and height, equally far
+        // from their edges, BOOST above DRIFT, LOOK BACK above the stick at BOOST's height
         expect(l.stick.r).toBe(l.drift.r);
         expect(l.stick.y).toBe(l.drift.y);
         expect(Math.abs(l.stick.x - s.left - (w - s.right - l.drift.x))).toBeLessThan(1);
-        expect(l.boost.y).toBeGreaterThan(l.drift.y);
+        expect(l.boost.y).toBeLessThan(l.drift.y - l.drift.r);
+        expect(l.boost.x).toBeGreaterThan(w / 2);
+        expect(l.look.y).toBeLessThan(l.stick.y - l.stick.r);
+        expect(l.look.x).toBeLessThan(w / 2);
         expect(l.look.y).toBe(l.boost.y);
-        expect(l.boost.x).toBeLessThanOrEqual(l.drift.x);
-        expect(l.look.x - l.stick.x).toBeCloseTo(l.drift.x - l.boost.x, 5);
-        if (w >= 360) expect(l.drift.x - l.boost.x).toBeGreaterThan(20);
-        // stuck, BRAKE pops up on the right-hand side's free spot
+        // stuck, BRAKE pops up on the right-hand side's free spot, not over LOOK BACK on the left
         expect(l.pop).toEqual(l.brake);
       }
       // bigger than the old fixed sizes (DRIFT 104, BOOST 84, LOOK 58 px; 88/70/50 on short screens)

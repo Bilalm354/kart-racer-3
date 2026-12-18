@@ -2,11 +2,11 @@
  * Where the touch controls go, from the screen size. Pure maths (tested in Node), applied
  * to #touch as CSS variables by `wireTouchLayout`.
  *
- * Sizes scale with the screen's short side. BOOST sits in the bottom-right corner and the
- * optional BRAKE in the nearest free spot. Upright the controls mirror each other in two
- * columns: the stick over LOOK BACK on the left, DRIFT (the stick's size and height) over
- * BOOST on the right. On its side DRIFT sits on the arc left of BOOST (raised just enough to
- * clear the stick and the speedometer) with LOOK BACK above it, the stick low on the left.
+ * Sizes scale with the screen's short side. DRIFT sits in the bottom-right corner, BOOST on
+ * the arc a right thumb sweeps around it, and the optional BRAKE in the nearest free spot.
+ * Upright the controls mirror each other: the stick bottom left is DRIFT's size and height,
+ * BOOST sits above DRIFT and LOOK BACK above the stick. On its side BOOST sits left of DRIFT
+ * (raised just enough to clear the stick and the speedometer) with LOOK BACK above it.
  * No button ever overlaps the stick, and the steering zone stops short of the right-hand
  * buttons where it can.
  */
@@ -32,9 +32,6 @@ export const TOUCH_GAP = 14;
 export const TOAST_W = 240;
 /** half the speedometer's width: on a phone on its side it sits at the bottom centre */
 export const SPEEDO_HALF = 90;
-/** upright: room kept over BOOST for the TAP! bubble (style.css .item-tip), px */
-export const BUBBLE_W = 64;
-export const BUBBLE_H = 38;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -53,89 +50,55 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
   const m = Math.round(s * 0.05) + 4;
 
   const zoneTop = h * 0.3;
+  const driftC: Circle = { x: w - safe.right - m - drift, y: h - safe.bottom - m - drift - 6, r: drift };
+  // on its side the stick rests low on the left (the zone starts 30% down the screen); upright it mirrors DRIFT
+  const stickC: Circle = land
+    ? { x: safe.left + 26 + stick, y: zoneTop + Math.min((h - zoneTop) * 0.72, h - zoneTop - stick - 26 - safe.bottom), r: stick }
+    : { x: safe.left + m + stick, y: driftC.y, r: stick };
+
   const hud = hudAreas(w, h, safe);
   const fits = (c: Circle) =>
     c.x - c.r >= safe.left && c.x + c.r <= w - safe.right && c.y - c.r >= 0 && c.y + c.r <= h - safe.bottom &&
     hud.every((r) => !hits(c, r));
   const apart = (a: Circle, b: Circle) => Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r + TOUCH_GAP - 0.01;
-
-  let stickC: Circle;
-  let driftC: Circle;
+  const onArc = (r: number, d: number): Circle => {
+    const rad = (d * Math.PI) / 180;
+    const reach = drift + TOUCH_GAP + 1 + r;
+    return { x: driftC.x + reach * Math.cos(rad), y: driftC.y - reach * Math.sin(rad), r };
+  };
+  // LOOK BACK above BOOST, nudged right (toward the edge) if that's where there's room
+  const lookOver = (c: Circle): Circle => {
+    const y = c.y - c.r - TOUCH_GAP - 1 - look;
+    const maxX = w - safe.right - look - 4;
+    for (let x = c.x; x <= maxX; x += 2) if (fits({ x, y, r: look })) return { x, y, r: look };
+    return { x: c.x, y, r: look };
+  };
   let boostC: Circle;
   let lookC: Circle;
   if (land) {
-    // BOOST in the corner, DRIFT on the arc a right thumb sweeps around it (as low as it goes while it,
-    // and LOOK BACK above it, clear the stick and the HUD); the stick rests low on the left. The
-    // smallest screens (an SE on its side) have no room for the big DRIFT on the arc: DRIFT keeps the
-    // corner there and BOOST takes the arc
-    stickC = { x: safe.left + 26 + stick, y: zoneTop + Math.min((h - zoneTop) * 0.72, h - zoneTop - stick - 26 - safe.bottom), r: stick };
-    // LOOK BACK above the arc button, nudged right (toward the edge) if that's where there's room
-    const lookOver = (c: Circle): Circle => {
-      const y = c.y - c.r - TOUCH_GAP - 1 - look;
-      const maxX = w - safe.right - look - 4;
-      for (let x = c.x; x <= maxX; x += 2) if (fits({ x, y, r: look })) return { x, y, r: look };
-      return { x: c.x, y, r: look };
+    // BOOST as low on the arc as it goes while it, and LOOK BACK above it, clear the stick and the HUD
+    const ok = (d: number) => {
+      const bc = onArc(boost, d), lc = lookOver(bc);
+      return fits(bc) && fits(lc) && apart(bc, stickC) && apart(lc, stickC);
     };
-    const side = (cornerR: number, arcR: number) => {
-      const corner: Circle = { x: w - safe.right - m - cornerR, y: h - safe.bottom - m - cornerR - 6, r: cornerR };
-      const onArc = (d: number): Circle => {
-        const rad = (d * Math.PI) / 180;
-        const reach = cornerR + TOUCH_GAP + 1 + arcR;
-        return { x: corner.x + reach * Math.cos(rad), y: corner.y - reach * Math.sin(rad), r: arcR };
-      };
-      for (let deg = 175; deg > 95; deg -= 1) {
-        const arc = onArc(deg), lc = lookOver(arc);
-        if (fits(arc) && fits(lc) && apart(arc, stickC) && apart(lc, stickC)) return { corner, arc, look: lc, ok: true };
-      }
-      const arc = onArc(95);
-      return { corner, arc, look: lookOver(arc), ok: false };
-    };
-    const main = side(boost, drift);
-    if (main.ok) {
-      boostC = main.corner;
-      driftC = main.arc;
-      lookC = main.look;
-    } else {
-      const alt = side(drift, boost);
-      driftC = alt.corner;
-      boostC = alt.arc;
-      lookC = alt.look;
-    }
+    let deg = 175;
+    while (deg > 95 && !ok(deg)) deg -= 1;
+    boostC = onArc(boost, deg);
+    lookC = lookOver(boostC);
   } else {
-    // upright, two mirrored arcs (a V): on each side the bottom button (LOOK BACK left, BOOST right)
-    // sits low and in, the top one (stick left, DRIFT right, one size and height) high and out by
-    // the edge, along the sweep of a thumb pivoting at the bottom corner. The top row comes down as
-    // far as it can while the TAP! bubble over BOOST stays clear of DRIFT
-    const y0 = h - safe.bottom - m - boost - 6;
-    const bubble = (b: Circle): Rect => ({ left: b.x - BUBBLE_W / 2, top: b.y - b.r - BUBBLE_H, right: b.x + BUBBLE_W / 2, bottom: b.y });
-    const place = (dx: number, i: number, clear: boolean) => {
-      const dX = w - safe.right - i - drift, sX = safe.left + i + stick;
-      const b: Circle = { x: dX - dx, y: y0, r: boost };
-      const l: Circle = { x: sX + dx, y: y0, r: look };
-      let y = y0 - boost - TOUCH_GAP;
-      const ok = (y: number) => {
-        const d = { x: dX, y, r: drift };
-        return apart(d, b) && apart({ x: sX, y, r: stick }, l) && (!clear || !hits(d, bubble(b)));
-      };
-      while (!ok(y)) y -= 1;
-      return { b, l, d: { x: dX, y, r: drift }, st: { x: sX, y, r: stick } };
+    // upright: BOOST right above DRIFT and LOOK BACK right above the stick, one height, each
+    // nudged toward its edge (then up) if your kart is in the way
+    const over = (base: Circle, r: number, dir: 1 | -1, y: number): Circle => {
+      const edge = dir > 0 ? w - safe.right - 4 - r : safe.left + 4 + r;
+      for (let x = base.x; dir > 0 ? x <= edge : x >= edge; x += 2 * dir) if (fits({ x, y, r })) return { x, y, r };
+      return { x: base.x, y, r };
     };
-    // short screens: the V straightens, then the top row moves out, then the bubble may touch DRIFT
-    const vShift = Math.round(boost * 0.9);
-    let p = place(vShift, m, true);
-    search: for (const clear of [true, false])
-      for (let dx = vShift; dx >= 0; dx -= 2)
-        for (let i = m; i >= 4; i -= 1) {
-          const q = place(dx, i, clear);
-          if ([q.b, q.l, q.d, q.st].every(fits) && apart(q.b, q.l)) {
-            p = q;
-            break search;
-          }
-        }
-    stickC = p.st;
-    driftC = p.d;
-    boostC = p.b;
-    lookC = p.l;
+    let y = driftC.y - drift - TOUCH_GAP - 1 - boost;
+    const pair = (y: number) => [over(driftC, boost, 1, y), over(stickC, look, -1, y)] as const;
+    let [b, l] = pair(y);
+    while (y > h * 0.3 && !(fits(b) && fits(l))) [b, l] = pair((y -= 4));
+    boostC = b;
+    lookC = l;
   }
   // BRAKE (on by default, Settings can hide it): the free spot nearest DRIFT
   let brakeC: Circle = { x: driftC.x, y: driftC.y - drift - TOUCH_GAP - brake, r: brake };
