@@ -22,7 +22,7 @@ import type { DailyFlow } from './dailyFlow';
 import { $, type UI, wireRadioGroup } from './ui';
 
 /** What the player is doing in a race (GameMode in game.ts). */
-export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice';
+export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice' | 'rampage';
 
 export interface MenuHost {
   tracks: TrackDef[];

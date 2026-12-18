@@ -55,6 +55,12 @@ import { takeCreatorParam } from './services/creator';
 import type { LiveFlow, LiveRaceStart } from './ui/liveFlow';
 import { LIVE_LAPS, LIVE_PLAYERS } from './shared/liveProtocol';
 import { PaddockGlue, SPLASH_COLORS } from './paddock/paddockGlue';
+import { RampageGlue } from './rampage/rampageGlue';
+import { rampageRivals } from './sim/rampage';
+import { huntInput } from './sim/rampageHunter';
+import { RAMPAGE_LAPS } from './sim/replay';
+import { SCRAPYARD } from './track/scrapyard';
+import { RAMPAGE_RULES } from './shared/trackRules';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
@@ -146,6 +152,10 @@ export class Game {
   private readonly liveGlue: LiveRaceGlue;
   /** the Paddock's plaza and games, while it's the world */
   private readonly paddock: PaddockGlue;
+  /** a Rampage run's look: slow-mo, wrecks, callouts, its HUD and local best */
+  private readonly rampage: RampageGlue;
+  /** Rampage's clock for the HUD ("0:47"), set each frame by the glue */
+  private rampageClock: string | undefined;
 
   private screen: Screen = 'title';
   private gameMode: GameMode = 'race';
@@ -262,6 +272,24 @@ export class Game {
         this.celebrate = Math.max(this.celebrate, 1.6);
       },
     });
+
+    this.rampage = new RampageGlue({
+      sim: () => this.sim,
+      player: () => this.player,
+      models: () => this.models,
+      reducedMotion: () => this.reducedMotion,
+      callout: (text) => this.ui.takedownCallout(text),
+      crunch: (chain) => this.sound.crunch(chain),
+      shake: (n) => this.chase.addShake(n),
+      spark: (...a) => this.sparks.emit(...a),
+      smoke: (...a) => this.smoke.emit(...a),
+      mapWrecked: (i, on) => this.trackMap.setWrecked(i, on),
+      hud: (score, chain, left, clock, low) => {
+        this.ui.setRampage(score, chain, left);
+        this.ui.setTimeLow(low);
+        this.rampageClock = clock;
+      },
+    }, () => `pb:rampage:${this.world.def.id}:${this.world.ruleset}`);
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -401,7 +429,7 @@ export class Game {
     const track = buildTrack(path);
     const scenery = buildScenery(path, this.touch || this.settings.quality === 'low');
     // 'dev' only if the generated rules are missing this track (a test catches that); a daily's is worked out here
-    const ruleset = rulesWith(def.id)[def.id]?.ruleset ?? 'dev';
+    const ruleset = (def.id === SCRAPYARD.id ? RAMPAGE_RULES[def.id] : rulesWith(def.id)[def.id])?.ruleset ?? 'dev';
     this.world = { def, path, track, scenery, walls: track.walls, ruleset };
     this.paddock.setWorld(def.id === PADDOCK.id);
     this.sound.setTheme(def.theme ?? 'meadow');
@@ -471,7 +499,7 @@ export class Game {
   }
 
   /** `looks`: live rivals' livery, number and plate, by racer (the player's own comes from Settings) */
-  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; easy?: boolean; gridSize?: number }, looks: (KartLook | null)[] = []) {
+  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; easy?: boolean; gridSize?: number; rampage?: boolean }, looks: (KartLook | null)[] = []) {
     const w = this.world;
     const surfaceAt = this.paddock.active ? this.paddock.surfaceAt : undefined;
     this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, surfaceAt, ...opts });
@@ -560,6 +588,8 @@ export class Game {
       history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
       if (isOpenDaily(dailyId(day))) this.setup.openDaily(day);
     }
+    // Rampage until its title card lands (step 3 of docs/rampage-plan.md): ?rampage
+    if (params.has('rampage')) this.startRampage();
     // a live race invite: ?r=KQXT
     const room = normalizeCode(params.get('r'));
     if (room) {
@@ -582,6 +612,11 @@ export class Game {
     this.series = new TrialSeries(this.tracks.map((t) => t.id));
     this.selectTrack(this.series.trackId);
     this.startRace('timetrial');
+  }
+
+  /** A Rampage on the Scrapyard (docs/rampage-plan.md). The title card comes in step 3; until then ?rampage opens one. */
+  startRampage() {
+    this.startRace('rampage');
   }
 
   /** Restart (R, or the pause menu): an All tracks run starts over from its first track. */
@@ -623,6 +658,9 @@ export class Game {
     this.liveGlue.endPractice();
     this.liveGlue.stopWatching();
     this.paddock.stop();
+    this.rampage.begin(false);
+    this.ui.setRampageHud(false);
+    this.rampageClock = undefined;
     // back from practice on another map: the room's track behind the lobby
     if (this.world.def.id !== this.currentTrackDef().id) this.loadTrack(this.currentTrackDef());
     else this.setupAttract();
@@ -641,6 +679,8 @@ export class Game {
     // don't leave focus on a menu button that is about to hide
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.sound.unlock();
+    // Rampage has its own track; not selectTrack: it isn't the saved track
+    if (mode === 'rampage' && this.world.def.id !== SCRAPYARD.id) this.loadTrack(SCRAPYARD);
     if (!this.settings.played) {
       this.settings.played = true;
       saveSettings(this.settings);
@@ -657,7 +697,8 @@ export class Game {
     const colors = this.colorOrder();
     const you: RacerSpec = { name: this.settings.name || 'You', color: colors[0]!, ai: null };
     const difficulty = this.settings.difficulty;
-    let specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : [you];
+    const rampage = mode === 'rampage';
+    let specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : rampage ? [you, ...rampageRivals(colors.slice(1))] : [you];
     let looks: (KartLook | null)[] = [];
     if (liveStart) {
       // racer 0 is always this phone; the grid slots match the room's seats on every phone
@@ -686,14 +727,18 @@ export class Game {
     }
     const practice = mode === 'practice';
     // a daily is 1 lap as a Time Trial; raced against CPU karts from Quick race it's 3, like every other track
-    const laps = liveStart ? LIVE_LAPS : practice ? 999 : VERSUS.includes(mode) || (mode === 'race' && this.daily) ? CHALLENGE_LAPS : this.world.def.laps;
+    const laps = liveStart ? LIVE_LAPS : practice ? 999 : rampage ? RAMPAGE_LAPS : VERSUS.includes(mode) || (mode === 'race' && this.daily) ? CHALLENGE_LAPS : this.world.def.laps;
     this.newSim(specs, {
       laps,
       countdown: practice ? 0.01 : RACE_COUNTDOWN_S,
       rubberBand: mode === 'race' && difficulty === 'easy',
       easy: (mode === 'race' && difficulty === 'easy') || !!liveStart?.easy,
       gridSize: liveStart?.gridSize ?? (practice ? LIVE_PLAYERS : undefined),
+      rampage,
     }, looks);
+    this.rampage.begin(rampage);
+    this.ui.setRampageHud(rampage);
+    this.rampageClock = undefined;
     this.liveGlue.begin(liveStart, practice && this.live.inRoom ? practiceSeats : null, this.world.def.id);
     if (practice && this.paddock.active) this.paddock.reset();
     else this.paddock.stop();
@@ -701,7 +746,7 @@ export class Game {
     document.body.classList.toggle('no-timing', practice && this.world.def.id === PADDOCK.id);
     this.liveGridSize = liveStart?.gridSize ?? 2;
     this.liveEasy = !!liveStart?.easy;
-    this.driftTip.reset(this.world.path, !this.settings.driftTip && !BOT && !practice);
+    this.driftTip.reset(this.world.path, !this.settings.driftTip && !BOT && !practice && !rampage);
     this.stuckTip.reset();
     this.ui.setDriftTip(null);
     this.livePauseMenu = false;
@@ -758,6 +803,7 @@ export class Game {
   /** "Meadow Loop · Lap 2/3 · 2nd of 4" for the pause menu. */
   private pauseInfo(): string {
     if (this.gameMode === 'practice') return `Practice · ${this.world.def.name}`;
+    if (this.gameMode === 'rampage') return `Rampage · ${this.world.def.name} · ${this.rampageClock ?? '1:30'} left`;
     const parts = [this.world.def.name];
     const race = this.race;
     if (race) parts.push(`Lap ${Math.min(race.lap, race.config.laps)}/${race.config.laps}`);
@@ -808,6 +854,9 @@ export class Game {
       this.watchPerformance(dt);
       return;
     }
+    // Rampage's slow-mo after a takedown: sim steps at a fraction of the wall rate (the run still counts steps)
+    const scale = this.rampage.active && !this.paused ? this.rampage.timeScale(dt) : 1;
+    dt *= scale;
     if (!this.paused) {
       this.accumulator += dt;
       let steps = 0;
@@ -832,7 +881,7 @@ export class Game {
       ? null
       : this.livePauseMenu
         ? IDLE_INPUT
-        : quantizeInput(BOT ? this.sim.driveLike(p0, { itemSkill: BOT_ITEM_SKILL }) : this.input.read());
+        : quantizeInput(BOT ? (this.gameMode === 'rampage' ? huntInput(this.sim, p0) : this.sim.driveLike(p0, { itemSkill: BOT_ITEM_SKILL })) : this.input.read());
     const glue = this.liveGlue;
     if (glue.race) glue.feedRival(glue.race);
     if (glue.practice) glue.feedPractice(glue.practice);
@@ -846,7 +895,10 @@ export class Game {
     // as given, before Easy's nudge: the re-run nudges it again
     if (recording) this.replay!.record(this.player.givenInput);
     if (this.screen !== 'title') {
-      for (const e of events) this.onSimEvent(e);
+      for (const e of events) {
+        this.onSimEvent(e);
+        if (this.rampage.onEvent(e) && this.screen === 'race') this.finishRampage();
+      }
       const p = this.player;
       if (this.gameMode === 'timetrial' && p.race.phase === 'racing') {
         const k = p.kart;
@@ -996,6 +1048,8 @@ export class Game {
         this.sound.countdown(true);
         break;
       case 'lap': {
+        // a Rampage has no laps to speak of
+        if (this.gameMode === 'rampage') break;
         this.sound.lap(e.best);
         this.ui.compactHint(true);
         if (this.gameMode === 'practice') {
@@ -1096,6 +1150,31 @@ export class Game {
     }
   }
 
+  /** A Rampage's 90 s are up: TIME!, the autopilot takes the kart, then the results. */
+  private finishRampage() {
+    this.sound.finish();
+    this.screen = 'finished';
+    // kept for the board (step 4 of docs/rampage-plan.md); nothing posts yet
+    this.lastResult = { totalMs: 0, lapTimes: [], replay: this.replay?.finish() };
+    this.replay = null;
+    const run = this.rampage.finish();
+    this.ui.callout('TIME!', 'big', 1600);
+    if (run.newBest) this.celebrate = 2;
+    this.ui.warn(null);
+    this.ui.setDriftTip(null);
+    this.chase.orbit = 0.25;
+    window.clearTimeout(this.finishTimer);
+    this.ui.showHint(false);
+    this.ui.setBoost(0);
+    this.finishTimer = window.setTimeout(() => {
+      if (this.screen !== 'finished') return;
+      this.ui.setRacing(false, this.touch);
+      this.ui.boostVignette(false);
+      this.resultsShown = true;
+      this.ui.showRampageResults({ ...run, trackName: this.world.def.name });
+    }, 1700);
+  }
+
   /** Quick race / Grand Prix vs the CPU: start re-running the rest of the race from your replay. */
   private startRaceFinish() {
     const replay = this.lastResult?.replay;
@@ -1190,6 +1269,7 @@ export class Game {
       v.yaw = r.prev.yaw + dy * alpha;
       const model = this.models[r.index]!;
       if (this.screen === 'race') this.paddock.adjustView(r, v);
+      this.rampage.adjustView(r, v);
       model.update(v, dt, this.time);
       if (r === this.player && this.blinkUntil > 0) {
         const off = this.time < this.blinkUntil && !this.reducedMotion && Math.floor(this.time * 10) % 2 === 0;
@@ -1200,6 +1280,7 @@ export class Game {
       if (dt > 0 && model.root.visible) this.effects.emitEffects(r, v, model, dt);
     }
 
+    this.rampage.render(dt, this.time);
     const p = this.player;
     const v = this.views[this.liveGlue.cameraRacer().index]!;
     this.chase.lookBack = this.screen === 'race' && !this.paused && this.input.lookBack;
@@ -1242,6 +1323,7 @@ export class Game {
         speedKmh: (forwardSpeed(k) >= 0 ? horizontalSpeed(k) : 0) * 3.6,
         targetMs: this.gameMode === 'challenge' ? this.challenge.leaderTotalMs : this.gameMode === 'creator' ? this.creator.totalMs : this.pb.totalMs,
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
+        clock: this.rampageClock,
       });
       if (this.gameMode === 'race' || this.gameMode === 'live') this.ui.setPlace(p.place);
       this.ui.setItems(p.items);
@@ -1293,7 +1375,7 @@ export class Game {
     // a challenge races the leader's ghost, racing the creator theirs; a time trial, your PB run and a board time
     const g = this.chasedRun();
     const on = !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race' && this.gameMode !== 'live'
-      && this.gameMode !== 'practice' && race.phase === 'racing';
+      && this.gameMode !== 'practice' && this.gameMode !== 'rampage' && race.phase === 'racing';
     // ghosts are whole runs: they play from GO
     const t = race?.raceTime ?? 0;
     this.ownGhost.update(g, t, on, dt, this.time);

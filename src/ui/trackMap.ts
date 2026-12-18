@@ -183,6 +183,16 @@ export class TrackMap {
     }
   }
 
+  /** Rampage: a wrecked kart's dot goes grey until it respawns. */
+  setWrecked(i: number, on: boolean) {
+    const el = this.dots[i];
+    if (!el || i === this.you || el.classList.contains('wrecked') === on) return;
+    el.classList.toggle('wrecked', on);
+    if (on) el.setAttribute('data-fill', el.getAttribute('fill') ?? '');
+    el.setAttribute('fill', on ? '#8a8f99' : el.getAttribute('data-fill') || '#fff');
+    el.setAttribute('opacity', on ? '0.7' : '1');
+  }
+
   set visible(on: boolean) {
     this.root.classList.toggle('hidden', !on);
   }
