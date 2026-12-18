@@ -11,6 +11,7 @@ import { addJungleProps } from './jungleScenery';
 import { addBeachProps } from './beachScenery';
 import { addVolcanoProps, type Smoke } from './volcanoScenery';
 import { addAutumnProps } from './autumnScenery';
+import { addScrapyardProps, type CraneSway } from './scrapyardScenery';
 
 function skyDome(top: number, horizon: number): Mesh {
   const mat = new ShaderMaterial({
@@ -169,10 +170,13 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
   const area = { cx, cz, spanX, spanZ, minClear, rand, lowDetail };
   let snow: Snowfall | null = null;
   let smoke: Smoke | null = null;
+  let crane: CraneSway | null = null;
   if (def.theme === 'beach') {
     addBeachProps(group, path, area);
   } else if (def.theme === 'volcano') {
     smoke = addVolcanoProps(group, path, area);
+  } else if (def.theme === 'scrapyard') {
+    crane = addScrapyardProps(group, path, area);
   } else if (def.theme === 'autumn') {
     addAutumnProps(group, path, area);
   } else if (def.theme === 'canyon') {
@@ -212,6 +216,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
       clouds.rotation.y = time * 0.004;
       snow?.update(time, camera);
       smoke?.update(time);
+      crane?.update(time);
     },
     dispose() {
       disposeObject3D(group);

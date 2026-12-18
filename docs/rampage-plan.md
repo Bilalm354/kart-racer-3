@@ -69,7 +69,7 @@ A Rampage-only track (`track/scrapyard.ts`), not in `TRACKS`, so it has no 3-lap
 
 0. **Mockups** for the owner: title with five cards, a plan view of the Scrapyard layout, the rampage HUD mid-chain on a phone (upright + on its side), results. Get an OK before building (title is a locked look).
 1. Track: Scrapyard layout, pinch walls, track tests, `track-lab` plan. Then sim: `sim/rampage.ts`, takedown detection, wrecks, respawn, chain, ruleset, tests. A `scripts/rampage-lab.ts` that prints takedowns per track for the aggressive bot, to tune speeds. **Built** (see "Step 1 as built").
-2. Game: Scrapyard theme (scenery, palette, music), mode, glue, slow-mo, wreck look, HUD, callouts, results (local best only).
+2. Game: Scrapyard theme (scenery, palette, music), mode, glue, slow-mo, wreck look, HUD, callouts, results (local best only). **Built** (see "Step 2 as built").
 3. Menus: title card, board step, tip.
 4. Board: migration, API, verify, BoardFlow, share.
 5. AGENTS.md + README + DESIGN.md (new card, HUD, callouts).
@@ -80,6 +80,15 @@ A Rampage-only track (`track/scrapyard.ts`), not in `TRACKS`, so it has no 3-lap
 - **Rules** (`sim/rampage.ts`, in `RaceSim` behind `opts.rampage`): as planned, plus what tuning needed. A hit from you of 2+ m/s closing **knocks** the CPU kart loose for 0.6 s: no grip, it slides away at least 6 m/s (`knockPush`), so a shove at a pinch or mid-sweeper reaches the wall; on an open straight it doesn't. You hit like a heavier kart (`shove` 1.6 of 2 of the impulse goes to them). Spin takedown at 12 m/s closing (a boost ram; plain rear-ends at top speed don't). Rampage CPU karts are slower (0.815-0.84 of top speed) and take **no boost boxes** (they're your ammo). Rivals: Pip, Rosa, Bolt, Moss, Juno, Tank, Fizz, Ziggy.
 - `sim/rampageHunter.ts`: the scripted hunter (drives `?bot` in step 2). `rampage-lab`: hunter ~31 points per run on the Scrapyard vs ~14 on Meadow Loop; an autopilot that never fires a boost scores 0.
 - Ruleset: `rampageRulesetId` in `sim/ruleset.ts`, generated as `RAMPAGE_RULES` in `shared/trackRules.ts`. Replays: `runReplay(..., { rampage: true })` returns `score`.
+
+## Step 2 as built (18 Dec 2026)
+
+- **Theme:** `render/scrapyardScenery.ts` (crushed-car stacks 2-5 high, tyre piles, oil drums, scrap heaps near and on the horizon, a crane by the start with a magnet swinging over the road, another with a car hanging out back). Barriers on this theme are tyre stacks (`tyreWalls` in `track/buildTrack.ts`: three tyres a metre apart, every ninth painted orange, white or yellow). Music was already in.
+- **Mode:** `GameMode 'rampage'`, `Game.startRampage()`; `?rampage` opens one until step 3's card. `rampage/rampageGlue.ts` + pure `rampage/rampageView.ts` (slow-mo scale, tumble, callout words, clock, chain window), tests in `tests/rampageView.test.ts`.
+- **HUD:** the big number is **points** (labelled POINTS), not karts wrecked: with chains one takedown can score 3, so "takedowns" would jump by 3. Results show both (points big, "N karts wrecked · M into walls", best chain). Owner can rename it.
+- **Callouts:** `#td-callout`, purple, sits lower than the race callouts so a DOUBLE BOOST! at the same moment doesn't cover it.
+- **Results:** Race again, Menu, Garage. No Share or board yet (step 4).
+- e2e: `ONLY=rampage` (in core too): a `?bot&rampage` phone run, a takedown with its callout and grey map dot, results "Time!" with the score, axe, back to the title.
 
 ## Later ideas
 

@@ -1,0 +1,172 @@
+import { Color } from 'three';
+import type { KartModel } from '../render/kartModel';
+import { load, save } from '../services/storage';
+import type { KartState } from '../sim/kartPhysics';
+import { rampageSteps } from '../sim/rampage';
+import type { Racer, RaceSim, SimEvent } from '../sim/raceSim';
+import { chainLeft, clockText, RAMPAGE_VIEW, takedownText, timeScale, tumble } from './rampageView';
+
+export interface RampageHost {
+  sim(): RaceSim;
+  player(): Racer;
+  models(): readonly KartModel[];
+  reducedMotion(): boolean;
+  /** the purple takedown callout */
+  callout(text: string): void;
+  crunch(chain: number): void;
+  shake(amount: number): void;
+  /** a particle at (x, y, z) moving (vx, vy, vz) */
+  spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: Color, size: number, life: number): void;
+  smoke(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: Color, size: number, life: number): void;
+  /** grey a kart's dot on the track map while it's wrecked */
+  mapWrecked(i: number, on: boolean): void;
+  /** the HUD: points, chain level and how long it can still chain, the clock */
+  hud(score: number, chain: number, chainLeft: number, clock: string, low: boolean): void;
+}
+
+/** What a run left behind, for the results. */
+export interface RampageRun {
+  score: number;
+  takedowns: number;
+  bestChain: number;
+  walls: number;
+  best: number | null;
+  newBest: boolean;
+}
+
+const SPARKS = [0xffd23f, 0xff8a1f, 0xffffff].map((c) => new Color(c));
+const WRECK_SMOKE = new Color(0x3a3634);
+
+/**
+ * The game's side of a Rampage (docs/rampage-plan.md): the sim keeps the
+ * score; this turns its takedowns into slow-mo, callouts, a crunch and a
+ * tumbling, smoking wreck, keeps the HUD and the local best. Render only:
+ * nothing here feeds back into the sim, so a replay re-runs the same.
+ */
+export class RampageGlue {
+  /** a Rampage is on screen */
+  active = false;
+  /** wall-clock seconds of slow-mo left */
+  private slowLeft = 0;
+  private walls = 0;
+  /** racer index → time (this.clock) its respawn blink ends */
+  private readonly blinks = new Map<number, number>();
+  private clock = 0;
+
+  constructor(private readonly host: RampageHost, private readonly bestKey: () => string) {}
+
+  /** A new run (or leaving one: `on` false). */
+  begin(on: boolean) {
+    this.active = on;
+    this.slowLeft = 0;
+    this.walls = 0;
+    this.blinks.clear();
+  }
+
+  /** How fast the sim runs this frame; counts the slow-mo down in wall time. */
+  timeScale(dt: number): number {
+    const s = timeScale(this.slowLeft, this.host.reducedMotion());
+    this.slowLeft = Math.max(0, this.slowLeft - dt);
+    return s;
+  }
+
+  /** Each sim event; true once the run's time is up. */
+  onEvent(e: SimEvent): boolean {
+    if (!this.active) return false;
+    const sim = this.host.sim();
+    switch (e.kind) {
+      case 'takedown': {
+        const victim = sim.racers[e.racer];
+        if (!victim || e.by !== this.host.player().index) return false;
+        if (e.how === 'wall') this.walls++;
+        this.host.callout(takedownText(e.chain, e.how));
+        this.host.crunch(e.chain);
+        this.host.shake(0.6 + e.chain * 0.15);
+        this.slowLeft = RAMPAGE_VIEW.slowMo;
+        this.host.mapWrecked(e.racer, true);
+        this.burst(victim.kart, e.chain);
+        return false;
+      }
+      case 'respawn':
+        this.host.mapWrecked(e.racer, false);
+        this.blinks.set(e.racer, this.clock + RAMPAGE_VIEW.blink);
+        return false;
+      case 'rampageEnd':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** Sparks and a puff of smoke where the kart wrecked: more up a chain. */
+  private burst(k: KartState, chain: number) {
+    const n = 26 + chain * 14;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 3 + Math.random() * 6;
+      this.host.spark(k.x, 0.8, k.z, Math.cos(a) * sp + k.vx * 0.3, 3 + Math.random() * 6, Math.sin(a) * sp + k.vz * 0.3, SPARKS[i % SPARKS.length]!, 0.25 + Math.random() * 0.2, 0.4 + Math.random() * 0.4);
+    }
+    for (let i = 0; i < 10; i++) {
+      this.host.smoke(k.x + (Math.random() - 0.5) * 1.5, 0.6, k.z + (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 2, 1 + Math.random() * 1.5, (Math.random() - 0.5) * 2, WRECK_SMOKE, 1.4 + Math.random() * 0.8, 0.9 + Math.random() * 0.5);
+    }
+  }
+
+  /** Before a kart is drawn: a wreck hops and tumbles (the sim's kart stays flat). */
+  adjustView(r: Racer, v: KartState) {
+    if (!this.active || r.wreck <= 0) return;
+    const t = tumble(r.wreck, r.index % 2 ? 1 : -1);
+    v.y += t.y;
+    v.yaw += t.yaw;
+    v.grounded = false;
+  }
+
+  /** After the karts are placed: roll and pitch the wrecks, blink the respawns, smoke, the HUD. */
+  render(dt: number, time: number) {
+    this.clock = time;
+    if (!this.active) return;
+    const sim = this.host.sim();
+    const models = this.host.models();
+    for (const r of sim.racers) {
+      const m = models[r.index];
+      if (!m) continue;
+      if (r.wreck > 0) {
+        const t = tumble(r.wreck, r.index % 2 ? 1 : -1);
+        m.root.rotation.z = t.roll;
+        m.root.rotation.x = t.pitch;
+        // black smoke off the wreck
+        if (dt > 0 && Math.random() < dt * 30) {
+          this.host.smoke(m.root.position.x, m.root.position.y + 0.5, m.root.position.z, (Math.random() - 0.5) * 0.8, 1.5 + Math.random(), (Math.random() - 0.5) * 0.8, WRECK_SMOKE, 1 + Math.random() * 0.6, 1 + Math.random() * 0.4);
+        }
+      } else {
+        m.root.rotation.z = 0;
+        m.root.rotation.x = 0;
+      }
+      const until = this.blinks.get(r.index);
+      if (until !== undefined) {
+        const off = time < until && !this.host.reducedMotion() && Math.floor(time * 10) % 2 === 0;
+        m.setVisible(!off);
+        if (time >= until) this.blinks.delete(r.index);
+      }
+    }
+    const st = sim.rampage;
+    if (!st) return;
+    const total = rampageSteps(1 / 60);
+    const left = (total - st.steps) / 60;
+    this.host.hud(st.score, st.chain, st.ended ? 0 : chainLeft(st.chain, st.lastAt, sim.time), clockText(st.steps, total, 1 / 60), left <= 10 && !st.ended);
+  }
+
+  /** The run is over: the local best, and what to show. */
+  finish(): RampageRun {
+    const st = this.host.sim().rampage!;
+    const key = this.bestKey();
+    const best = load<number | null>(key, null);
+    const newBest = st.score > 0 && (best === null || st.score > best);
+    if (newBest) save(key, st.score);
+    return { score: st.score, takedowns: st.takedowns, bestChain: st.bestChain, walls: this.walls, best, newBest };
+  }
+
+  /** The local best score for this ruleset, or null. */
+  get best(): number | null {
+    return load<number | null>(this.bestKey(), null);
+  }
+}

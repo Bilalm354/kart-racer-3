@@ -204,6 +204,14 @@ export class Sound {
     this.whoosh(0.15, 400, 200, Math.min(0.3, strength * 0.02));
   }
 
+  /** Rampage: a kart wrecked; louder and higher up a chain (1-3) */
+  crunch(chain: number) {
+    this.tone(70, 0.3, 'sawtooth', 0.32, 0, 35);
+    this.tone(140, 0.22, 'square', 0.12, 0.02, 60);
+    this.whoosh(0.35, 1800, 300, 0.5);
+    [523, 659, 784].slice(0, chain).forEach((n, i) => this.tone(n * 1.5, 0.14, 'triangle', 0.14, 0.12 + i * 0.07));
+  }
+
   lap(best: boolean) {
     const notes = best ? [660, 880, 1320] : [660, 880];
     notes.forEach((n, i) => this.tone(n, 0.25, 'triangle', 0.2, i * 0.11));
