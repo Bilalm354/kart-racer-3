@@ -49,18 +49,16 @@ describe('touch layout', () => {
         expect(arc.x).toBeLessThan(corner.x);
         expect(l.look.y).toBeLessThan(arc.y);
       } else {
-        // upright: the stick at DRIFT's height, as far from its edge; one right-thumb arc: DRIFT high
-        // and out, BOOST below and in, a small LOOK BACK below and in again
-        expect(l.stick.r).toBeGreaterThanOrEqual(l.drift.r);
+        // upright two mirrored arcs (a V): stick high and out over LOOK BACK low and in on the left,
+        // DRIFT high and out over BOOST low and in on the right; stick and DRIFT one size and height
+        expect(l.stick.r).toBe(l.drift.r);
         expect(l.stick.y).toBe(l.drift.y);
-        expect(Math.abs(l.stick.x - l.stick.r - s.left - (w - s.right - l.drift.x - l.drift.r))).toBeLessThan(1);
+        expect(Math.abs(l.stick.x - s.left - (w - s.right - l.drift.x))).toBeLessThan(1);
         expect(l.boost.y).toBeGreaterThan(l.drift.y);
-        expect(l.look.y).toBeGreaterThan(l.boost.y);
+        expect(l.look.y).toBe(l.boost.y);
         expect(l.boost.x).toBeLessThanOrEqual(l.drift.x);
-        expect(l.look.x).toBeLessThanOrEqual(l.boost.x);
-        if (w >= 360) expect(l.drift.x - l.look.x).toBeGreaterThan(40);
-        expect(l.look.r).toBeLessThan(l.boost.r);
-        expect(l.look.r * 2).toBeGreaterThanOrEqual(48);
+        expect(l.look.x - l.stick.x).toBeCloseTo(l.drift.x - l.boost.x, 5);
+        if (w >= 360) expect(l.drift.x - l.boost.x).toBeGreaterThan(20);
         // stuck, BRAKE pops up on the right-hand side's free spot
         expect(l.pop).toEqual(l.brake);
       }

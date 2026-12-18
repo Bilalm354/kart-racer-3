@@ -3,10 +3,10 @@
  * to #touch as CSS variables by `wireTouchLayout`.
  *
  * Sizes scale with the screen's short side. BOOST sits in the bottom-right corner and the
- * optional BRAKE in the nearest free spot. Upright the stick sits high on the left and the right
- * thumb has one arc: DRIFT high by the edge (the stick's height), BOOST below and in, a small
- * LOOK BACK below and in again. On its side DRIFT sits on the arc left of BOOST (raised just
- * enough to clear the stick and the speedometer) with LOOK BACK above it, the stick low on the left.
+ * optional BRAKE in the nearest free spot. Upright the controls mirror each other in two
+ * columns: the stick over LOOK BACK on the left, DRIFT (the stick's size and height) over
+ * BOOST on the right. On its side DRIFT sits on the arc left of BOOST (raised just enough to
+ * clear the stick and the speedometer) with LOOK BACK above it, the stick low on the left.
  * No button ever overlaps the stick, and the steering zone stops short of the right-hand
  * buttons where it can.
  */
@@ -42,11 +42,11 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
   // short upright screens (an SE in Safari) scale by height too, so the arc still fits
   const s = w > h ? h : Math.min(w, h * 0.62);
   const land = w > h;
-  // upright DRIFT, BOOST and a small LOOK BACK share one arc, so they're a little smaller there
+  // upright, the stick and DRIFT are one size, mirrored
   const pad = clamp(s * 0.35, 104, 150) / 2;
-  const drift = land ? clamp(s * 0.34, 96, 150) / 2 : clamp(s * 0.3, 96, 132) / 2;
-  const boost = land ? clamp(s * 0.28, 80, 124) / 2 : clamp(s * 0.23, 80, 108) / 2;
-  const look = land ? clamp(s * 0.17, 54, 76) / 2 : clamp(s * 0.13, 48, 60) / 2;
+  const drift = land ? clamp(s * 0.34, 96, 150) / 2 : pad;
+  const boost = clamp(s * (land ? 0.28 : 0.26), 80, 124) / 2;
+  const look = clamp(s * (land ? 0.17 : 0.16), 54, 76) / 2;
   // small: on by default now, so it mustn't crowd the right thumb
   const brake = clamp(s * 0.17, 58, 76) / 2;
   const stick = land ? clamp(s * 0.46, 140, 200) / 2 : pad;
@@ -102,33 +102,32 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
       lookC = alt.look;
     }
   } else {
-    // upright: the stick high on the left; on the right one arc along the sweep of a thumb pivoting
-    // at the bottom corner: DRIFT high and out by the edge (the stick's height), BOOST below and in,
-    // a small LOOK BACK below and in again, at the bottom. Each sits as low as it can; DRIFT also
-    // keeps clear of the TAP! bubble over BOOST. Short screens straighten the arc, then move it out,
-    // then let the bubble touch DRIFT
+    // upright, two mirrored arcs (a V): on each side the bottom button (LOOK BACK left, BOOST right)
+    // sits low and in, the top one (stick left, DRIFT right, one size and height) high and out by
+    // the edge, along the sweep of a thumb pivoting at the bottom corner. The top row comes down as
+    // far as it can while the TAP! bubble over BOOST stays clear of DRIFT
+    const y0 = h - safe.bottom - m - boost - 6;
     const bubble = (b: Circle): Rect => ({ left: b.x - BUBBLE_W / 2, top: b.y - b.r - BUBBLE_H, right: b.x + BUBBLE_W / 2, bottom: b.y });
-    const yl = h - safe.bottom - m - look;
     const place = (dx: number, i: number, clear: boolean) => {
-      const dX = w - safe.right - i - drift;
-      const bX = dX - dx;
-      const l: Circle = { x: bX - dx, y: yl, r: look };
-      let by = Math.min(h - safe.bottom - m - boost - 6, yl);
-      while (!apart({ x: bX, y: by, r: boost }, l)) by -= 1;
-      const b: Circle = { x: bX, y: by, r: boost };
-      let y = by - TOUCH_GAP;
-      while (!(apart({ x: dX, y, r: drift }, b) && (!clear || !hits({ x: dX, y, r: drift }, bubble(b))))) y -= 1;
-      const d: Circle = { x: dX, y, r: drift };
-      const st: Circle = { x: safe.left + i + stick, y, r: stick };
-      return { b, l, d, st };
+      const dX = w - safe.right - i - drift, sX = safe.left + i + stick;
+      const b: Circle = { x: dX - dx, y: y0, r: boost };
+      const l: Circle = { x: sX + dx, y: y0, r: look };
+      let y = y0 - boost - TOUCH_GAP;
+      const ok = (y: number) => {
+        const d = { x: dX, y, r: drift };
+        return apart(d, b) && apart({ x: sX, y, r: stick }, l) && (!clear || !hits(d, bubble(b)));
+      };
+      while (!ok(y)) y -= 1;
+      return { b, l, d: { x: dX, y, r: drift }, st: { x: sX, y, r: stick } };
     };
-    const shift = Math.round(boost * 1.5);
-    let p = place(shift, m, true);
+    // short screens: the V straightens, then the top row moves out, then the bubble may touch DRIFT
+    const vShift = Math.round(boost * 0.9);
+    let p = place(vShift, m, true);
     search: for (const clear of [true, false])
-      for (let dx = shift; dx >= 0; dx -= 2)
+      for (let dx = vShift; dx >= 0; dx -= 2)
         for (let i = m; i >= 4; i -= 1) {
           const q = place(dx, i, clear);
-          if ([q.b, q.l, q.d, q.st].every(fits) && apart(q.l, q.st) && apart(q.b, q.st)) {
+          if ([q.b, q.l, q.d, q.st].every(fits) && apart(q.b, q.l)) {
             p = q;
             break search;
           }
@@ -153,7 +152,7 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
 
   // the steering zone ends a gap short of the leftmost right-hand button, but always holds the whole
   // stick (buttons sit above it, so a tap on one never steers)
-  const right = [driftC, boostC, lookC, brakeC];
+  const right = land ? [driftC, boostC, lookC, brakeC] : [driftC, boostC, brakeC];
   const left = Math.min(...right.map((c) => c.x - c.r));
   return {
     stick: stickC,
