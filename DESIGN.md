@@ -35,7 +35,7 @@ Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything o
 - **Panels (`.panel`)**: paper, ink text, radius 24, centered, italic 2 rem heading. Modals blur what's behind (`.modal`).
 - **Title panel (`.title-main`)**: frosted ink, radius 24, a faint white border; blur only on `pointer: fine` (it costs too much on phones).
 - **Text over the scene**: white with a hard ink drop (`text-shadow: 0 2px 0 var(--ink)`, 3 px for big numbers), never a soft glow.
-- **Touch buttons**: round, sun yellow, ≥ 88 px (104 px on bigger phones), labels in caps. Nothing tappable under 44 px. Upright they mirror each other: the stick and DRIFT one size at the bottom corners, LOOK BACK over the stick, BOOST over DRIFT.
+- **Touch buttons**: round, sun yellow, see-through (~66% fill, a light white rim, solid labels; the x2 / x3 BOOST colours stay solid), ≥ 88 px (104 px on bigger phones), labels in caps. Nothing tappable under 44 px. Upright: DRIFT in the bottom-right corner with BOOST over it; the stick, DRIFT's size, on the left with a small LOOK BACK straight under it, bottoms level with DRIFT's.
 - **Steering stick**: a dark ink base with a white rim and yellow ‹ › arrows (it only steers sideways), a chunky sun-yellow knob with DRIFT's `#d69e00` shadow.
 - **Maps**: the whole track in a translucent ink rounded square; the satnav round, ink with a white rim, road white with an ink edge, next tight corner red, you a yellow arrow. Upright they sit either side of the place and speed, one size.
 - **Speedometer (`.speed`, `#hud-speed`)**: big italic weight-900 number with a small upright "km/h". **The owner loves it: don't change its styling (font, size, weight, italic, shadow, colour, unit) without asking first.**

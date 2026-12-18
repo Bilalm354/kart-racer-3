@@ -47,16 +47,16 @@ describe('touch layout', () => {
         expect(l.boost.x).toBeLessThan(l.drift.x);
         expect(l.look.y).toBeLessThan(l.boost.y);
       } else {
-        // upright the controls mirror each other: stick and DRIFT one size and height, equally far
-        // from their edges, BOOST above DRIFT, LOOK BACK above the stick at BOOST's height
+        // upright: stick and DRIFT one size, equally far from their edges, BOOST above DRIFT, a small
+        // LOOK BACK straight under the stick, its bottom level with DRIFT's
         expect(l.stick.r).toBe(l.drift.r);
-        expect(l.stick.y).toBe(l.drift.y);
         expect(Math.abs(l.stick.x - s.left - (w - s.right - l.drift.x))).toBeLessThan(1);
         expect(l.boost.y).toBeLessThan(l.drift.y - l.drift.r);
         expect(l.boost.x).toBeGreaterThan(w / 2);
-        expect(l.look.y).toBeLessThan(l.stick.y - l.stick.r);
-        expect(l.look.x).toBeLessThan(w / 2);
-        expect(l.look.y).toBe(l.boost.y);
+        expect(l.look.y).toBeGreaterThan(l.stick.y);
+        expect(l.look.x).toBeGreaterThanOrEqual(l.stick.x);
+        expect(l.look.x).toBeLessThan(l.stick.x + l.stick.r / 2);
+        expect(l.look.y + l.look.r).toBeCloseTo(l.drift.y + l.drift.r);
         // stuck, BRAKE pops up on the right-hand side's free spot, not over LOOK BACK on the left
         expect(l.pop).toEqual(l.brake);
       }
