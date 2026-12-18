@@ -12,7 +12,7 @@ import { handleChallenges } from '../src/shared/challengesApi';
 import { MemoryChallengeDb } from '../src/shared/challengesMemoryDb';
 import { handleCreator } from '../src/shared/creatorApi';
 import { MemoryCreatorDb } from '../src/shared/creatorMemoryDb';
-import { handleScores, type Db, type ScoreRow } from '../src/shared/scoresApi';
+import { handleScores, rankPoints, type Db, type ScoreRow } from '../src/shared/scoresApi';
 import { TRACK_RULES } from '../src/shared/trackRules';
 import { handlePush, pusher } from '../src/shared/pushApi';
 import { MemoryPushDb } from '../src/shared/pushMemoryDb';
@@ -33,6 +33,9 @@ class MemoryScoreDb implements Db {
     }
     return [...best.values()].sort((a, b) => a.totalMs - b.totalMs).slice(0, limit)
       .map(({ id, mode, name, totalMs, bestLapMs, createdAt }) => ({ ...(mode === 'tt' ? { id } : {}), mode, name, totalMs, bestLapMs, createdAt }));
+  }
+  async topPoints(trackId: string, ruleset: string, limit: number) {
+    return rankPoints(this.rows, trackId, ruleset, limit);
   }
   async countSince(ipHash: string, since: Date) {
     return this.rows.filter((r) => r.ipHash === ipHash && r.at > since.getTime()).length;

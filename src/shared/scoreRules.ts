@@ -5,7 +5,7 @@
  * (Relative imports here use .js so Node can load them as ES modules.)
  */
 import { LIVE_LAPS, LIVE_PLAYERS, MIN_LIVE_PLAYERS } from './liveProtocol.js';
-import { TRACK_RULES } from './trackRules.js';
+import { RAMPAGE_RULES, TRACK_RULES } from './trackRules.js';
 
 export interface TrackRule {
   laps: number;
@@ -29,8 +29,9 @@ export function cleanName(raw: string): string {
   return raw.replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
 }
 
-/** Where a run was set: a Time Trial, a race against the bots, or an online race. */
-export type ScoreMode = 'tt' | 'bots' | 'online';
+/** Where a run was set: a Time Trial, a race against the bots, an online race, or a Rampage (its own boards, by points). */
+export type ScoreMode = 'tt' | 'bots' | 'online' | 'rampage';
+/** the modes that post a 3-lap time */
 export const SCORE_MODES: readonly ScoreMode[] = ['tt', 'bots', 'online'];
 export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
 export type BotLevel = (typeof BOT_LEVELS)[number];
@@ -58,6 +59,8 @@ export interface ScoreSubmission {
   replay?: unknown;
   /** the made-up "Racer 1234" this device posted under before it was named: its rows here take the new name */
   was?: string;
+  /** a Rampage: the points scored (the board ranks these, highest first) */
+  score?: number;
 }
 
 /** The made-up name an unnamed device posts under (BoardFlow.boardName). */
@@ -137,6 +140,8 @@ export function allTracksRuleset(rules: Record<string, TrackRule> = TRACK_RULES)
 /** The ruleset a board is filed under (a track's, or All tracks'), or undefined for an unknown board. */
 export function boardRuleset(trackId: string, rules: Record<string, TrackRule> = TRACK_RULES): string | undefined {
   if (trackId === ALL_TRACKS) return allTracksRuleset(rules);
+  const rampage = rampageTrack(trackId);
+  if (rampage) return RAMPAGE_RULES[rampage]!.ruleset;
   return Object.hasOwn(rules, trackId) ? rules[trackId]!.ruleset : undefined;
 }
 
@@ -177,5 +182,54 @@ export function validateSeries(body: unknown, rules: Record<string, TrackRule> =
     ok: true,
     runs,
     value: { mode: 'tt', trackId: ALL_TRACKS, ruleset: allTracksRuleset(rules), name: cleanName(String(b.name)), totalMs: total, lapTimes: totals, bestLapMs: Math.min(...totals), replay: runs },
+  };
+}
+
+/** A Rampage board's id: `rampage:scrapyard`. Ranked by points, apart from the time boards. */
+export const rampageBoard = (trackId = 'scrapyard'): string => `rampage:${trackId}`;
+/** The track a Rampage board is on, or undefined if `boardId` isn't one. */
+export function rampageTrack(boardId: string, rules: Record<string, { ruleset: string }> = RAMPAGE_RULES): string | undefined {
+  const t = boardId.startsWith('rampage:') ? boardId.slice('rampage:'.length) : '';
+  return t && Object.hasOwn(rules, t) ? t : undefined;
+}
+/** Points in one 90 s run can't go past this */
+export const MAX_RAMPAGE_SCORE = 999;
+/**
+ * A Rampage row's time columns: the run's length, so the scores table's checks
+ * hold; the board orders by `score`.
+ */
+export const RAMPAGE_RUN_MS = 90_000;
+
+/** A Rampage post: `mode: 'rampage'`, the board id, its ruleset, name, `score` and the replay (required). */
+export function validateRampage(body: unknown, rules: Record<string, { ruleset: string }> = RAMPAGE_RULES): Validation {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'Expected a JSON object' };
+  const b = body as Record<string, unknown>;
+  const track = typeof b.trackId === 'string' ? rampageTrack(b.trackId, rules) : undefined;
+  if (!track) return { ok: false, error: 'Unknown track' };
+  const ruleset = rules[track]!.ruleset;
+  if (b.ruleset !== ruleset) return { ok: false, error: 'The game was updated since this run. Reload to set a new score' };
+  if (typeof b.name !== 'string') return { ok: false, error: 'Name is required' };
+  const name = cleanName(b.name);
+  if (!name || name !== b.name.trim().replace(/\s+/g, ' ')) return { ok: false, error: `Names are 1-${NAME_MAX} letters, numbers, spaces, _ . -` };
+  const score = b.score;
+  if (!Number.isInteger(score) || (score as number) < 1 || (score as number) > MAX_RAMPAGE_SCORE) return { ok: false, error: 'Score is not plausible' };
+  const r = b.replay as Record<string, unknown> | null | undefined;
+  if (r === undefined) return { ok: false, error: 'A replay is required' };
+  if (!r || typeof r !== 'object' || r.track !== track || r.ruleset !== ruleset || !Array.isArray(r.runs)) return { ok: false, error: 'Replay does not match' };
+  if (JSON.stringify(r).length > MAX_REPLAY_BYTES) return { ok: false, error: 'Replay too large' };
+  return {
+    ok: true,
+    value: {
+      mode: 'rampage',
+      trackId: b.trackId as string,
+      ruleset,
+      name,
+      score: score as number,
+      totalMs: RAMPAGE_RUN_MS,
+      lapTimes: [RAMPAGE_RUN_MS],
+      bestLapMs: RAMPAGE_RUN_MS,
+      replay: r,
+      ...(typeof b.was === 'string' && AUTO_NAME.test(b.was) && b.was.toLowerCase() !== name.toLowerCase() ? { was: b.was } : {}),
+    },
   };
 }

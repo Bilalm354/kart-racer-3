@@ -153,7 +153,7 @@ export class Game {
   private readonly liveGlue: LiveRaceGlue;
   /** the Paddock's plaza and games, while it's the world */
   private readonly paddock: PaddockGlue;
-  /** a Rampage run's look: slow-mo, wrecks, callouts, its HUD and local best */
+  /** a Rampage run's look: flying wrecks, callouts, its HUD and local best */
   private readonly rampage: RampageGlue;
   /** Rampage's clock for the HUD ("0:47"), set each frame by the glue */
   private rampageClock: string | undefined;
@@ -861,9 +861,6 @@ export class Game {
       this.watchPerformance(dt);
       return;
     }
-    // Rampage's slow-mo after a takedown: sim steps at a fraction of the wall rate (the run still counts steps)
-    const scale = this.rampage.active && !this.paused ? this.rampage.timeScale(dt) : 1;
-    dt *= scale;
     if (!this.paused) {
       this.accumulator += dt;
       let steps = 0;
@@ -1171,10 +1168,10 @@ export class Game {
   private finishRampage() {
     this.sound.finish();
     this.screen = 'finished';
-    // kept for the board (step 4 of docs/rampage-plan.md); nothing posts yet
-    this.lastResult = { totalMs: 0, lapTimes: [], replay: this.replay?.finish() };
-    this.replay = null;
     const run = this.rampage.finish();
+    // posts to the Rampage board by points (BoardFlow.offerBoard) once the results show
+    this.lastResult = { totalMs: 90_000, lapTimes: [90_000], replay: this.replay?.finish(), board: { mode: 'rampage' }, score: run.score, takedowns: run.takedowns };
+    this.replay = null;
     this.ui.callout('TIME!', 'big', 1600);
     if (run.newBest) this.celebrate = 2;
     this.ui.warn(null);
@@ -1189,6 +1186,7 @@ export class Game {
       this.ui.boostVignette(false);
       this.resultsShown = true;
       this.ui.showRampageResults({ ...run, trackName: this.world.def.name });
+      this.board.offerBoard();
     }, 1700);
   }
 

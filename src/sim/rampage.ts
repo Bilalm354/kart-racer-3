@@ -10,30 +10,37 @@ import type { AiProfile, RacerSpec } from './raceSim.js';
 export const RAMPAGE = {
   /** length of a run, seconds of sim steps after GO */
   seconds: 90,
-  /** CPU karts on the track */
-  rivals: 8,
+  /** CPU karts on the track: with you, 32 karts in packs of four */
+  rivals: 31,
+  /** karts per pack at GO; the packs start spread evenly round the lap */
+  pack: 4,
   /** a rival that hits a wall this long after a hit from you is your takedown, seconds */
-  creditWindow: 0.8,
+  creditWindow: 1.5,
   /** speed into a barrier (m/s) that wrecks a rival you just hit */
   wallSpeed: 3,
-  /** closing speed (m/s) of a hit that spins a rival out on its own: a boost ram */
-  spinSpeed: 12,
+  /** centre-to-centre distance (m) at which you hit a CPU kart: a bit more than two karts touching (KART_CONTACT) */
+  reach: 2.8,
+  /** closing speed (m/s) of a hit that takes a rival down on its own: ramming one at top speed does it */
+  spinSpeed: 5,
   /** a hit at least this hard (closing m/s) knocks the rival loose: it slides with the shove instead of gripping */
-  knockSpeed: 2,
-  /** a knocked rival flies off at least this fast away from you (m/s), so a firm nudge can reach a wall */
-  knockPush: 6,
+  knockSpeed: 1.5,
+  /** a knocked rival flies off at least this fast away from you (m/s): CPU karts are light */
+  knockPush: 14,
   /** seconds a knocked rival slides before its tyres grip again */
-  knocked: 0.6,
+  knocked: 0.8,
   /** speed kept per step while sliding loose (a little drag) */
   slideKeep: 0.99,
-  /** share of a kart-to-kart shove (out of 2) a CPU kart takes when you hit it; you take the rest */
-  shove: 1.6,
-  /** seconds a wrecked kart tumbles before it respawns */
-  respawn: 2,
-  /** speed kept per step by a wrecked kart, coasting to a stop */
-  wreckKeep: 0.95,
+  /** a wrecked kart is flung this much faster than you were going, and this fast straight out from the hit (m/s) */
+  launch: 1.15,
+  launchSide: 9,
+  /** seconds a wrecked kart flies and tumbles before it respawns */
+  respawn: 2.6,
+  /** speed kept per step by a wrecked kart: it sails on through the air, over the walls */
+  wreckKeep: 0.985,
+  /** each takedown also kicks you forward with a short boost, seconds */
+  takedownBoost: 0.7,
   /** a respawn lands this far ahead of you along the track, metres */
-  respawnAhead: 120,
+  respawnAhead: 150,
   /** ...at this share of its top speed */
   respawnSpeed: 0.7,
   /** a takedown this soon after the last one chains: x2, x3 */
@@ -73,39 +80,49 @@ export function rampageSteps(dt: number): number {
   return Math.round(RAMPAGE.seconds / dt);
 }
 
-/** The usual three plus five more; habits like Quick race's rivals. */
-const STYLES: { name: string; style: Partial<AiProfile> }[] = [
-  { name: 'Pip', style: { cornerCut: 0.95, lateralBias: 0, wander: 1 } },
-  { name: 'Rosa', style: { cornerCut: 0.6, lateralBias: 1.5, wander: 2.5, driftBelowRadius: 85 } },
-  { name: 'Bolt', style: { cornerCut: 0.8, lateralBias: -1.5, wander: 1.5, driftBelowRadius: 45 } },
-  { name: 'Moss', style: { cornerCut: 0.7, lateralBias: -0.8, wander: 2 } },
-  { name: 'Juno', style: { cornerCut: 0.9, lateralBias: 0.8, wander: 1.5, driftBelowRadius: 60 } },
-  { name: 'Tank', style: { cornerCut: 0.5, lateralBias: 0, wander: 2.5, driftBelowRadius: 40 } },
-  { name: 'Fizz', style: { cornerCut: 0.85, lateralBias: 1, wander: 1 } },
-  { name: 'Ziggy', style: { cornerCut: 0.75, lateralBias: -1.2, wander: 2 } },
+/** Habits, cycled through the 31 CPU karts like Quick race's rivals. */
+const STYLES: Partial<AiProfile>[] = [
+  { cornerCut: 0.95, lateralBias: 0, wander: 1 },
+  { cornerCut: 0.6, lateralBias: 3, wander: 2.5, driftBelowRadius: 85 },
+  { cornerCut: 0.8, lateralBias: -3, wander: 1.5, driftBelowRadius: 45 },
+  { cornerCut: 0.7, lateralBias: -1.5, wander: 2 },
+  { cornerCut: 0.9, lateralBias: 1.5, wander: 1.5, driftBelowRadius: 60 },
+  { cornerCut: 0.5, lateralBias: 0, wander: 2.5, driftBelowRadius: 40 },
+  { cornerCut: 0.85, lateralBias: 2, wander: 1 },
+  { cornerCut: 0.75, lateralBias: -2.4, wander: 2 },
+];
+
+const NAMES = [
+  'Pip', 'Rosa', 'Bolt', 'Moss', 'Juno', 'Tank', 'Fizz', 'Ziggy',
+  'Dot', 'Rex', 'Nova', 'Gus', 'Kiki', 'Mabel', 'Turbo', 'Wren',
+  'Ozzy', 'Pearl', 'Chip', 'Lulu', 'Bruno', 'Indi', 'Spud', 'Vera',
+  'Ace', 'Fern', 'Hugo', 'Tilly', 'Max', 'Sunny', 'Biff',
 ];
 
 /**
  * A touch slower than Quick race's Medium, so you can catch them: they take
  * no boost boxes in a Rampage (those are your ammo), but still drift-boost.
  */
-const SPEEDS = [0.84, 0.82, 0.83, 0.825, 0.835, 0.815, 0.82, 0.83];
+const SPEEDS = [0.84, 0.82, 0.83, 0.825, 0.835, 0.815, 0.82, 0.83, 0.81, 0.845, 0.8];
 
-/** The eight CPU karts of a run; colours and names don't touch the sim. */
+/** The CPU karts of a run; colours and names don't touch the sim. */
 export function rampageRivals(colors: number[]): RacerSpec[] {
-  return STYLES.slice(0, RAMPAGE.rivals).map((r, i) => ({
-    name: r.name,
-    color: colors[i % colors.length]!,
-    ai: {
-      speed: SPEEDS[i]!,
-      pace: 0.93,
-      rocketStart: 0.35,
-      itemSkill: 0,
-      wander: r.style.wander ?? 1,
-      cornerCut: r.style.cornerCut,
-      lateralBias: r.style.lateralBias,
-      drift: true,
-      driftBelowRadius: (r.style.driftBelowRadius ?? 70) * 0.85,
-    },
-  }));
+  return NAMES.slice(0, RAMPAGE.rivals).map((name, i) => {
+    const style = STYLES[i % STYLES.length]!;
+    return {
+      name,
+      color: colors[i % colors.length]!,
+      ai: {
+        speed: SPEEDS[i % SPEEDS.length]!,
+        pace: 0.93,
+        rocketStart: 0.35,
+        itemSkill: 0,
+        wander: style.wander ?? 1,
+        cornerCut: style.cornerCut,
+        lateralBias: style.lateralBias,
+        drift: true,
+        driftBelowRadius: (style.driftBelowRadius ?? 70) * 0.85,
+      },
+    };
+  });
 }

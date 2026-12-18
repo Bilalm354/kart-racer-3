@@ -1,26 +1,16 @@
 import { RAMPAGE, type TakedownKind } from '../sim/rampage';
 
 /**
- * Rampage's look, pure so tests can check it: how long slow-mo lasts, how a
- * wreck tumbles, the callout words and the clock. Nothing here touches the sim.
+ * Rampage's look, pure so tests can check it: how a wreck flies and tumbles, the callout words and the clock. Nothing here touches the sim.
  */
 export const RAMPAGE_VIEW = {
-  /** wall-clock seconds of slow-mo after a takedown */
-  slowMo: 0.6,
-  /** sim steps run at this share of the wall rate during it */
-  slowRate: 0.3,
   /** seconds the wreck spends in the air, flipping */
-  flip: 0.9,
-  /** how high it hops, metres */
-  hop: 2.2,
+  flip: 1.5,
+  /** how high it flies, metres: CPU karts are light */
+  hop: 9,
   /** a respawned kart blinks this long, seconds */
   blink: 0.9,
 } as const;
-
-/** How fast the sim runs this frame: slowed for a moment after a takedown, never with reduced motion. */
-export function timeScale(slowLeft: number, reducedMotion: boolean): number {
-  return slowLeft > 0 && !reducedMotion ? RAMPAGE_VIEW.slowRate : 1;
-}
 
 export interface Tumble {
   /** lift off the ground, metres */
@@ -36,7 +26,7 @@ const FLAT: Tumble = { y: 0, roll: 0, pitch: 0, yaw: 0 };
 
 /**
  * A wrecked kart, from the seconds of wreck it has left (RAMPAGE.respawn → 0):
- * a hop with a full barrel roll and a half spin, then it lies on its side,
+ * launched high with two and a quarter barrel rolls and a full spin, then it lies on its side,
  * rocking to a stop, until it respawns. `side` (±1) picks which way it rolls.
  */
 export function tumble(wreckLeft: number, side: number): Tumble {
@@ -47,12 +37,14 @@ export function tumble(wreckLeft: number, side: number): Tumble {
     const u = t / f;
     // ease out: quick off the ground, slower over the top
     const e = 1 - (1 - u) * (1 - u);
-    return { y: RAMPAGE_VIEW.hop * Math.sin(Math.PI * u), roll: side * e * Math.PI * 2.5, pitch: Math.sin(Math.PI * u) * 0.35, yaw: side * e * Math.PI };
+    // a quick launch and a slower fall: the peak comes at 40% of the flight
+    const arc = u < 0.4 ? 1 - ((0.4 - u) / 0.4) ** 2 : 1 - ((u - 0.4) / 0.6) ** 2;
+    return { y: RAMPAGE_VIEW.hop * arc, roll: side * e * Math.PI * 4.5, pitch: Math.sin(Math.PI * u) * 0.6, yaw: side * e * Math.PI * 2 };
   }
   // on its side (a quarter past the full roll), rocking less and less
   const s = t - f;
   const rock = Math.exp(-s * 4) * Math.sin(s * 18) * 0.25;
-  return { y: 0.35, roll: side * (Math.PI * 2.5 + rock), pitch: 0, yaw: side * Math.PI };
+  return { y: 0.35, roll: side * (Math.PI * 4.5 + rock), pitch: 0, yaw: side * Math.PI * 2 };
 }
 
 /** The callout for a takedown: the chain level wins over how it happened. */
@@ -74,9 +66,9 @@ export function chainLeft(chain: number, lastAt: number, now: number): number {
   return Math.max(0, RAMPAGE.chainWindow - (now - lastAt));
 }
 
-/** The Rampage step's facts line: "Scrapyard · 1090 m · 3 pinch points · 8 CPU karts to wreck". */
-export function rampageFacts(name: string, length: number, pinches: number): string {
-  return `${name} · ${Math.round(length)} m · ${pinches} pinch point${pinches === 1 ? '' : 's'} · ${RAMPAGE.rivals} CPU karts to wreck`;
+/** The Rampage step's facts line: "Scrapyard · 2436 m · 31 CPU karts to wreck". */
+export function rampageFacts(name: string, length: number): string {
+  return `${name} · ${Math.round(length)} m · ${RAMPAGE.rivals} CPU karts to wreck`;
 }
 
 /** "31 points", "1 point", or "no run yet". */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { shareText } from '../src/ui/dailyFlow';
 import { challengeText } from '../src/ui/challengeFlow';
 import { todayUtc } from '../src/track/daily';
+import { rampageShareText } from '../src/ui/boardFlow';
 
 describe('share messages dare a friend to beat the time', () => {
   it('daily: today, with the place', () => {
@@ -15,5 +16,12 @@ describe('share messages dare a friend to beat the time', () => {
     expect(challengeText('Meadow Loop', leader, true)).toMatch(/^I did 3 laps of Meadow Loop in .*Think you can beat it\?/);
     expect(challengeText('Meadow Loop', leader, false)).toMatch(/^Ada did 3 laps of Meadow Loop in /);
     expect(challengeText('Meadow Loop', null, false)).toMatch(/^Race me on Meadow Loop/);
+  });
+});
+
+describe('Rampage share message', () => {
+  it('counts the karts wrecked', () => {
+    expect(rampageShareText(23, 'Scrapyard')).toBe('I wrecked 23 karts in 90 s at the Scrapyard. Think you can beat it? 🏁');
+    expect(rampageShareText(1, 'Scrapyard')).toBe('I wrecked 1 kart in 90 s at the Scrapyard. Think you can beat it? 🏁');
   });
 });

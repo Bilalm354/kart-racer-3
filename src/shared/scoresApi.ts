@@ -4,9 +4,9 @@
  * Uses only web-standard Request/Response/crypto (Node 20+ and browsers).
  */
 import { TRACK_RULES } from './trackRules.js';
-import { ALL_TRACKS, boardRuleset, MAX_REPLAY_BYTES, validateSeries, validateSubmission, type ScoreMode, type ScoreSubmission, type SeriesRun } from './scoreRules.js';
+import { ALL_TRACKS, boardRuleset, MAX_REPLAY_BYTES, rampageTrack, validateRampage, validateSeries, validateSubmission, type ScoreMode, type ScoreSubmission, type SeriesRun } from './scoreRules.js';
 import type { RunReplayOptions } from '../sim/replay.js';
-import { verifyReplay as realVerify, type VerifyReplay } from './verifyReplay.js';
+import { verifyRampage as realVerifyRampage, verifyReplay as realVerify, type VerifyRampage, type VerifyReplay } from './verifyReplay.js';
 import { rulesWith } from './dailyRules.js';
 import { isOpenDaily } from '../track/daily.js';
 import type { Pusher } from './pushApi.js';
@@ -20,6 +20,8 @@ export interface ScoreRow {
   totalMs: number;
   bestLapMs: number;
   createdAt: string;
+  /** a Rampage board's row: the points */
+  score?: number;
 }
 
 export interface Db {
@@ -29,6 +31,8 @@ export interface Db {
    * against the current bots (`ai`).
    */
   top(trackId: string, ruleset: string, ai: string, limit: number): Promise<ScoreRow[]>;
+  /** a Rampage board: best score per name, highest first (tie: earliest) */
+  topPoints(trackId: string, ruleset: string, limit: number): Promise<ScoreRow[]>;
   /** how many scores this IP hash posted since the given time */
   countSince(ipHash: string, since: Date): Promise<number>;
   /** `ai`: the bots' fingerprint, for a bot race (null otherwise) */
@@ -43,6 +47,20 @@ export interface Db {
    */
   rename?(trackId: string, ruleset: string, from: string, to: string, ipHash: string, replay: unknown): Promise<void>;
   run(id: number): Promise<{ trackId: string; ruleset: string; mode: ScoreMode; lapTimes: number[]; replay: unknown } | null>;
+}
+
+/** A Rampage board from stored rows, as the database ranks it: best score per name, highest first, tie → earliest (memory stand-ins). */
+export function rankPoints(rows: readonly (ScoreRow & { trackId: string; ruleset: string })[], trackId: string, ruleset: string, limit: number): ScoreRow[] {
+  const best = new Map<string, ScoreRow>();
+  const better = (a: ScoreRow, b: ScoreRow) => (b.score ?? 0) - (a.score ?? 0) || a.createdAt.localeCompare(b.createdAt);
+  for (const r of rows) {
+    if (r.trackId !== trackId || r.ruleset !== ruleset || r.score === undefined || r.score === null) continue;
+    const k = r.name.toLowerCase();
+    const had = best.get(k);
+    if (!had || better(r, had) < 0) best.set(k, r);
+  }
+  return [...best.values()].sort(better).slice(0, limit)
+    .map(({ name, score, totalMs, bestLapMs, createdAt }) => ({ mode: 'rampage', name, score, totalMs, bestLapMs, createdAt }));
 }
 
 export const RATE_LIMITS = [
@@ -93,6 +111,7 @@ export async function handleScores(
   salt = 'kart-racer-3',
   verify: VerifyReplay = realVerify,
   push: Pusher | null = null,
+  verifyPoints: VerifyRampage = realVerifyRampage,
 ): Promise<Response> {
   // No database yet: listing answers quietly (no red console error for players)
   // and the game keeps scores on the device.
@@ -112,7 +131,7 @@ export async function handleScores(
       if (!ruleset) return json(400, { error: 'Unknown track' });
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
       const ai = Object.hasOwn(rules, track) ? rules[track]!.ai : '';
-      const entries = await db.top(track, ruleset, ai, limit);
+      const entries = rampageTrack(track) ? await db.topPoints(track, ruleset, limit) : await db.top(track, ruleset, ai, limit);
       return json(200, { entries }, { 'cache-control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=60' });
     }
     if (req.method === 'POST') {
@@ -129,7 +148,8 @@ export async function handleScores(
       const series = (body as { trackId?: unknown } | null)?.trackId === ALL_TRACKS;
       if (!series && text.length > MAX_BODY_BYTES) return json(413, { error: 'Too large' });
       const trackId = String((body as { trackId?: unknown } | null)?.trackId ?? '');
-      const check = series ? validateSeries(body) : validateSubmission(body, rulesWith(trackId));
+      const rampage = (body as { mode?: unknown } | null)?.mode === 'rampage';
+      const check = series ? validateSeries(body) : rampage ? validateRampage(body) : validateSubmission(body, rulesWith(trackId));
       if (!check.ok) return json(422, { error: check.error });
       // a daily is a Time Trial only
       if (isOpenDaily(trackId) && check.value.mode !== 'tt') return json(422, { error: 'Unknown mode' });
@@ -148,6 +168,9 @@ export async function handleScores(
           const verdict = verify(run.trackId, run.lapTimes, run.replay);
           if (!verdict.ok) return json(422, { error: verdict.error });
         }
+      } else if (rampage) {
+        const verdict = verifyPoints(check.value.trackId, check.value.score!, check.value.replay);
+        if (!verdict.ok) return json(422, { error: verdict.error });
       } else {
         const v = check.value;
         const verdict = verify(v.trackId, v.lapTimes, v.replay, verifyOptionsFor(v));

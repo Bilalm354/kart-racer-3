@@ -71,7 +71,7 @@ A Rampage-only track (`track/scrapyard.ts`), not in `TRACKS`, so it has no 3-lap
 1. Track: Scrapyard layout, pinch walls, track tests, `track-lab` plan. Then sim: `sim/rampage.ts`, takedown detection, wrecks, respawn, chain, ruleset, tests. A `scripts/rampage-lab.ts` that prints takedowns per track for the aggressive bot, to tune speeds. **Built** (see "Step 1 as built").
 2. Game: Scrapyard theme (scenery, palette, music), mode, glue, slow-mo, wreck look, HUD, callouts, results (local best only). **Built** (see "Step 2 as built").
 3. Menus: title card, board step, tip. **Built** (see "Step 3 as built").
-4. Board: migration, API, verify, BoardFlow, share.
+4. Board: migration, API, verify, BoardFlow, share. **Built** (see "Step 4 as built").
 5. AGENTS.md + README + DESIGN.md (new card, HUD, callouts).
 
 ## Step 1 as built (17 Dec 2026)
@@ -97,6 +97,17 @@ A Rampage-only track (`track/scrapyard.ts`), not in `TRACKS`, so it has no 3-lap
 - **Tip:** "Ram karts into the walls" in `#drift-tip` (no button pulse) for 5 s after GO, first run only (`Settings.rampageTip`, `RAMPAGE_TIP`).
 - **`?rampage`** is a deep link to the board step; `?bot&rampage` still starts a run straight away (e2e, promo).
 - e2e `ONLY=rampage`: `?rampage` opens the board, title card → board (facts, map, no best, axe) → Play → tip shows then hides → the run → back on the board the best is the score. `landscapeMenus` checks the board step fits.
+
+## Step 4 as built (18 Dec 2026)
+
+Asked for alongside the board, so built in the same PR:
+
+- **Scrapyard redone:** ~2440 m, 30 m of road, every turn radius 105 m or more, tyre walls right at the road edge (verge 0.6, no rough ground), **no pinch points**. A lap flat out on a boost never touches a wall (tested), so the driving is about hitting karts.
+- **32 karts:** you and 31 CPU karts (31 names), in 8 packs of 4 spread round the lap, yours on the start line.
+- **Hit feel:** CPU karts are light. You take none of the shove and are never pushed back; your hits reach 2.8 m; a knocked kart flies off at 14 m/s and you plough through it while it's loose; ramming one at top speed (5 m/s closing) is a takedown; credit lasts 1.5 s. A takedown flings the wreck at 1.15x your speed plus 9 m/s out from the hit, it sails over the walls, flies 9 m high with two rolls (render), and you get a 0.7 s boost.
+- **No slow-mo** (removed on request).
+- **Board:** as planned. `rampage:scrapyard`, `mode: 'rampage'` + `score`, `validateRampage`, `verifyRampage` (~2 s per post with 32 karts), migration 0008 (`score`), `Db.topPoints`. Client through `BoardFlow` (`FinishedRun.score`), top 10 on the Rampage step, neighbours and a yellow Share on the results. e2e posts a `?bot` run and Node re-simulates it.
+- Hunter scores ~130-160 points a run now (it was ~31): the owner may want the scoring retuned once played.
 
 ## Later ideas
 

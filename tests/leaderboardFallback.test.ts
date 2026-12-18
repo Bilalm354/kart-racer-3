@@ -136,3 +136,17 @@ describe('board right after a post', () => {
     expect(out.map((e) => e.name)).toEqual(['Test', 'Ada']);
   });
 });
+
+describe('Rampage boards on this device rank points', () => {
+  it('most points first, and a recent post shows over a cached lower score', async () => {
+    const lb = createLeaderboard();
+    const pts = (name: string, score: number): ScoreSubmit => ({ name, score, totalMs: 90_000, bestLapMs: 90_000, lapTimes: [90_000], ruleset: RULES, mode: 'rampage' });
+    await lb.local.submit('rampage:scrapyard', pts('Ada', 12));
+    await lb.local.submit('rampage:scrapyard', pts('Bo', 30));
+    await lb.local.submit('rampage:scrapyard', pts('Ada', 25));
+    expect((await lb.local.top('rampage:scrapyard', RULES)).map((e) => [e.name, e.score])).toEqual([['Bo', 30], ['Ada', 25]]);
+    const cached = [{ mode: 'rampage' as const, name: 'Bo', score: 30, totalMs: 90_000, bestLapMs: 90_000, createdAt: '2026-01-01T00:00:00Z' }, { mode: 'rampage' as const, name: 'Ada', score: 12, totalMs: 90_000, bestLapMs: 90_000, createdAt: '2026-01-01T00:00:00Z' }];
+    const out = withRecentPost(cached, { mode: 'rampage', name: 'Ada', score: 40, totalMs: 90_000, bestLapMs: 90_000, at: Date.now() }, 10);
+    expect(out.map((e) => [e.name, e.score])).toEqual([['Ada', 40], ['Bo', 30]]);
+  });
+});

@@ -184,6 +184,7 @@ describe('daily posts push the people they pass', () => {
     const rows: { name: string; totalMs: number }[] = [{ name: 'ada', totalMs: base + 3000 }];
     const db: Db = {
       top: async () => [],
+      topPoints: async () => [],
       countSince: async () => 0,
       insert: async (r) => void rows.push({ name: r.name, totalMs: r.totalMs }),
       run: async () => null,

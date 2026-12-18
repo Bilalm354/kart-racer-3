@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createKartState, type KartInput } from '../src/sim/kartPhysics';
+import { addBoost, createKartState, TUNING, type KartInput } from '../src/sim/kartPhysics';
 import { ITEM_RULES } from '../src/sim/items';
 import { RACE_CHECKPOINTS, RaceSim, type Racer, type SimEvent } from '../src/sim/raceSim';
 import { RAMPAGE, rampageRivals, rampageSteps } from '../src/sim/rampage';
 import { huntInput } from '../src/sim/rampageHunter';
 import { quantizeInput, RACE_COUNTDOWN_S, RAMPAGE_LAPS, ReplayRecorder, runReplay } from '../src/sim/replay';
 import { placePads } from '../src/track/pads';
-import { SCRAPYARD, scrapyardPinches } from '../src/track/scrapyard';
+import { SCRAPYARD } from '../src/track/scrapyard';
 import { TrackPath } from '../src/track/trackPath';
 import { computeWalls } from '../src/track/walls';
 
@@ -53,38 +53,38 @@ function stepFor(sim: RaceSim, seconds: number, input: (sim: RaceSim) => KartInp
 const takedowns = (ev: SimEvent[]) => ev.filter((e): e is Extract<SimEvent, { kind: 'takedown' }> => e.kind === 'takedown');
 
 describe('Scrapyard', () => {
-  it('closes its loop at about 1100 m, with long sweepers and one hairpin', () => {
-    expect(path.length).toBeGreaterThan(1050);
-    expect(path.length).toBeLessThan(1150);
+  it('is a big, wide loop of about 2400 m with only wide turns', () => {
+    expect(path.length).toBeGreaterThan(2300);
+    expect(path.length).toBeLessThan(2600);
+    expect(SCRAPYARD.width).toBeGreaterThanOrEqual(30);
     const radii = path.samples.map((p) => 1 / Math.max(1e-6, Math.abs(p.curvature)));
-    expect(Math.min(...radii)).toBeGreaterThan(SCRAPYARD.width / 2 + SCRAPYARD.verge);
-    const tight = radii.map((r) => r < 25);
-    expect(tight.filter((t, i) => t && !tight[(i - 1 + tight.length) % tight.length]).length).toBe(1);
+    expect(Math.min(...radii)).toBeGreaterThan(90);
   });
 
-  it('has no straight over 120 m', () => {
-    let best = 0;
-    let run = 0;
-    const step = path.length / path.samples.length;
-    for (const p of [...path.samples, ...path.samples]) {
-      run = Math.abs(p.curvature) < 1 / 400 ? run + step : 0;
-      best = Math.max(best, run);
-    }
-    expect(best).toBeLessThan(120);
-  });
-
-  it('keeps the barriers off the road, and the pinch walls 12 m apart', () => {
-    const road = computeWalls(new TrackPath({ ...SCRAPYARD, extraWalls: undefined }));
+  it('has the tyre walls right at the road edge, no pinch points, and none on the road', () => {
+    expect(SCRAPYARD.verge).toBeLessThanOrEqual(1);
+    expect(SCRAPYARD.extraWalls ?? []).toHaveLength(0);
     let closest = Infinity;
-    for (const w of road) for (const p of path.samples) closest = Math.min(closest, Math.hypot(p.x - w.x, p.z - w.z));
-    expect(closest).toBeGreaterThan(SCRAPYARD.width / 2 + 0.5);
-    // each pinch wall sits beside the road's centre at the narrow bit, no closer than 6 m
-    for (const w of SCRAPYARD.extraWalls!) {
-      const lat = Math.abs(path.project(w.x, w.z).lateral);
-      expect(lat).toBeGreaterThan(6.4);
-      expect(lat).toBeLessThan(SCRAPYARD.width / 2 + 1);
+    for (const w of walls) for (const p of path.samples) closest = Math.min(closest, Math.hypot(p.x - w.x, p.z - w.z));
+    expect(closest).toBeGreaterThan(SCRAPYARD.width / 2);
+  });
+
+  it('a lap flat out on a boost the whole way never touches a wall', () => {
+    const sim = newSim(0);
+    go(sim);
+    const you = sim.racers[0]!;
+    let fastest = 0;
+    let travelled = 0;
+    const ev: SimEvent[] = [];
+    while (travelled < path.length + 50) {
+      addBoost(you.kart, 1);
+      const before = you.proj.s;
+      ev.push(...sim.step(DT, sim.driveLike(you, { itemSkill: 0 })));
+      travelled += path.wrap(you.proj.s - before);
+      fastest = Math.max(fastest, Math.hypot(you.kart.vx, you.kart.vz));
     }
-    expect(scrapyardPinches(path)).toHaveLength(3);
+    expect(fastest).toBeGreaterThan(TUNING.maxSpeed * 1.3);
+    expect(ev.filter((e) => e.kind === 'bump' && !e.withKart)).toHaveLength(0);
   });
 
   it('the CPU karts lap for 90 s without hitting the walls or getting stuck', () => {
@@ -99,20 +99,26 @@ describe('Scrapyard', () => {
     }
     expect(ev.filter((e) => e.kind === 'bump' && !e.withKart && e.racer !== 0)).toHaveLength(0);
     expect(ev.filter((e) => e.kind === 'unstick' && e.racer !== 0)).toHaveLength(0);
-    // and they really go round: over two laps each
-    for (const d of travelled.slice(1)) expect(d).toBeGreaterThan(2 * path.length);
+    // and they really go round: a lap each
+    for (const d of travelled.slice(1)) expect(d).toBeGreaterThan(path.length);
   });
 
-  it('starts the CPU karts spread round the lap, not on the grid', () => {
+  it('puts 32 karts on the track in packs of four, spread round the lap, yours on the start line', () => {
     const sim = newSim();
-    const s = sim.racers.slice(1).map((r) => r.proj.s).sort((a, b) => a - b);
-    for (let i = 1; i < s.length; i++) expect(s[i]! - s[i - 1]!).toBeGreaterThan(path.length / 12);
+    expect(sim.racers).toHaveLength(32);
+    const packs = 32 / RAMPAGE.pack;
+    const start = sim.racers[0]!.proj.s;
+    for (let p = 0; p < packs; p++) {
+      const pack = sim.racers.slice(p * RAMPAGE.pack, (p + 1) * RAMPAGE.pack);
+      for (const r of pack) {
+        const at = path.wrap(r.proj.s - start + 20);
+        expect(Math.abs(at - 20 - (p * path.length) / packs)).toBeLessThan(15);
+      }
+    }
   });
 });
 
 describe('Rampage rules', () => {
-  const pinch = scrapyardPinches(path)[0]!;
-
   it('a boost ram from behind is a takedown (spin)', () => {
     const sim = newSim(1);
     go(sim);
@@ -125,14 +131,52 @@ describe('Rampage rules', () => {
     expect(sim.rampage!.score).toBe(1);
   });
 
-  it('a shove into a pinch wall is a takedown (wall)', () => {
+  it('ramming one at top speed takes it down, flings it off faster than you, and you speed up', () => {
     const sim = newSim(1);
     go(sim);
     const [you, cpu] = sim.racers as [Racer, Racer];
-    // side by side in the narrow bit, you on its left, swerving into it
-    place(cpu, pinch, 2.5, 25);
-    place(you, pinch, 0.2, 25, 8);
-    const ev = takedowns(stepFor(sim, 0.8));
+    const top = TUNING.maxSpeed;
+    place(cpu, 300, 0, top * cpu.spec.ai!.speed);
+    place(you, 296, 0, top);
+    let ev: SimEvent[] = [];
+    let mine = 0;
+    while (!takedowns(ev).length && mine < 60) {
+      ev = sim.step(DT, { throttle: 1, brake: 0, steer: 0, drift: false });
+      mine++;
+    }
+    expect(takedowns(ev)).toHaveLength(1);
+    const speed = (r: Racer) => Math.hypot(r.kart.vx, r.kart.vz);
+    expect(speed(cpu)).toBeGreaterThan(speed(you));
+    // never slowed by the hit: a takedown kicks you on with a boost
+    expect(you.kart.boostTime).toBeGreaterThan(0);
+    stepFor(sim, 0.5, () => ({ throttle: 1, brake: 0, steer: 0, drift: false }));
+    expect(speed(you)).toBeGreaterThan(top);
+  });
+
+  it('you lose no speed bumping a CPU kart, and it flies off light', () => {
+    const sim = newSim(1);
+    go(sim);
+    const [you, cpu] = sim.racers as [Racer, Racer];
+    // a gentle side nudge, too soft for a takedown
+    place(cpu, 300, 0, 28);
+    place(you, 300, -2.1, 28, 3);
+    const along = (r: Racer) => { const f = path.frameAt(r.proj.s); return r.kart.vx * f.tx + r.kart.vz * f.tz; };
+    stepFor(sim, 0.1, () => ({ throttle: 1, brake: 0, steer: 0, drift: false }));
+    expect(cpu.hitBy).toBe(you.index);
+    expect(along(you)).toBeGreaterThan(27.5);
+    expect(cpu.knocked).toBeGreaterThan(0);
+    const side = (r: Racer) => { const f = path.frameAt(r.proj.s); return r.kart.vx * f.rx + r.kart.vz * f.rz; };
+    expect(side(cpu)).toBeGreaterThan(RAMPAGE.knockPush - 1);
+  });
+
+  it('a knock into the wall is a takedown (wall)', () => {
+    const sim = newSim(1);
+    go(sim);
+    const [you, cpu] = sim.racers as [Racer, Racer];
+    // near the right-hand wall, you on its left, nudging it
+    place(cpu, 300, 11, 25);
+    place(you, 300, 8.9, 25, 3);
+    const ev = takedowns(stepFor(sim, 1));
     expect(ev).toHaveLength(1);
     expect(ev[0]!.how).toBe('wall');
   });
@@ -141,11 +185,11 @@ describe('Rampage rules', () => {
     const sim = newSim(1);
     go(sim);
     const [you, cpu] = sim.racers as [Racer, Racer];
-    // the start straight before its pinch: the barrier is far off
-    place(cpu, 10, 0, 28);
-    place(you, 10, -2.1, 28, 4);
+    // mid-straight on a wide road: the barrier is far off
+    place(cpu, 150, -6, 28);
+    place(you, 150, -8.1, 28, 3);
     const ev = stepFor(sim, 1.5);
-    expect(ev.some((e) => e.kind === 'bump' && e.withKart)).toBe(true);
+    expect(cpu.hitAt).toBeGreaterThan(0);
     expect(takedowns(ev)).toHaveLength(0);
   });
 
@@ -154,8 +198,8 @@ describe('Rampage rules', () => {
       const sim = newSim(1);
       go(sim);
       const cpu = sim.racers[1]!;
-      // flung at a pinch wall at 10 m/s, last hit by you `ago` seconds back
-      place(cpu, pinch, 3.5, 10, 10);
+      // flung at the wall at 10 m/s, last hit by you `ago` seconds back
+      place(cpu, 300, 13.5, 10, 10);
       cpu.knocked = RAMPAGE.knocked;
       cpu.hitBy = 0;
       cpu.hitAt = sim.time - ago;
@@ -184,8 +228,8 @@ describe('Rampage rules', () => {
     expect(respawn?.racer).toBe(cpu.index);
     expect(cpu.wreck).toBe(0);
     const ahead = path.wrap(cpu.proj.s - you.proj.s);
-    expect(ahead).toBeGreaterThan(RAMPAGE.respawnAhead - 60);
-    expect(ahead).toBeLessThan(RAMPAGE.respawnAhead + 30);
+    expect(ahead).toBeGreaterThan(RAMPAGE.respawnAhead - 70);
+    expect(ahead).toBeLessThan(RAMPAGE.respawnAhead + 100);
   });
 
   it('chains takedowns within 5 s up to x3, scoring the chain level, and each fills a boost', () => {
@@ -195,8 +239,8 @@ describe('Rampage rules', () => {
     const chains: number[] = [];
     for (let i = 1; i <= 4; i++) {
       const cpu = sim.racers[i]!;
-      // along pinch A's straight and pinch B's
-      const s = i % 2 ? 260 : 480;
+      // along the start straight
+      const s = i % 2 ? 150 : 250;
       place(cpu, s, 0, 25);
       place(you, s - 5, 0, 48);
       for (const e of takedowns(stepFor(sim, 0.4))) chains.push(e.chain);
@@ -208,8 +252,8 @@ describe('Rampage rules', () => {
     // a long gap starts the chain over
     stepFor(sim, RAMPAGE.chainWindow + 0.5);
     const cpu = sim.racers[1]!;
-    place(cpu, 480, 0, 25);
-    place(you, 475, 0, 48);
+    place(cpu, 250, 0, 25);
+    place(you, 245, 0, 48);
     expect(takedowns(stepFor(sim, 0.4)).map((e) => e.chain)).toEqual([1]);
   });
 
@@ -224,13 +268,13 @@ describe('Rampage rules', () => {
     expect(sim.rampage!.ended).toBe(true);
   });
 
-  it('the hunter scores on the Scrapyard in 90 s; a do-nothing autopilot scores 0', () => {
+  it('the hunter scores far more than an autopilot that just drives round', () => {
     const hunt = newSim(RAMPAGE.rivals, RACE_COUNTDOWN_S);
     while (!hunt.rampage!.ended) hunt.step(DT, huntInput(hunt, hunt.player!));
-    expect(hunt.rampage!.score).toBeGreaterThan(0);
     const cruise = newSim(RAMPAGE.rivals, RACE_COUNTDOWN_S);
     while (!cruise.rampage!.ended) cruise.step(DT, { ...cruise.driveLike(cruise.player!, { itemSkill: 0 }), item: false });
-    expect(cruise.rampage!.score).toBe(0);
+    expect(hunt.rampage!.score).toBeGreaterThan(30);
+    expect(hunt.rampage!.score).toBeGreaterThan(cruise.rampage!.score * 3);
   });
 
   it('re-simulating a recorded run reproduces its score exactly', () => {

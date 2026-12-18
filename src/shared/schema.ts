@@ -88,4 +88,7 @@ export const SCHEMA_STATEMENTS: string[] = [
 )`,
   `create index if not exists push_subs_board_idx on push_subs (track_id, ruleset, total_ms)`,
   `create index if not exists push_subs_ip_recent_idx on push_subs (ip_hash, created_at)`,
+  // 0008: Rampage boards rank points (src/shared/scoreRules.ts validateRampage)
+  `alter table scores add column if not exists score integer`,
+  `create index if not exists scores_track_ruleset_score_idx on scores (track_id, ruleset, score desc)`,
 ];

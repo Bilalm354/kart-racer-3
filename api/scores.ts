@@ -10,7 +10,7 @@ import { SCORE_MODES, type ScoreMode } from '../src/shared/scoreRules.js';
 import { pusher } from '../src/shared/pushApi.js';
 import { neonPushDb, vapidKeys } from './_pushDb.js';
 
-const asMode = (m: unknown): ScoreMode => (SCORE_MODES as readonly unknown[]).includes(m) ? (m as ScoreMode) : 'tt';
+const asMode = (m: unknown): ScoreMode => ([...SCORE_MODES, 'rampage'] as readonly unknown[]).includes(m) ? (m as ScoreMode) : 'tt';
 
 function neonDb(url: string): Db {
   // creates the tables the first time this function instance runs (idempotent)
@@ -40,6 +40,26 @@ function neonDb(url: string): Db {
         };
       });
     },
+    async topPoints(trackId, ruleset, limit) {
+      await ensure();
+      const rows = await sql`
+        select name, score, created_at from (
+          select distinct on (lower(name)) name, score, created_at
+          from scores
+          where track_id = ${trackId} and ruleset = ${ruleset} and score is not null
+          order by lower(name), score desc, created_at
+        ) best
+        order by score desc, created_at
+        limit ${limit}`;
+      return rows.map((r) => ({
+        mode: 'rampage' as const,
+        name: String(r.name),
+        score: Number(r.score),
+        totalMs: 90_000,
+        bestLapMs: 90_000,
+        createdAt: new Date(r.created_at as string).toISOString(),
+      }));
+    },
     async run(id) {
       await ensure();
       const rows = await sql`select track_id, ruleset, mode, lap_ms, replay from scores where id = ${id}`;
@@ -68,8 +88,8 @@ function neonDb(url: string): Db {
     async insert(s) {
       await ensure();
       await sql`
-        insert into scores (track_id, ruleset, mode, ai, name, total_ms, best_lap_ms, lap_ms, replay, ip_hash)
-        values (${s.trackId}, ${s.ruleset}, ${s.mode}, ${s.ai}, ${s.name}, ${s.totalMs}, ${s.bestLapMs}, ${s.lapTimes}, ${s.replay === undefined ? null : JSON.stringify(s.replay)}::jsonb, ${s.ipHash})`;
+        insert into scores (track_id, ruleset, mode, ai, name, total_ms, best_lap_ms, lap_ms, replay, ip_hash, score)
+        values (${s.trackId}, ${s.ruleset}, ${s.mode}, ${s.ai}, ${s.name}, ${s.totalMs}, ${s.bestLapMs}, ${s.lapTimes}, ${s.replay === undefined ? null : JSON.stringify(s.replay)}::jsonb, ${s.ipHash}, ${s.score ?? null})`;
     },
   };
 }

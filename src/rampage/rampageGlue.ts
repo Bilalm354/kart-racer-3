@@ -5,7 +5,7 @@ import type { KartState } from '../sim/kartPhysics';
 import { rampageSteps } from '../sim/rampage';
 import { RAMPAGE_RULES } from '../shared/trackRules';
 import type { Racer, RaceSim, SimEvent } from '../sim/raceSim';
-import { chainLeft, clockText, RAMPAGE_VIEW, takedownText, timeScale, tumble } from './rampageView';
+import { chainLeft, clockText, RAMPAGE_VIEW, takedownText, tumble } from './rampageView';
 
 export interface RampageHost {
   sim(): RaceSim;
@@ -43,15 +43,13 @@ const WRECK_SMOKE = new Color(0x3a3634);
 
 /**
  * The game's side of a Rampage (docs/rampage-plan.md): the sim keeps the
- * score; this turns its takedowns into slow-mo, callouts, a crunch and a
+ * score; this turns its takedowns into callouts, a crunch and a
  * tumbling, smoking wreck, keeps the HUD and the local best. Render only:
  * nothing here feeds back into the sim, so a replay re-runs the same.
  */
 export class RampageGlue {
   /** a Rampage is on screen */
   active = false;
-  /** wall-clock seconds of slow-mo left */
-  private slowLeft = 0;
   private walls = 0;
   /** racer index → time (this.clock) its respawn blink ends */
   private readonly blinks = new Map<number, number>();
@@ -62,16 +60,8 @@ export class RampageGlue {
   /** A new run (or leaving one: `on` false). */
   begin(on: boolean) {
     this.active = on;
-    this.slowLeft = 0;
     this.walls = 0;
     this.blinks.clear();
-  }
-
-  /** How fast the sim runs this frame; counts the slow-mo down in wall time. */
-  timeScale(dt: number): number {
-    const s = timeScale(this.slowLeft, this.host.reducedMotion());
-    this.slowLeft = Math.max(0, this.slowLeft - dt);
-    return s;
   }
 
   /** Each sim event; true once the run's time is up. */
@@ -86,7 +76,6 @@ export class RampageGlue {
         this.host.callout(takedownText(e.chain, e.how));
         this.host.crunch(e.chain);
         this.host.shake(0.6 + e.chain * 0.15);
-        this.slowLeft = RAMPAGE_VIEW.slowMo;
         this.host.mapWrecked(e.racer, true);
         this.burst(victim.kart, e.chain);
         return false;

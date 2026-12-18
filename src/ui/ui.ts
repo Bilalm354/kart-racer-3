@@ -28,8 +28,11 @@ const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
 ];
 const KART_COLOR_NAMES = ['Red', 'Blue', 'Green', 'Purple', 'Orange', 'Pink', 'Navy', 'Lime', 'Teal', 'White'];
 /** Leaderboard row tags: where the run was set. */
-const MODE_TAGS = { tt: 'TT', bots: 'CPU', online: 'Online' } as const;
-const MODE_NAMES = { tt: 'Time Trial', bots: 'Race against the bots', online: 'Online race' } as const;
+/** A Rampage board row's points: "31 pts", "1 pt". */
+const pointsShort = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
+
+const MODE_TAGS = { tt: 'TT', bots: 'CPU', online: 'Online', rampage: 'Rampage' } as const;
+const MODE_NAMES = { tt: 'Time Trial', bots: 'Race against the bots', online: 'Online race', rampage: 'Rampage' } as const;
 
 /**
  * ARIA radio group keyboard support: arrow keys (and Home/End) move the
@@ -317,6 +320,10 @@ export class UI {
       laps.appendChild(li);
     }
     this.resultButtons('Race again', false);
+    // Share leads, yellow: "I wrecked 23 karts in 90 s at the Scrapyard..."
+    const share = $('#results-rampage-share');
+    share.classList.toggle('hidden', r.takedowns === 0);
+    $('#results-again').classList.toggle('primary', r.takedowns === 0);
     this.show('results');
   }
 
@@ -454,7 +461,9 @@ export class UI {
     const list = $(listSel);
     list.innerHTML = '';
     list.classList.add('ranked');
-    const tags = rows.some((r) => (r.entry.mode ?? 'tt') !== 'tt');
+    // a Rampage board: points, and `myMs` is your score
+    const points = rows.some((r) => r.entry.score !== undefined);
+    const tags = !points && rows.some((r) => (r.entry.mode ?? 'tt') !== 'tt');
     let last = 0;
     for (const r of rows) {
       const li = document.createElement('li');
@@ -475,14 +484,14 @@ export class UI {
         li.appendChild(tag);
       }
       if (!r.me) {
-        const d = r.entry.totalMs - myMs;
+        const d = points ? (r.entry.score ?? 0) - myMs : r.entry.totalMs - myMs;
         const gap = document.createElement('span');
         gap.className = 'gap';
-        gap.textContent = `${d < 0 ? '−' : '+'}${(Math.abs(d) / 1000).toFixed(3)}`;
+        gap.textContent = `${d < 0 ? '−' : '+'}${points ? Math.abs(d) : (Math.abs(d) / 1000).toFixed(3)}`;
         li.appendChild(gap);
       }
       const t = document.createElement('span');
-      t.textContent = formatTime(r.entry.totalMs);
+      t.textContent = points ? pointsShort(r.entry.score ?? 0) : formatTime(r.entry.totalMs);
       li.appendChild(t);
       list.appendChild(li);
     }
@@ -493,6 +502,7 @@ export class UI {
     entries: ScoreEntry[],
     highlight?: { name: string; ms: number },
     ghosts?: { picked: number | null; onPick: (e: ScoreEntry) => void },
+    empty = 'No times yet. Be the first!',
   ) {
     const list = $(listSel);
     list.innerHTML = '';
@@ -500,11 +510,13 @@ export class UI {
     if (!entries.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'No times yet. Be the first!';
+      li.textContent = empty;
       list.appendChild(li);
       return;
     }
-    const tags = entries.some((e) => (e.mode ?? 'tt') !== 'tt');
+    // a Rampage board: points instead of times, no mode tags
+    const points = entries.some((e) => e.score !== undefined);
+    const tags = !points && entries.some((e) => (e.mode ?? 'tt') !== 'tt');
     for (const e of entries) {
       const li = document.createElement('li');
       const ms = e.totalMs;
@@ -522,7 +534,7 @@ export class UI {
         li.appendChild(tag);
       }
       const t = document.createElement('span');
-      t.textContent = formatTime(ms);
+      t.textContent = points ? pointsShort(e.score ?? 0) : formatTime(ms);
       li.appendChild(t);
       if (ghosts && e.id !== undefined) {
         const g = document.createElement('button');
@@ -720,6 +732,7 @@ export class UI {
     $('#results-share').classList.toggle('hidden', !share);
     $('#results-daily-share').classList.add('hidden');
     $('#results-daily-share').classList.remove('primary');
+    $('#results-rampage-share').classList.add('hidden');
     $('#results-push').classList.add('hidden');
     $('#push-note').classList.add('hidden');
     const cr = $('#results-creator');

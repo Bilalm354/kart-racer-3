@@ -5,7 +5,10 @@ import {
 import type { GhostLap } from '../sim/ghost';
 import type { Replay } from '../sim/replay';
 import type { TrialSeries } from '../sim/trialSeries';
-import { ALL_TRACKS, AUTO_NAME, allTracksRuleset } from '../shared/scoreRules';
+import { ALL_TRACKS, AUTO_NAME, allTracksRuleset, rampageBoard } from '../shared/scoreRules';
+import { shareOrCopy } from './dailyFlow';
+import { RAMPAGE_RULES } from '../shared/trackRules';
+import { pointsText } from '../rampage/rampageView';
 import { dailyDate, dailyId, todayUtc } from '../track/daily';
 import { aheadOf, namesOf, passed, type BoardRow } from './dailyRivals';
 import { DailyPush } from './dailyPush';
@@ -21,6 +24,15 @@ export interface FinishedRun {
   lapTimes: number[];
   replay?: Replay;
   board?: BoardRun;
+  /** a Rampage: its points and karts wrecked (the board ranks points) */
+  score?: number;
+  takedowns?: number;
+}
+/** What this device last posted to a board: a time, or a Rampage's points. */
+interface Posted {
+  name: string;
+  totalMs: number;
+  score?: number;
 }
 /** A board time whose ghost a Time Trial races. */
 export interface Rung {
@@ -131,6 +143,7 @@ export class BoardFlow {
   /** Which board entry the race being finished would make (null: challenges and the creator's runs). */
   boardRun(): BoardRun | null {
     if (this.host.gameMode() === 'timetrial') return { mode: 'tt' };
+    if (this.host.gameMode() === 'rampage') return { mode: 'rampage' };
     // a daily raced against CPU karts (3 laps) has no board: the daily's board is the 1-lap Time Trial
     if (this.host.gameMode() === 'race' && dailyDate(this.host.trackId())) return null;
     if (this.host.gameMode() === 'race') return { mode: 'bots', difficulty: this.host.settings().difficulty };
@@ -192,39 +205,73 @@ export class BoardFlow {
     // the name box only while the player is still "Racer 1234"; a named player renames in Settings
     const named = !this.host.bot && !!this.host.settings().name;
     this.ui.offerBoard(named ? null : this.host.settings().name, this.host.bot ? 'Submit time' : 'Put my name on it');
-    const posted = this.posted();
-    // a rename doesn't repost: the new name goes up with the next better time
-    if (!this.host.bot && (!posted || run.totalMs < posted.totalMs)) {
+    const posted = this.posted(run);
+    const points = run.score !== undefined;
+    // a rename doesn't repost: the new name goes up with the next better time (a Rampage needs a point to post)
+    const better = points ? (run.score ?? 0) > (posted?.score ?? 0) : !posted || run.totalMs < posted.totalMs;
+    if (!this.host.bot && better) {
       void this.postRun(name);
       return;
     }
-    if (!this.host.bot && posted) this.ui.setBoardStatus(`Your best here is ${formatTime(posted.totalMs)}. Beat it to post a new one.`);
+    if (!this.host.bot && posted) this.ui.setBoardStatus(`Your best here is ${this.best(posted)}. Beat it to post a new one.`);
     void this.showResultsBoard(run, posted);
   }
 
-  /** What this device last posted on this track and ruleset (posts from before totals-only had a best lap and maybe no total). */
-  private posted(): { name: string; totalMs: number } | null {
-    const p = load<{ name: string; totalMs?: number | null } | null>(`posted:${this.host.trackId()}:${this.host.ruleset()}`, null);
-    return p && typeof p.totalMs === 'number' ? { name: p.name, totalMs: p.totalMs } : null;
+  /** "0:41.235" or "31 points". */
+  private best(p: Posted): string {
+    return p.score !== undefined ? pointsText(p.score) : formatTime(p.totalMs);
+  }
+
+  /** The board a run goes on: its track's, or that track's Rampage board. */
+  private boardId(run: FinishedRun | null): string {
+    return run?.board?.mode === 'rampage' ? rampageBoard(this.host.trackId()) : this.host.trackId();
+  }
+
+  /** Whether a board row is this run (by name and time, or points). */
+  private isMine(e: ScoreEntry, mine: Posted): boolean {
+    return e.name.toLowerCase() === mine.name.toLowerCase() && (mine.score !== undefined ? e.score === mine.score : e.totalMs === mine.totalMs);
+  }
+
+  /** The Rampage step's board: the Scrapyard's top 10 by points. */
+  async showRampageBoard(trackId = 'scrapyard') {
+    $('#rampage-lb-source').textContent = '';
+    $('#rampage-lb').innerHTML = '<li class="empty">Loading…</li>';
+    // setup shows this before the Scrapyard is loaded, so not host.ruleset()
+    const entries = await this.leaderboard.top(rampageBoard(trackId), RAMPAGE_RULES[trackId]?.ruleset ?? 'dev', 10);
+    $('#rampage-lb-source').textContent = this.leaderboard.label;
+    this.ui.renderLeaderboard('#rampage-lb', entries, undefined, undefined, 'No scores yet. Be the first!');
+  }
+
+  /** Rampage results → Share: "I wrecked 23 karts in 90 s at the Scrapyard. Think you can beat it? 🏁" */
+  async shareRampage(trackName: string, toast: (text: string, ms?: number) => void) {
+    const n = this.host.lastResult()?.takedowns ?? 0;
+    const url = `${location.origin}${location.pathname}?rampage`;
+    await shareOrCopy('Kart Racer 3 Rampage', rampageShareText(n, trackName), url, toast);
+  }
+
+  /** What this device last posted on this run's board and ruleset (posts from before totals-only had a best lap and maybe no total). */
+  private posted(run: FinishedRun | null = this.host.lastResult()): Posted | null {
+    const p = load<{ name: string; totalMs?: number | null; score?: number } | null>(`posted:${this.boardId(run)}:${this.host.ruleset()}`, null);
+    return p && typeof p.totalMs === 'number' ? { name: p.name, totalMs: p.totalMs, ...(typeof p.score === 'number' ? { score: p.score } : {}) } : null;
   }
 
   /** Under the results: #1 and the times either side of yours, each with its gap to you. */
-  private async showResultsBoard(run: FinishedRun, mine: { name: string; totalMs: number } | null): Promise<ScoreEntry[] | null> {
-    const top = await this.leaderboard.top(this.host.trackId(), this.host.ruleset(), 50);
+  private async showResultsBoard(run: FinishedRun, mine: Posted | null): Promise<ScoreEntry[] | null> {
+    const top = await this.leaderboard.top(this.boardId(run), this.host.ruleset(), 50);
     if (this.host.lastResult() !== run) return null;
-    const me = mine ? top.findIndex((e) => e.name.toLowerCase() === mine.name.toLowerCase() && e.totalMs === mine.totalMs) : -1;
+    const me = mine ? top.findIndex((e) => this.isMine(e, mine)) : -1;
     if (me < 0) {
       this.ui.renderLeaderboard('#results-lb', top.slice(0, 5));
       return top;
     }
     const picks = new Set([0, me - 1, me, me + 1, ...(me === 0 ? [2] : [])].filter((i) => i >= 0 && i < top.length));
-    this.ui.renderNeighbours('#results-lb', [...picks].sort((a, b) => a - b).map((i) => ({ rank: i + 1, entry: top[i]!, me: i === me })), top[me]!.totalMs);
+    this.ui.renderNeighbours('#results-lb', [...picks].sort((a, b) => a - b).map((i) => ({ rank: i + 1, entry: top[i]!, me: i === me })), top[me]!.score ?? top[me]!.totalMs);
     return top;
   }
 
   /** "#3 today" on a daily, "#3" elsewhere; null when your time isn't on the board. */
-  private place(top: ScoreEntry[] | null, name: string, ms: number): string | null {
-    const i = top?.findIndex((e) => e.name.toLowerCase() === name.toLowerCase() && e.totalMs === ms) ?? -1;
+  private place(top: ScoreEntry[] | null, mine: Posted): string | null {
+    const i = top?.findIndex((e) => this.isMine(e, mine)) ?? -1;
     if (i < 0) return null;
     return `#${i + 1}${dailyDate(this.host.trackId()) === todayUtc() ? ' today' : ''}`;
   }
@@ -407,9 +454,10 @@ export class BoardFlow {
     const run = this.host.lastResult();
     if (!run?.board) return;
     this.ui.setBoardStatus('Saving…');
-    const id = this.host.trackId();
+    const id = this.boardId(run);
     const ruleset = this.host.ruleset();
-    const prev = this.posted();
+    const prev = this.posted(run);
+    const points = run.score !== undefined;
     // named after posting as "Racer 1234": that row takes the new name (no duplicate)
     const was = prev && prev.name !== name && AUTO_NAME.test(prev.name) ? prev.name : undefined;
     const entry: ScoreSubmit = {
@@ -421,18 +469,21 @@ export class BoardFlow {
       lapTimes: run.lapTimes,
       replay: run.replay,
       ...(was ? { was } : {}),
+      ...(points ? { score: run.score } : {}),
     };
     const same = prev?.name === name || was ? prev : null;
-    let mine: typeof prev;
+    let mine: Posted | null;
     let status: string;
+    // this run is the name's best (it stays on the board)
+    const isBest = (m: Posted) => (points ? (entry.score ?? 0) >= (m.score ?? 0) : entry.totalMs <= m.totalMs);
     try {
       await this.leaderboard.submit(id, entry);
-      mine = { name, totalMs: Math.min(entry.totalMs, same?.totalMs ?? Infinity) };
+      mine = points
+        ? { name, totalMs: entry.totalMs, score: Math.max(entry.score ?? 0, same?.score ?? 0) }
+        : { name, totalMs: Math.min(entry.totalMs, same?.totalMs ?? Infinity) };
       save(`posted:${id}:${ruleset}`, mine);
       // "Saved" only when the time is this name's new best
-      status = entry.totalMs <= mine.totalMs
-        ? `${this.saved(name)}.`
-        : `Your best here stays ${formatTime(mine.totalMs)} (${name}).`;
+      status = isBest(mine) ? `${this.saved(name)}.` : `Your best here stays ${this.best(mine)} (${name}).`;
     } catch (e) {
       status = e instanceof ScoreRejected ? e.message : 'Could not save that time';
       mine = same;
@@ -440,13 +491,13 @@ export class BoardFlow {
     this.ui.setBoardStatus(status);
     if (this.host.lastResult() !== run) return;
     const top = await this.showResultsBoard(run, mine);
-    const place = mine && entry.totalMs <= mine.totalMs ? this.place(top, name, entry.totalMs) : null;
+    const place = mine && isBest(mine) ? this.place(top, mine) : null;
     if (place && this.host.lastResult() === run) this.ui.setBoardStatus(`${this.saved(name)} · ${place}`);
     if (top && mine && dailyDate(id)) this.dailyPassed(top, mine, same?.totalMs ?? null);
     // the board may already hold a better time under this name (another device, an older post)
     const row = top?.find((e) => e.name === name);
-    if (row && this.host.lastResult() === run && mine?.name === name && row.totalMs < entry.totalMs) {
-      this.ui.setBoardStatus(`Your best here stays ${formatTime(row.totalMs)} (${name}).`);
+    if (row && this.host.lastResult() === run && mine?.name === name && (points ? (row.score ?? 0) > (entry.score ?? 0) : row.totalMs < entry.totalMs)) {
+      this.ui.setBoardStatus(`Your best here stays ${this.best({ name, totalMs: row.totalMs, score: row.score })} (${name}).`);
     }
   }
 
@@ -471,4 +522,9 @@ export class BoardFlow {
   private saved(name: string): string {
     return this.leaderboard.kind === 'local' ? `Saved on this device as ${name}` : `Saved as ${name}`;
   }
+}
+
+/** Rampage's Share message: "I wrecked 23 karts in 90 s at the Scrapyard. Think you can beat it? 🏁" */
+export function rampageShareText(takedowns: number, trackName: string): string {
+  return `I wrecked ${takedowns} ${takedowns === 1 ? 'kart' : 'karts'} in 90 s at the ${trackName}. Think you can beat it? 🏁`;
 }
