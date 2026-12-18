@@ -1312,6 +1312,10 @@ async function dailyTrackRun() {
   await page.waitForSelector('#results:not(.hidden)', { timeout: 150000 });
   if (!(await page.isVisible('#results-daily-share'))) fail('no Share on the daily results');
   if (await page.isVisible('#results-challenge')) fail('the Time Trial Share shows on a daily');
+  // a daily always has Share on top (yellow) and Race again second, PB or not
+  const order = await page.$$eval('#results .results-actions .btn', (bs) => bs.filter((b) => b.offsetParent).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((b) => b.id));
+  if (order[0] !== 'results-daily-share' || order[1] !== 'results-again') fail(`daily results buttons ${order.join()}`);
+  if (!(await page.$eval('#results-daily-share', (b) => b.classList.contains('primary')))) fail('daily Share is not yellow');
   await page.fill('#name-input', 'Bot');
   await page.tap('#submit-form button');
   await page.waitForFunction(() => /Saved|Could not|reproduce|not/.test(document.querySelector('#board-status').textContent), null, { timeout: 30000 });

@@ -1141,9 +1141,9 @@ export class Game {
             const daily = this.daily !== null;
             this.ui.challengeFriend(!daily, newPb);
             $('#results-daily-share').classList.toggle('hidden', !daily);
-            // after a new best, Share is the yellow button on top
-            $('#results-daily-share').classList.toggle('primary', daily && newPb);
-            $('#results-again').classList.toggle('primary', !newPb);
+            // a daily always has Share on top, Race again second; else Share is yellow after a new best
+            $('#results-daily-share').classList.toggle('primary', daily);
+            $('#results-again').classList.toggle('primary', !daily && !newPb);
             this.ui.setResultsSub(this.daily ? `Daily · ${dailyLabel(this.daily)}` : `Time Trial · ${this.world.def.name}`);
             if (this.series) this.board.showSeriesResults(e.lapTimes, replay);
             this.board.offerBoard();

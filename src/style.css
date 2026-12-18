@@ -729,8 +729,8 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   height: var(--stick);
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: rgba(31, 42, 68, 0.55);
-  border: 3px solid rgba(255, 255, 255, 0.55);
+  background: rgba(31, 42, 68, 0.38);
+  border: 3px solid rgba(255, 255, 255, 0.5);
   opacity: 0.38;
   transition: opacity 0.15s;
 }
@@ -749,7 +749,7 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
 .stick::after { right: 9%; transform: translateY(-50%) rotate(-135deg); }
 .stick.active, #touch[data-steer='fixed'] .stick { opacity: 1; }
 #touch[data-steer='fixed'] .stick:not(.active) { opacity: 0.8; }
-.stick-knob { position: absolute; left: 50%; top: 50%; width: 48%; height: 48%; border-radius: 50%; background: var(--sun); transform: translate(-50%, -50%); box-shadow: 0 5px 0 #d69e00; }
+.stick-knob { position: absolute; left: 50%; top: 50%; width: 48%; height: 48%; border-radius: 50%; background: rgba(255, 210, 63, 0.72); border: 2px solid rgba(255, 255, 255, 0.55); transform: translate(-50%, -50%); box-shadow: 0 5px 0 rgba(214, 158, 0, 0.5); }
 /* until the first touch, the ghost stick's knob nudges side to side: "drag me" */
 #touch:not(.used) .stick:not(.active) .stick-knob { animation: nudge 1.6s ease-in-out infinite; }
 @keyframes nudge {
@@ -759,7 +759,9 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
 }
 .touch-buttons { position: absolute; inset: 0; pointer-events: none; }
 .touch-col { display: contents; }
-/* placed by ui/touchLayout.ts: upright two arcs (stick over LOOK BACK, DRIFT over BOOST), on its side BOOST in the corner with DRIFT on its arc */
+/* DRIFT in the corner, BOOST on the thumb's arc left of it (upright: above it), LOOK BACK above BOOST on its
+   side and under the stick upright, BRAKE in the nearest free spot. See-through (the road shows behind
+   them) with a light rim and solid labels, so they still read over any scenery */
 .touch-btn {
   --size: var(--drift-size, 104px);
   position: absolute;
@@ -768,12 +770,13 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   width: var(--size);
   height: var(--size);
   border-radius: 50%;
-  border: 0;
-  background: var(--sun);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 210, 63, 0.66);
   color: var(--ink);
+  text-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
   font-weight: 900;
   font-size: calc(var(--size) * 0.16);
-  box-shadow: 0 6px 0 #d69e00;
+  box-shadow: 0 6px 0 rgba(214, 158, 0, 0.55);
   pointer-events: auto;
   touch-action: none;
   -webkit-user-select: none;
@@ -785,8 +788,8 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   left: var(--brake-x, calc(100% - 222px));
   top: var(--brake-y, calc(100% - 114px));
   font-size: calc(var(--size) * 0.17);
-  background: #fff;
-  box-shadow: 0 5px 0 #c9cfdb;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 5px 0 rgba(201, 207, 219, 0.55);
 }
 /* stuck on a wall with BRAKE off in Settings: BRAKE pops up by the right thumb (ui/stuckTip.ts):
    on its side in LOOK BACK's place, upright in BRAKE's own spot (LOOK BACK is on the left there) */
@@ -802,21 +805,20 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   top: var(--look-y, calc(100% - 318px));
   font-size: calc(var(--size) * 0.17);
   line-height: 1.05;
-  background: rgba(31, 42, 68, 0.6);
+  background: rgba(31, 42, 68, 0.42);
   color: #fff;
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.22);
 }
 .touch-btn.item {
-  /* over DRIFT, so its TAP! bubble is never hidden behind it */
-  z-index: 1;
   --size: var(--boost-size, 84px);
   left: var(--boost-x, calc(100% - 220px));
   top: var(--boost-y, calc(100% - 240px));
   font-size: calc(var(--size) * 0.15);
   color: #fff;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
-  background: conic-gradient(from 30deg, #ff5a5f, #ffb020, #ffe14d, #4cd97b, #4ab3ff, #b57bff, #ff5a5f);
-  box-shadow: 0 5px 0 #8a5bd6;
+  background: conic-gradient(from 30deg, rgba(255, 90, 95, 0.6), rgba(255, 176, 32, 0.6), rgba(255, 225, 77, 0.6), rgba(76, 217, 123, 0.6), rgba(74, 179, 255, 0.6), rgba(181, 123, 255, 0.6), rgba(255, 90, 95, 0.6));
+  box-shadow: 0 5px 0 rgba(138, 91, 214, 0.55);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -824,7 +826,7 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   gap: 4px;
   transition: filter 0.2s, opacity 0.2s;
 }
-.touch-btn.item.empty { filter: grayscale(1) brightness(0.9); opacity: 0.55; }
+.touch-btn.item.empty { filter: grayscale(1) brightness(0.9); opacity: 0.7; }
 .touch-btn.item.gain, .hud-items.gain { animation: pop 0.45s ease; }
 /* combo: x2 pink, x3 purple while it burns; X2 / X3 pulses while another tap would chain */
 .touch-btn.item[data-level='2'] { background: radial-gradient(circle, #ff8fc4, #ff4fa3); box-shadow: 0 5px 0 #b8306f; }
@@ -842,7 +844,7 @@ body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue
 .pips i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 .pips[data-count='1'] i:nth-child(-n + 1), .pips[data-count='2'] i:nth-child(-n + 2), .pips[data-count='3'] i,
 .item[data-count='1'] .pips i:nth-child(-n + 1), .item[data-count='2'] .pips i:nth-child(-n + 2), .item[data-count='3'] .pips i { background: #fff; }
-.touch-btn.pressed { transform: translateY(4px); box-shadow: 0 2px 0 #d69e00; filter: brightness(0.95); }
+.touch-btn.pressed { transform: translateY(4px); box-shadow: 0 2px 0 rgba(214, 158, 0, 0.55); filter: brightness(0.95); }
 
 
 @media (orientation: portrait) and (pointer: coarse) {
