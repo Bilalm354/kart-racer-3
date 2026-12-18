@@ -2,6 +2,7 @@ import { GhostRecorder, type GhostLap } from './ghost.js';
 import type { KartInput } from './kartPhysics.js';
 import { RACE_CHECKPOINTS, RaceSim, type RacerSpec } from './raceSim.js';
 import { rivalSpecs, type Difficulty } from './rivals.js';
+import { rampageRivals } from './rampage.js';
 import { placePads } from '../track/pads.js';
 import { TrackPath } from '../track/trackPath.js';
 import type { TrackDef } from '../track/tracks.js';
@@ -42,6 +43,8 @@ export const REPLAY_VERSION = 3;
 export const REPLAY_HZ = 60;
 /** Every race and time trial starts with this countdown, in seconds. */
 export const RACE_COUNTDOWN_S = 3;
+/** a Rampage run never reaches a finish line: it ends on time */
+export const RAMPAGE_LAPS = 999;
 const REPLAY_STEER_STEPS = 50;
 
 /** Round an input to what a replay can store, so live play and replay match exactly. */
@@ -130,6 +133,8 @@ export interface RunReplayOptions {
   rivals?: Difficulty;
   /** an Easy race without bots (a live room on Easy): every kart slower, soft barriers, the nudge */
   easy?: boolean;
+  /** a Rampage run (sim/rampage.ts): its CPU karts re-run too, and it ends on time, not at a finish line */
+  rampage?: boolean;
 }
 
 /**
@@ -143,13 +148,15 @@ export function runReplay(
   countdown = RACE_COUNTDOWN_S,
   maxSteps = Infinity,
   opts: RunReplayOptions = {},
-): { finished: boolean; lapTimes: number[]; totalMs: number; steps: number; ghost?: GhostLap } {
+): { finished: boolean; lapTimes: number[]; totalMs: number; steps: number; ghost?: GhostLap; score?: number } {
   const path = new TrackPath(def);
   const specs: RacerSpec[] = [{ name: 'replay', color: 0, ai: null, gridSlot: opts.grid?.slot }];
   // the same rivals game.ts puts on the grid; colours and names don't touch the sim
   if (opts.rivals) specs.push(...rivalSpecs(opts.rivals, [1, 2, 3]));
+  if (opts.rampage) specs.push(...rampageRivals([1, 2, 3]));
   const sim = new RaceSim(path, computeWalls(path), placePads(path), specs, {
-    laps: opts.laps ?? def.laps,
+    laps: opts.rampage ? RAMPAGE_LAPS : opts.laps ?? def.laps,
+    rampage: opts.rampage,
     gridSize: opts.grid?.size,
     rubberBand: opts.rivals === 'easy',
     easy: opts.rivals === 'easy' || !!opts.easy,
@@ -178,6 +185,7 @@ export function runReplay(
   const lapTimes = [...you.race.lapTimes];
   const totalMs = lapTimes.reduce((a, b) => a + b, 0);
   const finished = you.finishTime !== null;
+  if (sim.rampage) return { finished: sim.rampage.ended, lapTimes: [], totalMs: 0, steps: step, score: sim.rampage.score };
   if (rec && finished) ghost = rec.finish(totalMs, lapTimes);
   return { finished, lapTimes, totalMs, steps: step, ghost };
 }
