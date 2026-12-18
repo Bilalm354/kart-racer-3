@@ -6,6 +6,7 @@ import {
 import type { TrackPath } from './trackPath';
 import { computeWalls, type WallSegment } from './walls';
 import { placePads, type BoostPadSpot } from './pads';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { disposeObject3D } from '../render/dispose';
 
 export type { WallSegment };
@@ -23,6 +24,48 @@ export interface BuiltTrack {
 
 const WALL_THICKNESS = 1;
 const WALL_HEIGHT = 1.1;
+
+/** One stack of three tyres, a metre across, for the Scrapyard's tyre walls: open sides, a cap on top. */
+function tyreStack(): BufferGeometry {
+  const parts: BufferGeometry[] = [];
+  for (let k = 0; k < 3; k++) {
+    const t = new CylinderGeometry(0.5, 0.5, 0.32, 8, 1, true);
+    t.translate(0, 0.17 + k * 0.35, 0);
+    parts.push(t.toNonIndexed());
+  }
+  const cap = new CylinderGeometry(0.5, 0.5, 0.02, 8, 1, false);
+  cap.translate(0, 1.03, 0);
+  parts.push(cap.toNonIndexed());
+  return mergeGeometries(parts)!;
+}
+
+/** Tyre walls instead of the red and white barriers: stacks a metre apart along every wall segment, every few painted. */
+function tyreWalls(walls: WallSegment[]): InstancedMesh {
+  let count = 0;
+  for (const w of walls) count += Math.max(1, Math.round(w.length));
+  const mesh = new InstancedMesh(tyreStack(), new MeshStandardMaterial({ roughness: 0.95, flatShading: true }), count);
+  const d = new Object3D();
+  const black = new Color(0x26262b);
+  const painted = [new Color(0xff7a1a), new Color(0xf5f5f5), new Color(0xffd23f)];
+  let i = 0;
+  walls.forEach((w, wi) => {
+    const n = Math.max(1, Math.round(w.length));
+    const fx = Math.sin(w.yaw);
+    const fz = Math.cos(w.yaw);
+    for (let k = 0; k < n; k++) {
+      const along = ((k + 0.5) / n - 0.5) * w.length;
+      d.position.set(w.x + fx * along, 0, w.z + fz * along);
+      d.rotation.set(0, (wi * 7 + k) * 0.9, 0);
+      d.updateMatrix();
+      mesh.setMatrixAt(i, d.matrix);
+      mesh.setColorAt(i, (wi * 3 + k) % 9 === 0 ? painted[(wi + k) % 3]! : black);
+      i++;
+    }
+  });
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
 
 /** A flat ribbon that follows the centerline between two lateral offsets. */
 function ribbon(
@@ -194,27 +237,30 @@ export function buildTrack(path: TrackPath): BuiltTrack {
 
   // --- Barriers
   const walls = computeWalls(path);
-  const wallGeo = new BoxGeometry(WALL_THICKNESS, WALL_HEIGHT, 1);
-  wallGeo.translate(0, WALL_HEIGHT / 2, 0);
-  const wallMesh = new InstancedMesh(
-    wallGeo,
-    new MeshStandardMaterial({ roughness: 0.7, flatShading: true }),
-    walls.length,
-  );
-  const dummy = new Object3D();
-  const wallRed = new Color(0xe23d3d);
-  const wallWhite = new Color(0xf5f5f5);
-  walls.forEach((w, i) => {
-    dummy.position.set(w.x, 0, w.z);
-    dummy.rotation.set(0, w.yaw, 0);
-    dummy.scale.set(1, 1, w.length + 0.05);
-    dummy.updateMatrix();
-    wallMesh.setMatrixAt(i, dummy.matrix);
-    wallMesh.setColorAt(i, Math.floor(i / 2) % 2 ? wallRed : wallWhite);
-  });
-  wallMesh.castShadow = true;
-  wallMesh.receiveShadow = true;
-  group.add(wallMesh);
+  if (def.theme === 'scrapyard') group.add(tyreWalls(walls));
+  else {
+    const wallGeo = new BoxGeometry(WALL_THICKNESS, WALL_HEIGHT, 1);
+    wallGeo.translate(0, WALL_HEIGHT / 2, 0);
+    const wallMesh = new InstancedMesh(
+      wallGeo,
+      new MeshStandardMaterial({ roughness: 0.7, flatShading: true }),
+      walls.length,
+    );
+    const dummy = new Object3D();
+    const wallRed = new Color(0xe23d3d);
+    const wallWhite = new Color(0xf5f5f5);
+    walls.forEach((w, i) => {
+      dummy.position.set(w.x, 0, w.z);
+      dummy.rotation.set(0, w.yaw, 0);
+      dummy.scale.set(1, 1, w.length + 0.05);
+      dummy.updateMatrix();
+      wallMesh.setMatrixAt(i, dummy.matrix);
+      wallMesh.setColorAt(i, Math.floor(i / 2) % 2 ? wallRed : wallWhite);
+    });
+    wallMesh.castShadow = true;
+    wallMesh.receiveShadow = true;
+    group.add(wallMesh);
+  }
 
   // --- Start/finish line and gantry
   const startS = def.startAt * path.length;

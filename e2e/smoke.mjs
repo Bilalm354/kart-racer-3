@@ -1384,7 +1384,39 @@ async function paddockFreeDrive() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily, paddock, landscape, controls or phone) runs just that part;
+/** Rampage (docs/rampage-plan.md): ?rampage with the hunter driving (?bot), takedowns, the HUD, the results. ~2 min. */
+async function rampageRun() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await ctx.newPage();
+  const fail = (m) => errors.push(`rampage: ${m}`);
+  page.on('pageerror', (e) => fail(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') fail(m.text()); });
+  await page.goto(`${base}?test&bot&rampage`);
+  await page.waitForFunction(() => window.__game?.race?.phase === 'racing' && window.__game.world.def.id === 'scrapyard', null, { timeout: 60000 })
+    .catch(() => fail('?rampage did not start a run on the Scrapyard'));
+  if (!(await page.evaluate(() => document.body.classList.contains('rampage')))) fail('no Rampage HUD');
+  if (!(await page.isVisible('#hud-takedowns')) || (await page.isVisible('#hud-pos-wrap'))) fail('points should show where the place sits');
+  if (!/^1:[23]\d$/.test(await page.textContent('#hud-time'))) fail(`clock reads ${await page.textContent('#hud-time')}`);
+  await page.waitForFunction(() => window.__game.sim.rampage.takedowns > 0 && document.querySelector('#td-callout').textContent.includes('TAKEDOWN'), null, { timeout: 80000, polling: 50 })
+    .catch(() => fail('no takedown (or no TAKEDOWN! callout) in the first 80 s'));
+  if (!(await page.evaluate(() => document.querySelector('#track-map .wrecked')))) fail('the wrecked kart is not grey on the map');
+  await page.screenshot({ path: `${out}rampage-takedown.png` });
+  if (Number(await page.textContent('#hud-score')) < 1) fail('the HUD did not count the takedown');
+  await page.waitForSelector('#results:not(.hidden)', { timeout: 150000 }).catch(() => fail('the run never reached the results'));
+  const score = await page.evaluate(() => window.__game.sim.rampage.score);
+  if ((await page.textContent('#results-title')) !== 'Time!') fail('results title is not Time!');
+  if (!(await page.textContent('#results-total')).startsWith(`${score} point`)) fail('results do not show the score');
+  if (await page.isVisible('#submit-form')) fail('Rampage offers a board name before step 4');
+  await page.screenshot({ path: `${out}rampage-results.png` });
+  await axeScan(page, 'rampage results');
+  await page.tap('#results [data-action="menu"]');
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 5000 }).catch(() => fail('Menu did not reach the title'));
+  if (await page.evaluate(() => document.body.classList.contains('rampage') || window.__game.world.def.id === 'scrapyard')) fail('the title kept the Rampage world or HUD');
+  await browser.close();
+}
+
+// ONLY=live (or challenge, gp, daily, paddock, rampage, landscape, controls or phone) runs just that part;
 // ONLY=core runs everything but the challenge and live parts
 const only = process.env.ONLY;
 const core = !only || only === 'core';
@@ -1400,6 +1432,7 @@ if (core) {
   await phoneControls();
   await landscapeMenus();
   await paddockFreeDrive();
+  await rampageRun();
   await keyboardDrift();
   await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
   await run('desktop-tt', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1', mode: 'timetrial' });
@@ -1412,11 +1445,12 @@ if (only === 'landscape') await landscapeMenus();
 if (only === 'controls') await phoneControls();
 if (only === 'phone') await phoneDrive();
 if (only === 'paddock') await paddockFreeDrive();
+if (only === 'rampage') await rampageRun();
 if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
 }
-const liveServer = only === 'gp' || only === 'daily' || only === 'paddock' || only === 'core' ? null : await startLiveServer();
+const liveServer = only === 'gp' || only === 'daily' || only === 'paddock' || only === 'rampage' || only === 'core' ? null : await startLiveServer();
 try {
   if (!only || only === 'challenge') await challenge();
   if (!only || only === 'live') await liveRace();

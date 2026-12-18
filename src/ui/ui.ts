@@ -184,6 +184,8 @@ export class UI {
     lap: number; laps: number; raceMs: number; speedKmh: number;
     /** the time to beat: your PB total, or a challenge leader's / the creator's */
     targetMs: number | null; driftLevel: number;
+    /** shown instead of the race time (Rampage: the time left) */
+    clock?: string;
   }) {
     const set = (key: keyof typeof this.lastHud, sel: string, value: string) => {
       if (this.lastHud[key] !== value) {
@@ -193,7 +195,7 @@ export class UI {
     };
     set('lap', '#hud-lap', String(Math.min(d.lap, d.laps)));
     $('#hud-laps').textContent = String(d.laps);
-    set('time', '#hud-time', formatTime(d.raceMs));
+    set('time', '#hud-time', d.clock ?? formatTime(d.raceMs));
     set('speed', '#hud-speed', String(Math.round(d.speedKmh)));
     set('best', '#hud-best', formatTime(d.targetMs));
     if (this.lastHud.drift !== d.driftLevel) {
@@ -231,6 +233,91 @@ export class UI {
       el.textContent = '';
       el.className = '';
     }
+  }
+
+  private tdTimer = 0;
+  /** Rampage's purple callouts (TAKEDOWN!, WALL TAKEDOWN!, DOUBLE / TRIPLE TAKEDOWN!), apart from the race ones. */
+  takedownCallout(text: string, ms = 1000) {
+    const el = $('#td-callout');
+    el.textContent = text;
+    el.style.setProperty('--len', String(Math.max(text.length, 6)));
+    el.className = '';
+    void el.offsetWidth; // restart the animation
+    el.className = 'pop';
+    window.clearTimeout(this.tdTimer);
+    this.tdTimer = window.setTimeout(() => {
+      el.textContent = '';
+      el.className = '';
+    }, ms);
+  }
+
+  /** The Rampage HUD: time left instead of laps, points and chain instead of the place. */
+  setRampageHud(on: boolean) {
+    document.body.classList.toggle('rampage', on);
+    this.lastScore = -1;
+    this.lastChain = '';
+    if (!on) this.takedownCallout('', 0);
+  }
+
+  private lastScore = -1;
+  private lastChain = '';
+  /** Points (bumps when they go up) and the chain pill: x2 / x3 while another takedown would chain, faded as the window runs out. */
+  setRampage(score: number, chain: number, chainLeft: number) {
+    if (score !== this.lastScore) {
+      const up = this.lastScore >= 0 && score > this.lastScore;
+      this.lastScore = score;
+      $('#hud-score').textContent = String(score);
+      const wrap = $('#hud-takedowns');
+      wrap.classList.remove('bump');
+      if (up) {
+        void wrap.offsetWidth;
+        wrap.classList.add('bump');
+      }
+    }
+    const show = chain >= 2 && chainLeft > 0;
+    const key = show ? `${chain}:${chainLeft < 1.5}` : '';
+    if (key === this.lastChain) return;
+    this.lastChain = key;
+    const pill = $('#hud-chain');
+    pill.classList.toggle('hidden', !show);
+    pill.textContent = show ? `x${chain} CHAIN` : '';
+    pill.dataset.level = String(chain);
+    pill.classList.toggle('fading', show && chainLeft < 1.5);
+  }
+
+  /** Under 10 s left the clock goes red. */
+  setTimeLow(low: boolean) {
+    $('#hud-time').classList.toggle('low', low);
+  }
+
+  /** Rampage results: "Time!", the points, a personal best badge, how the run went. */
+  showRampageResults(r: { score: number; takedowns: number; bestChain: number; walls: number; best: number | null; newBest: boolean; trackName: string }) {
+    $('#results-title').textContent = 'Time!';
+    this.setResultsSub(`Rampage · ${r.trackName}`);
+    this.challengeFriend(false);
+    this.showSeries(null);
+    this.showGrandPrix(null);
+    this.hideBoard();
+    $('#results-podium').classList.add('hidden');
+    $('#results-standings').classList.add('hidden');
+    document.body.classList.remove('winner');
+    $('#results-total').textContent = `${r.score} ${r.score === 1 ? 'point' : 'points'}`;
+    $('#results-badge').textContent = 'New personal best!';
+    $('#results-badge').classList.toggle('hidden', !r.newBest);
+    const laps = $('#results-laps');
+    laps.innerHTML = '';
+    const lines = [
+      `${r.takedowns} ${r.takedowns === 1 ? 'kart' : 'karts'} wrecked${r.walls ? ` · ${r.walls} into walls` : ''}`,
+      r.bestChain >= 2 ? `Best chain x${r.bestChain}` : 'No chains yet: wreck the next within 5 s',
+      ...(!r.newBest && r.best !== null ? [`Your best: ${r.best}`] : []),
+    ];
+    for (const t of lines) {
+      const li = document.createElement('li');
+      li.textContent = t;
+      laps.appendChild(li);
+    }
+    this.resultButtons('Race again', false);
+    this.show('results');
   }
 
   toast(text: string, ms = 1600) {

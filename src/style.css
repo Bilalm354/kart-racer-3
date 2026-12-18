@@ -1343,3 +1343,40 @@ body.reduce-motion .beaten { animation: none; }
 @media (max-height: 500px) and (orientation: landscape) {
   .daily-board-map { width: 76px; height: 76px; }
 }
+
+/* ---------- Rampage (docs/rampage-plan.md): time left top left, points + chain where the place sits ---------- */
+.hud-timeleft-label, .hud-takedowns { display: none; }
+body.rampage .hud-lap, body.rampage #hud-pos-wrap, body.rampage #hud-gaps, body.rampage #hud-best-wrap { display: none; }
+body.rampage .hud-timeleft-label { display: block; font-size: 0.85rem; font-weight: 900; font-style: italic; letter-spacing: 0.04em; }
+body.rampage .hud-time { font-size: 2.1rem; font-style: italic; line-height: 1; }
+body.rampage .hud-time.low { color: var(--red); }
+body.rampage .hud-takedowns { display: flex; flex-direction: column; align-items: center; text-shadow: 0 3px 0 var(--ink); line-height: 1; }
+.hud-takedowns b { font-size: 2.8rem; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
+.hud-takedowns .label { font-size: 0.7rem; font-weight: 900; font-style: italic; letter-spacing: 0.06em; margin-top: 2px; }
+.hud-takedowns.bump b { animation: pop 0.45s ease; color: var(--sun); }
+.chain-pill { margin-top: 4px; padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 900; font-style: italic; text-shadow: none; color: #fff; border: 2px solid var(--ink); background: #ff4fa3; }
+.chain-pill[data-level='3'] { background: #8a4dff; }
+.chain-pill.fading { opacity: 0.55; }
+@media (orientation: portrait) {
+  #hud .hud-takedowns { grid-area: 2 / 2; justify-self: center; }
+}
+@media (max-width: 600px) {
+  body.rampage .hud-time { font-size: 1.7rem; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-takedowns b { font-size: 2.2rem; }
+}
+/* Rampage callouts: TAKEDOWN!, WALL TAKEDOWN!, DOUBLE / TRIPLE TAKEDOWN! in purple, sized like the race callouts,
+   below them (a boost callout often shows at the same moment) */
+#td-callout {
+  position: absolute; top: 46%; left: 0; right: 0; text-align: center; pointer-events: none; z-index: 12;
+  font-size: min(clamp(36px, min(11vw, 15vh), 110px), calc(90vw / (var(--len, 8) * 0.64)));
+  white-space: nowrap; font-weight: 900; font-style: italic; color: #b57bff; opacity: 0;
+  -webkit-text-stroke: 2px #4a1f9a;
+  text-shadow: 0 6px 0 var(--ink), 0 12px 30px rgba(0, 0, 0, 0.3);
+}
+#td-callout.pop { animation: callout 1s ease forwards; }
+@media (max-height: 500px) and (orientation: landscape) {
+  #td-callout { top: 36%; }
+}
+body.reduce-motion #td-callout.pop { animation: callout-fade 1s linear forwards !important; }
