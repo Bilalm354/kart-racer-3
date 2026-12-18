@@ -926,6 +926,13 @@ body.is-touch #hint { display: none !important; }
   .mode-card b { font-size: 1rem; }
   .mode-card span { font-size: 0.78rem; }
 }
+/* very short ones (iPhone SE on its side): the cards keep only their names, for breathing room. The Daily card keeps
+   its line: it carries your best today, and its map sets the card's height anyway. */
+@media (max-height: 380px) and (orientation: landscape) {
+  .mode-card:not(.daily-card) > span { display: none; }
+  .mode-cards { gap: 8px; }
+  .mode-card { padding: 8px 14px; }
+}
 @media (max-width: 600px) {
   .hud-lap { font-size: 1.7rem; }
   .hud-time { font-size: 1.15rem; }
