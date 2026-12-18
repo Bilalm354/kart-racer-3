@@ -616,6 +616,20 @@ async function phoneControls() {
   await browser.close();
 }
 
+/** The title on a phone on its side: logo, every card, the links and the corner buttons all inside the screen. */
+async function titleFits(page, label) {
+  await page.waitForTimeout(250);
+  const off = await page.evaluate(() => {
+    const els = ['.logo', '.tagline', '.title-main', '.mode-card', '.title-links .link-btn:not(.hidden)', '.title-corner .icon-btn', '.credit'];
+    return els.flatMap((sel) => [...document.querySelectorAll(`#title ${sel}`)].filter((el) => el.offsetParent).map((el) => {
+      const r = el.getBoundingClientRect();
+      const out = Math.max(-r.top, -r.left, r.bottom - innerHeight, r.right - innerWidth);
+      return out > 1 ? `${sel} by ${Math.round(out)}px` : null;
+    })).filter(Boolean);
+  });
+  if (off.length) errors.push(`landscape: the title runs off screen on an ${label} on its side: ${off.join(', ')}`);
+}
+
 /** A phone on its side: every setup step, the Garage, Settings and the online home fit without scrolling; callouts stay on one line. */
 async function landscapeMenus() {
   const browser = await chromium.launch({ args: GL_ARGS });
@@ -624,6 +638,7 @@ async function landscapeMenus() {
   page.on('pageerror', (e) => errors.push(`landscape: ${e.message}`));
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)');
+  await titleFits(page, 'iPhone 13');
   const fits = async (label, sel) => {
     await page.waitForTimeout(250);
     const r = await page.evaluate((sel) => {
@@ -667,6 +682,8 @@ async function landscapeMenus() {
   const sp = await se.newPage();
   await sp.goto(`${base}?test`);
   await sp.waitForSelector('#title:not(.hidden)');
+  await titleFits(sp, 'iPhone SE');
+  await sp.screenshot({ path: `${out}landscape-se-title.png` });
   await sp.tap('#title [data-action="settings"]');
   await sp.waitForTimeout(250);
   const over = await sp.evaluate(() => { const p = document.querySelector('#settings .panel'); return p.scrollHeight - p.clientHeight; });
