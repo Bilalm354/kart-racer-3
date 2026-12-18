@@ -66,6 +66,8 @@ export interface Settings {
   played: boolean;
   /** the first-race "Hold DRIFT + steer" tip was shown (or wasn't needed) */
   driftTip: boolean;
+  /** fired an X2 combo once: the "2 boosts! Tap twice fast" tips stop showing */
+  comboDone: boolean;
   /** undefined = follow the system's reduced-motion setting */
   reduceMotion?: boolean;
 }
@@ -91,6 +93,7 @@ const DEFAULT_SETTINGS: Settings = {
   trialKind: 'single',
   played: false,
   driftTip: false,
+  comboDone: false,
 };
 
 export function loadSettings(): Settings {
