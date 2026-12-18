@@ -68,6 +68,8 @@ export interface Settings {
   driftTip: boolean;
   /** fired an X2 combo once: the "2 boosts! Tap twice fast" tips stop showing */
   comboDone: boolean;
+  /** the first Rampage's "Ram karts into the walls" tip was shown */
+  rampageTip: boolean;
   /** undefined = follow the system's reduced-motion setting */
   reduceMotion?: boolean;
 }
@@ -94,6 +96,7 @@ const DEFAULT_SETTINGS: Settings = {
   played: false,
   driftTip: false,
   comboDone: false,
+  rampageTip: false,
 };
 
 export function loadSettings(): Settings {

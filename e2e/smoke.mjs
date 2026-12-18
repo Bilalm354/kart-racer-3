@@ -653,6 +653,7 @@ async function landscapeMenus() {
   await page.tap('#title [data-action="settings"]'); await fits('Settings', '#settings'); await close();
   await page.tap('#title [data-action="garage"]'); await fits('Garage', '#garage'); await close();
   await page.tap('#title [data-action="live-open"]'); await fits('online home', '#live'); await close();
+  await page.tap('#title [data-action="rampage"]'); await fits('Rampage board', '#setup'); await close();
   await page.waitForTimeout(250);
   await openSetupTracks(page, 'trial', true);
   await fits('track step (Time Trial)', '#setup');
@@ -1405,7 +1406,7 @@ async function paddockFreeDrive() {
   await browser.close();
 }
 
-/** Rampage (docs/rampage-plan.md): ?rampage with the hunter driving (?bot), takedowns, the HUD, the results. ~2 min. */
+/** Rampage (docs/rampage-plan.md): the title card, its board step, then the hunter driving (?bot): the tip, takedowns, the HUD, the results. ~2 min. */
 async function rampageRun() {
   const browser = await chromium.launch({ args: GL_ARGS });
   const ctx = await browser.newContext({ ...devices['iPhone 13'] });
@@ -1413,9 +1414,25 @@ async function rampageRun() {
   const fail = (m) => errors.push(`rampage: ${m}`);
   page.on('pageerror', (e) => fail(e.message));
   page.on('console', (m) => { if (m.type() === 'error') fail(m.text()); });
-  await page.goto(`${base}?test&bot&rampage`);
+  // ?rampage (no ?bot) opens the Rampage board
+  await page.goto(`${base}?test&rampage`);
+  await page.waitForSelector('#setup [data-step="rampage"]:not(.hidden)', { timeout: 60000 }).catch(() => fail('?rampage did not open the Rampage board'));
+  // the title card: straight to the board step, then Play
+  await page.goto(`${base}?test&bot`);
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 60000 });
+  await page.tap('#title [data-action="rampage"]');
+  await page.waitForSelector('#setup [data-step="rampage"]:not(.hidden)', { timeout: 5000 }).catch(() => fail('the Rampage card did not open its board step'));
+  const facts = await page.textContent('#rampage-facts');
+  if (!/^Scrapyard · \d+ m · 3 pinch points · 8 CPU karts to wreck$/.test(facts)) fail(`facts read "${facts}"`);
+  if (!(await page.isVisible('#rampage-map svg'))) fail('no Scrapyard map on the board step');
+  if ((await page.textContent('#rampage-best')) !== 'no run yet') fail('a first visit should have no best');
+  await page.screenshot({ path: `${out}rampage-board.png` });
+  await axeScan(page, 'rampage board');
+  await page.tap(GO);
   await page.waitForFunction(() => window.__game?.race?.phase === 'racing' && window.__game.world.def.id === 'scrapyard', null, { timeout: 60000 })
-    .catch(() => fail('?rampage did not start a run on the Scrapyard'));
+    .catch(() => fail('Play did not start a run on the Scrapyard'));
+  if ((await page.textContent('#drift-tip')) !== 'Ram karts into the walls' || !(await page.isVisible('#drift-tip'))) fail('no first-run tip after GO');
+  await page.waitForFunction(() => document.querySelector('#drift-tip').classList.contains('hidden'), null, { timeout: 10000 }).catch(() => fail('the first-run tip stayed up past 5 s'));
   if (!(await page.evaluate(() => document.body.classList.contains('rampage')))) fail('no Rampage HUD');
   if (!(await page.isVisible('#hud-takedowns')) || (await page.isVisible('#hud-pos-wrap'))) fail('points should show where the place sits');
   if (!/^1:[23]\d$/.test(await page.textContent('#hud-time'))) fail(`clock reads ${await page.textContent('#hud-time')}`);
@@ -1434,6 +1451,9 @@ async function rampageRun() {
   await page.tap('#results [data-action="menu"]');
   await page.waitForSelector('#title:not(.hidden)', { timeout: 5000 }).catch(() => fail('Menu did not reach the title'));
   if (await page.evaluate(() => document.body.classList.contains('rampage') || window.__game.world.def.id === 'scrapyard')) fail('the title kept the Rampage world or HUD');
+  await page.tap('#title [data-action="rampage"]');
+  await page.waitForSelector('#setup [data-step="rampage"]:not(.hidden)');
+  if (score > 0 && (await page.textContent('#rampage-best')) !== `${score} point${score === 1 ? '' : 's'}`) fail(`the board step's best reads "${await page.textContent('#rampage-best')}" after ${score}`);
   await browser.close();
 }
 

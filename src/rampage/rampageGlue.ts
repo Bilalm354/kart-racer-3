@@ -3,6 +3,7 @@ import type { KartModel } from '../render/kartModel';
 import { load, save } from '../services/storage';
 import type { KartState } from '../sim/kartPhysics';
 import { rampageSteps } from '../sim/rampage';
+import { RAMPAGE_RULES } from '../shared/trackRules';
 import type { Racer, RaceSim, SimEvent } from '../sim/raceSim';
 import { chainLeft, clockText, RAMPAGE_VIEW, takedownText, timeScale, tumble } from './rampageView';
 
@@ -23,6 +24,9 @@ export interface RampageHost {
   /** the HUD: points, chain level and how long it can still chain, the clock */
   hud(score: number, chain: number, chainLeft: number, clock: string, low: boolean): void;
 }
+
+/** Where this ruleset's local best lives (the Scrapyard is Rampage's only track). */
+export const rampageBestKey = (trackId = 'scrapyard'): string => `pb:rampage:${trackId}:${RAMPAGE_RULES[trackId]?.ruleset ?? 'dev'}`;
 
 /** What a run left behind, for the results. */
 export interface RampageRun {

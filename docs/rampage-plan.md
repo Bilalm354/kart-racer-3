@@ -70,7 +70,7 @@ A Rampage-only track (`track/scrapyard.ts`), not in `TRACKS`, so it has no 3-lap
 0. **Mockups** for the owner: title with five cards, a plan view of the Scrapyard layout, the rampage HUD mid-chain on a phone (upright + on its side), results. Get an OK before building (title is a locked look).
 1. Track: Scrapyard layout, pinch walls, track tests, `track-lab` plan. Then sim: `sim/rampage.ts`, takedown detection, wrecks, respawn, chain, ruleset, tests. A `scripts/rampage-lab.ts` that prints takedowns per track for the aggressive bot, to tune speeds. **Built** (see "Step 1 as built").
 2. Game: Scrapyard theme (scenery, palette, music), mode, glue, slow-mo, wreck look, HUD, callouts, results (local best only). **Built** (see "Step 2 as built").
-3. Menus: title card, board step, tip.
+3. Menus: title card, board step, tip. **Built** (see "Step 3 as built").
 4. Board: migration, API, verify, BoardFlow, share.
 5. AGENTS.md + README + DESIGN.md (new card, HUD, callouts).
 
@@ -89,6 +89,14 @@ A Rampage-only track (`track/scrapyard.ts`), not in `TRACKS`, so it has no 3-lap
 - **Callouts:** `#td-callout`, purple, sits lower than the race callouts so a DOUBLE BOOST! at the same moment doesn't cover it.
 - **Results:** Race again, Menu, Garage. No Share or board yet (step 4).
 - e2e: `ONLY=rampage` (in core too): a `?bot&rampage` phone run, a takedown with its callout and grey map dot, results "Time!" with the score, axe, back to the title.
+
+## Step 3 as built (18 Dec 2026)
+
+- **Title:** layout A. Daily full width, then Quick race / Time Trial / Rampage / Play a friend in a 2x2 grid (`.mode-cards` is a grid), shorter lines, Rampage rust orange (`.rampage-card`, #ef7d3c). Narrow upright phones (≤ 380 px wide) get a wider, tighter grid so an SE fits. Locked-look snapshot updated with the owner's OK.
+- **Board step:** setup's `rampage` step, the only step (`SetupFlow.openRampage`, Back closes): note "Wreck as many karts as you can in 90 s.", Scrapyard map, "Scrapyard · 1090 m · 3 pinch points · 8 CPU karts to wreck" (`rampageFacts`), "Your best: N points" (`pointsText`, `rampageBestKey()`), Garage chip, Play. Step 4 adds the top 10 under the best.
+- **Tip:** "Ram karts into the walls" in `#drift-tip` (no button pulse) for 5 s after GO, first run only (`Settings.rampageTip`, `RAMPAGE_TIP`).
+- **`?rampage`** is a deep link to the board step; `?bot&rampage` still starts a run straight away (e2e, promo).
+- e2e `ONLY=rampage`: `?rampage` opens the board, title card → board (facts, map, no best, axe) → Play → tip shows then hides → the run → back on the board the best is the score. `landscapeMenus` checks the board step fits.
 
 ## Later ideas
 

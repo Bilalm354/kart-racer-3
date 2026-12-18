@@ -4,7 +4,7 @@ import type { Input, SteerMode } from '../core/input';
 import type { LiveRaceGlue } from '../liveRace';
 import { kartCss, type KartLook, type Livery } from '../render/kartModel';
 import { cleanName } from '../services/leaderboard';
-import { saveSettings, type Settings } from '../services/storage';
+import { load, saveSettings, type Settings } from '../services/storage';
 import type { GrandPrix } from '../sim/grandPrix';
 import type { Difficulty } from '../sim/rivals';
 import type { TrialSeries } from '../sim/trialSeries';
@@ -19,7 +19,11 @@ import { bindInstall } from './install';
 import { LiveFlow, type LiveRaceStart } from './liveFlow';
 import { SetupFlow } from './setupFlow';
 import type { DailyFlow } from './dailyFlow';
-import { $, type UI, wireRadioGroup } from './ui';
+import { $, miniMap, type UI, wireRadioGroup } from './ui';
+import { rampageBestKey } from '../rampage/rampageGlue';
+import { pointsText, rampageFacts } from '../rampage/rampageView';
+import { SCRAPYARD, scrapyardPinches } from '../track/scrapyard';
+import { TrackPath } from '../track/trackPath';
 
 /** What the player is doing in a race (GameMode in game.ts). */
 export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice' | 'rampage';
@@ -133,6 +137,13 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
       host.daily.renderBoard(host.trackId());
       void board.showBoard();
     },
+    showRampage: () => {
+      const path = new TrackPath(SCRAPYARD, 6);
+      $('#rampage-map').innerHTML = miniMap(SCRAPYARD, true);
+      $('#rampage-facts').textContent = rampageFacts(SCRAPYARD.name, path.length, scrapyardPinches(path).length);
+      $('#rampage-best').textContent = pointsText(load<number | null>(rampageBestKey(), null));
+    },
+    startRampage: () => host.startRace('rampage'),
     start: (mode, kind) => {
       if (kind === 'all') {
         if (mode === 'race') host.startGrandPrix();
@@ -147,6 +158,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-action="quick"]', () => f.setup.openQuick());
   on('[data-action="trial"]', () => f.setup.openTrial());
   on('[data-action="daily"]', () => f.setup.openDaily(todayUtc()));
+  on('[data-action="rampage"]', () => f.setup.openRampage());
   on('#setup [data-action="go"]', () => f.setup.go());
   on('#setup [data-action="next"]', () => f.setup.next());
   on('#setup [data-action="back"]', () => f.setup.back());

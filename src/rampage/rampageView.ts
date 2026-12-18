@@ -73,3 +73,16 @@ export function chainLeft(chain: number, lastAt: number, now: number): number {
   if (chain < 1) return 0;
   return Math.max(0, RAMPAGE.chainWindow - (now - lastAt));
 }
+
+/** The Rampage step's facts line: "Scrapyard · 1090 m · 3 pinch points · 8 CPU karts to wreck". */
+export function rampageFacts(name: string, length: number, pinches: number): string {
+  return `${name} · ${Math.round(length)} m · ${pinches} pinch point${pinches === 1 ? '' : 's'} · ${RAMPAGE.rivals} CPU karts to wreck`;
+}
+
+/** "31 points", "1 point", or "no run yet". */
+export function pointsText(best: number | null): string {
+  return best === null ? 'no run yet' : `${best} point${best === 1 ? '' : 's'}`;
+}
+
+/** The first-run tip over the kart, for the first seconds after GO. */
+export const RAMPAGE_TIP = { text: 'Ram karts into the walls', seconds: 5 } as const;
