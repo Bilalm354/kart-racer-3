@@ -746,7 +746,7 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
 }
 .touch-buttons { position: absolute; inset: 0; pointer-events: none; }
 .touch-col { display: contents; }
-/* DRIFT in the corner, BOOST on the thumb's arc left of it, LOOK BACK above BOOST, BRAKE in the nearest free spot */
+/* placed by ui/touchLayout.ts: upright two arcs (stick over LOOK BACK, DRIFT over BOOST), on its side BOOST in the corner with DRIFT on its arc */
 .touch-btn {
   --size: var(--drift-size, 104px);
   position: absolute;
@@ -794,6 +794,8 @@ body.reduce-motion .touch-btn.drift-cue { animation: none; outline: 4px solid #f
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
 }
 .touch-btn.item {
+  /* over DRIFT, so its TAP! bubble is never hidden behind it */
+  z-index: 1;
   --size: var(--boost-size, 84px);
   left: var(--boost-x, calc(100% - 220px));
   top: var(--boost-y, calc(100% - 240px));
