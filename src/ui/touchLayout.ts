@@ -4,7 +4,7 @@
  *
  * Sizes scale with the screen's short side. DRIFT sits in the bottom-right corner, BOOST on
  * the arc a right thumb sweeps around it, and the optional BRAKE in the nearest free spot.
- * Upright the stick on the left is DRIFT's size, as far from its edge, with a small LOOK BACK
+ * Upright the stick on the left (bigger than DRIFT where it fits) is as far from its edge, with a small LOOK BACK
  * straight under it (bottoms lined up with DRIFT's); BOOST sits above DRIFT. On its side BOOST sits left of DRIFT
  * (raised just enough to clear the stick and the speedometer) with LOOK BACK above it.
  * No button ever overlaps the stick, and the steering zone stops short of the right-hand
@@ -35,18 +35,49 @@ export const SPEEDO_HALF = 90;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
+/**
+ * The stick is the biggest control: it starts large and shrinks (2 px at a time) until everything
+ * fits clear of the other buttons and the HUD, never below the old size (DRIFT's, upright).
+ */
 export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): TouchLayout {
+  const s = w > h ? h : Math.min(w, h * 0.62);
+  const land = w > h;
+  const big = (land ? clamp(s * 0.56, 170, 240) : clamp(s * 0.46, 130, 190)) / 2;
+  const small = (land ? clamp(s * 0.46, 140, 200) : clamp(s * 0.35, 104, 150)) / 2;
+  for (let r = big; r > small; r -= 1) {
+    const l = layoutWith(w, h, safe, r);
+    if (layoutOk(l, w, h, safe)) return l;
+  }
+  return layoutWith(w, h, safe, small);
+}
+
+/** Every control on screen, clear of the HUD and of each other; upright LOOK BACK stays under the stick. */
+function layoutOk(l: TouchLayout, w: number, h: number, safe: Insets) {
+  const all = [l.stick, l.drift, l.boost, l.look, l.brake];
+  const hud = hudAreas(w, h, safe);
+  for (let i = 0; i < all.length; i++) {
+    const c = all[i]!;
+    if (c.x - c.r < safe.left || c.x + c.r > w - safe.right || c.y - c.r < 0 || c.y + c.r > h - safe.bottom) return false;
+    if (hud.some((r) => hits(c, r))) return false;
+    for (let j = i + 1; j < all.length; j++) {
+      const o = all[j]!;
+      if (Math.hypot(c.x - o.x, c.y - o.y) < c.r + o.r + TOUCH_GAP - 0.01) return false;
+    }
+  }
+  if (l.zone.top > l.stick.y - l.stick.r) return false;
+  return w > h || l.look.x < l.stick.x + l.stick.r / 2;
+}
+
+function layoutWith(w: number, h: number, safe: Insets, stick: number): TouchLayout {
   // short upright screens (an SE in Safari) scale by height too, so the arc still fits
   const s = w > h ? h : Math.min(w, h * 0.62);
   const land = w > h;
-  // upright, the stick and DRIFT are one size, mirrored
-  const pad = clamp(s * 0.35, 104, 150) / 2;
+    const pad = clamp(s * 0.35, 104, 150) / 2;
   const drift = land ? clamp(s * 0.34, 96, 150) / 2 : pad;
   const boost = clamp(s * (land ? 0.28 : 0.26), 80, 124) / 2;
   const look = clamp(s * (land ? 0.17 : 0.16), 54, 76) / 2;
   // small: on by default now, so it mustn't crowd the right thumb
   const brake = clamp(s * 0.17, 58, 76) / 2;
-  const stick = land ? clamp(s * 0.46, 140, 200) / 2 : pad;
   const m = Math.round(s * 0.05) + 4;
 
   const zoneTop = h * 0.3;
@@ -111,7 +142,7 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
   let brakeC: Circle = { x: driftC.x, y: driftC.y - drift - TOUCH_GAP - brake, r: brake };
   let best = Infinity;
   for (let y = brake; y <= h - brake; y += 4)
-    for (let x = w / 2; x <= w - brake; x += 4) {
+    for (let x = w * 0.4; x <= w - brake; x += 4) {
       const c = { x, y, r: brake };
       const d = Math.hypot(x - driftC.x, y - driftC.y);
       if (d < best && fits(c) && [driftC, boostC, lookC, stickC].every((o) => apart(c, o))) {

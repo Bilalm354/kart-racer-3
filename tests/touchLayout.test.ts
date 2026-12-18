@@ -47,10 +47,10 @@ describe('touch layout', () => {
         expect(l.boost.x).toBeLessThan(l.drift.x);
         expect(l.look.y).toBeLessThan(l.boost.y);
       } else {
-        // upright: stick and DRIFT one size, equally far from their edges, BOOST above DRIFT, a small
-        // LOOK BACK straight under the stick, its bottom level with DRIFT's
-        expect(l.stick.r).toBe(l.drift.r);
-        expect(Math.abs(l.stick.x - s.left - (w - s.right - l.drift.x))).toBeLessThan(1);
+        // upright: the stick at least DRIFT's size, both equally far from their edges, BOOST above DRIFT, a
+        // small LOOK BACK straight under the stick, its bottom level with DRIFT's
+        expect(l.stick.r).toBeGreaterThanOrEqual(l.drift.r);
+        expect(Math.abs(l.stick.x - l.stick.r - s.left - (w - s.right - l.drift.x - l.drift.r))).toBeLessThan(1);
         expect(l.boost.y).toBeLessThan(l.drift.y - l.drift.r);
         expect(l.boost.x).toBeGreaterThan(w / 2);
         expect(l.look.y).toBeGreaterThan(l.stick.y);
@@ -68,6 +68,20 @@ describe('touch layout', () => {
       expect(l.zone.top).toBeLessThanOrEqual(l.stick.y - l.stick.r);
     });
   }
+
+  it('the stick is the biggest control', () => {
+    for (const { w, h, safe } of cases) {
+      const l = touchLayout(w, h, safe);
+      expect(l.stick.r).toBeGreaterThanOrEqual(Math.max(l.drift.r, l.boost.r, l.look.r, l.brake.r));
+    }
+    // and clearly bigger than DRIFT in the browser on every phone, either way up
+    for (const [, w, h, lw, lh] of PHONES) {
+      for (const [a, b] of [[w, h], [lw, lh]] as const) {
+        const l = touchLayout(a, b);
+        expect(l.stick.r, `${a}x${b}`).toBeGreaterThan(l.drift.r * 1.1);
+      }
+    }
+  });
 
   it('grows with the phone', () => {
     expect(touchLayout(430, 739).drift.r).toBeGreaterThan(touchLayout(360, 780).drift.r);
