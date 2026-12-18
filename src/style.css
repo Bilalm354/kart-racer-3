@@ -227,8 +227,9 @@ body.winner #results .panel { animation: pop 0.5s ease; }
   .title-main { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(31, 42, 68, 0.4); }
 }
 .menu-row .btn { white-space: nowrap; }
-/* three big mode cards: what each mode is, in one line */
-.mode-cards { display: flex; flex-direction: column; gap: 12px; width: min(380px, 84vw); }
+/* the mode cards, what each mode is in one line: Daily full width on top, the other four in a 2x2 grid */
+.mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: min(380px, 84vw); }
+.mode-cards .daily-card { grid-column: 1 / -1; }
 .mode-card {
   position: relative;
   display: flex;
@@ -249,6 +250,17 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .mode-card span { font-size: 0.9rem; font-weight: 700; color: var(--ink-2); line-height: 1.25; }
 .mode-card.primary { background: var(--sun); box-shadow: 0 5px 0 #d69e00, 0 10px 20px rgba(0, 0, 0, 0.15); }
 .mode-card.primary span { color: var(--ink); }
+/* Rampage: rust orange, the Scrapyard's colour */
+.mode-card.rampage-card { background: #ef7d3c; box-shadow: 0 5px 0 #b4521c, 0 10px 20px rgba(0, 0, 0, 0.15); }
+.mode-card.rampage-card span { color: var(--ink); }
+.mode-card.rampage-card:active { box-shadow: 0 1px 0 #b4521c; }
+/* narrow upright phones (an SE): a wider, tighter 2x2 so the title still fits */
+@media (orientation: portrait) and (max-width: 380px) {
+  .mode-cards { width: 92vw; gap: 10px; }
+  .mode-card:not(.daily-card) { padding: 10px 12px; }
+  .mode-card:not(.daily-card) b { font-size: 1.15rem; }
+  .mode-card:not(.daily-card) span { font-size: 0.8rem; }
+}
 .mode-card:hover { transform: translateY(-2px); }
 .mode-card:active { transform: translateY(4px); box-shadow: 0 1px 0 #c9cfdb; }
 .mode-card:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
@@ -303,6 +315,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #setup .setup-garage svg { width: 38px; height: 30px; }
 #setup .setup-garage:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 #setup h2 { padding: 0 64px; }
+@media (max-width: 380px) { #setup h2 { font-size: 1.6rem; padding: 0 56px; } }
 .title-head { display: flex; flex-direction: column; align-items: center; }
 /* Play stays in reach while the panel scrolls on small screens */
 .setup-buttons { position: sticky; bottom: 0; z-index: 1; padding: 10px 0 6px; background: var(--paper); }
@@ -1209,6 +1222,8 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 .daily-board-map { flex: none; width: 120px; height: 120px; }
 .daily-board-map svg { width: 100%; height: 100%; display: block; }
 .daily-facts { margin: 0; font-weight: 700; opacity: 0.8; font-size: 0.92rem; text-align: left; }
+/* the Rampage step's facts wrap short, clear of the Kart chip in the corner */
+.rampage-board .daily-facts { max-width: 15em; }
 
 /* title: someone beat your daily time (ui/rivalAlert.ts) */
 .beaten { position: relative; margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; background: var(--sun); color: var(--ink); text-align: left; animation: pop 0.4s ease; }

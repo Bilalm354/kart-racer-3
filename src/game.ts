@@ -55,7 +55,8 @@ import { takeCreatorParam } from './services/creator';
 import type { LiveFlow, LiveRaceStart } from './ui/liveFlow';
 import { LIVE_LAPS, LIVE_PLAYERS } from './shared/liveProtocol';
 import { PaddockGlue, SPLASH_COLORS } from './paddock/paddockGlue';
-import { RampageGlue } from './rampage/rampageGlue';
+import { RampageGlue, rampageBestKey } from './rampage/rampageGlue';
+import { RAMPAGE_TIP } from './rampage/rampageView';
 import { rampageRivals } from './sim/rampage';
 import { huntInput } from './sim/rampageHunter';
 import { RAMPAGE_LAPS } from './sim/replay';
@@ -289,7 +290,7 @@ export class Game {
         this.ui.setTimeLow(low);
         this.rampageClock = clock;
       },
-    }, () => `pb:rampage:${this.world.def.id}:${this.world.ruleset}`);
+    }, () => rampageBestKey(this.world.def.id));
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -588,8 +589,14 @@ export class Game {
       history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
       if (isOpenDaily(dailyId(day))) this.setup.openDaily(day);
     }
-    // Rampage until its title card lands (step 3 of docs/rampage-plan.md): ?rampage
-    if (params.has('rampage')) this.startRampage();
+    // a Rampage link: ?rampage opens its board (with ?bot it starts straight away, for e2e and the promo)
+    if (params.has('rampage')) {
+      params.delete('rampage');
+      const q = params.toString();
+      history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
+      if (BOT) this.startRampage();
+      else this.setup.openRampage();
+    }
     // a live race invite: ?r=KQXT
     const room = normalizeCode(params.get('r'));
     if (room) {
@@ -614,7 +621,7 @@ export class Game {
     this.startRace('timetrial');
   }
 
-  /** A Rampage on the Scrapyard (docs/rampage-plan.md). The title card comes in step 3; until then ?rampage opens one. */
+  /** A Rampage on the Scrapyard (docs/rampage-plan.md): the title's Rampage card, then Play. */
   startRampage() {
     this.startRace('rampage');
   }
@@ -935,6 +942,16 @@ export class Game {
     if (stuck) {
       const tip = stuckTip(this.input.touchActive);
       this.ui.setDriftTip(tip.text, tip.cue, true);
+      return;
+    }
+    // the first Rampage: how to score, over the kart for the first seconds after GO
+    const run = this.gameMode === 'rampage' && this.screen === 'race' && !this.settings.rampageTip ? this.sim.rampage : undefined;
+    if (run && p.race.phase === 'racing' && run.steps >= RAMPAGE_TIP.seconds / STEP) {
+      this.settings.rampageTip = true;
+      saveSettings(this.settings);
+    }
+    if (run && !this.paused && p.race.phase === 'racing' && !this.settings.rampageTip) {
+      this.ui.setDriftTip(RAMPAGE_TIP.text, null);
       return;
     }
     this.ui.setDriftTip(on && this.driftTip.showing ? driftTipText(this.input.touchActive) : null);

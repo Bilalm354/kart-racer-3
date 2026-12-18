@@ -5,7 +5,7 @@ How Kart Racer 3 looks and feels. The owner loves the current design: **match it
 ## Feel
 
 - **Playful, chunky, toy-like.** Bright sky, sun-yellow, deep navy ink. Heavy rounded type, italic for anything shouted (logo, headings, mode names, place).
-- **Calm menus over a busy world.** The 3D scene (an attract race) is always behind. Menus sit in one panel, never scattered over the scene. The title has four mode cards (Daily, Quick race, Time Trial, Online) and nothing else.
+- **Calm menus over a busy world.** The 3D scene (an attract race) is always behind. Menus sit in one panel, never scattered over the scene. The title has five mode cards (Daily full width, then Quick race, Time Trial, Rampage, Play a friend in a 2x2 grid) and nothing else.
 - **One choice per screen.** One decision each, the primary button at the bottom.
 - **One panel size.** Every centred panel (setup, results, pause, settings, how to play, challenge, online, Garage) is setup's size: `width: min(480px, 100%)`, `min-height: min(720px, 100dvh - 32px)`, buttons pinned at the bottom, so they're always in the same thumb spot. Only short landscape screens (phones on their side, `max-height: 500px`) get wider two-column layouts (kart beside its controls, all four tracks in one row, Settings in two columns), sized to fit an iPhone 13 on its side without scrolling (e2e checks it).
 - **Buttons stack vertically.** Never side by side in a centred panel, except on a phone on its side: one full-width column, the yellow primary on top (CSS `order`), Back / Menu below (landscape phones: one row, Back left, the yellow one right), small extras (Garage, Change name) as a link under the stack. Setup's last step has the Garage as a kart icon in the panel's top-right corner instead: the kart is never a step on the way to a race. Name and code forms stack too (field above its button).
@@ -29,7 +29,7 @@ Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything o
 ## Components
 
 - **Buttons (`.btn`)**: full width in a panel's stack (see Feel), white, radius 16, weight 900, a solid offset shadow (`0 5px 0 #c9cfdb`) so they look pressable. Hover lifts 2 px, active presses down 4 px and drops the shadow. **Primary** is `--sun` with a `#d69e00` shadow; one primary per screen.
-- **Mode cards**: big white cards, italic name plus one plain line saying what it is.
+- **Mode cards**: big white cards (Daily yellow, Rampage rust orange), italic name plus one plain line saying what it is.
 - **Chips (`.chip`)**: pill, translucent ink with a white border; selected = sun fill with ink text and a filled dot.
 - **Icon buttons**: 44 px square, radius 14, translucent ink, white stroked SVG (2.6 px, round caps).
 - **Panels (`.panel`)**: paper, ink text, radius 24, centered, italic 2 rem heading. Modals blur what's behind (`.modal`).

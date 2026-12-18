@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RAMPAGE, rampageSteps } from '../src/sim/rampage';
-import { chainLeft, clockText, RAMPAGE_VIEW, takedownText, timeScale, tumble } from '../src/rampage/rampageView';
+import { chainLeft, clockText, pointsText, RAMPAGE_VIEW, rampageFacts, takedownText, timeScale, tumble } from '../src/rampage/rampageView';
 
 describe('Rampage look (render side only)', () => {
   it('slow-mo runs the sim at a fraction of the wall rate, never with reduced motion', () => {
@@ -42,5 +42,14 @@ describe('Rampage look (render side only)', () => {
     expect(chainLeft(0, -1e9, 10)).toBe(0);
     expect(chainLeft(2, 10, 11)).toBeCloseTo(RAMPAGE.chainWindow - 1);
     expect(chainLeft(2, 10, 10 + RAMPAGE.chainWindow + 1)).toBe(0);
+  });
+});
+
+describe('Rampage step words', () => {
+  it('facts line and best', () => {
+    expect(rampageFacts('Scrapyard', 1090.4, 3)).toBe('Scrapyard · 1090 m · 3 pinch points · 8 CPU karts to wreck');
+    expect(pointsText(null)).toBe('no run yet');
+    expect(pointsText(1)).toBe('1 point');
+    expect(pointsText(31)).toBe('31 points');
   });
 });

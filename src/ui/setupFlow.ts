@@ -8,8 +8,8 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 export type SetupMode = 'race' | 'timetrial';
 /** Quick race: one race or a Grand Prix. Time Trial: one track or all of them back to back. */
 export type SetupKind = 'single' | 'all';
-/** track: the 2x2 grid and tiles; difficulty: Quick race's last step; board: Time Trial's last step. */
-export type SetupStep = 'track' | 'difficulty' | 'board';
+/** track: the 2x2 grid and tiles; difficulty: Quick race's last step; board: Time Trial's last step; rampage: the Rampage card's only step. */
+export type SetupStep = 'track' | 'difficulty' | 'board' | 'rampage';
 /** What's selected on the track step: the highlighted track, Grand Prix / All tracks, a track drawn later, or a day's daily. */
 export type SetupChoice = 'track' | 'all' | 'random' | 'daily';
 
@@ -25,7 +25,10 @@ export interface SetupHost {
   setKind(mode: SetupMode, kind: SetupKind): void;
   /** fill the setup screen's board for the selected track */
   showBoard(): void;
+  /** fill the Rampage step (Scrapyard map, facts, your best) */
+  showRampage(): void;
   start(mode: SetupMode, kind: SetupKind): void;
+  startRampage(): void;
   click(): void;
 }
 
@@ -64,6 +67,8 @@ export class SetupFlow {
   day = todayUtc();
   /** opened from the title's Daily card (or a ?daily= link): the board is the only step */
   private dailyOnly = false;
+  /** opened from the title's Rampage card (or ?rampage): its board is the only step */
+  private rampageOnly = false;
 
   constructor(private readonly ui: UI, private readonly host: SetupHost) {
     const grid = $('#setup .setup-tracks');
@@ -109,6 +114,7 @@ export class SetupFlow {
   open(mode: SetupMode) {
     this.mode = mode;
     this.dailyOnly = false;
+    this.rampageOnly = false;
     this.day = todayUtc();
     // a daily is never remembered: back to the last fixed track
     if (dailyDate(this.host.currentTrackId()) !== null) this.host.selectTrack(this.host.savedTrackId());
@@ -150,7 +156,7 @@ export class SetupFlow {
 
   /** Back one step; from the first, close. */
   back() {
-    if (this.step === 'track' || this.dailyOnly) this.close();
+    if (this.step === 'track' || this.dailyOnly || this.rampageOnly) this.close();
     else this.show('track');
   }
 
@@ -158,10 +164,20 @@ export class SetupFlow {
   openDaily(date: string) {
     this.mode = 'timetrial';
     this.dailyOnly = true;
+    this.rampageOnly = false;
     this.host.selectTrack(dailyId(date));
     this.choice = 'daily';
     this.host.setKind('timetrial', 'single');
     this.show('board');
+    this.ui.overlay('setup', true);
+    this.focusStep();
+  }
+
+  /** The title's Rampage card or a ?rampage link: straight to the Scrapyard's board, Play. */
+  openRampage() {
+    this.dailyOnly = false;
+    this.rampageOnly = true;
+    this.show('rampage');
     this.ui.overlay('setup', true);
     this.focusStep();
   }
@@ -214,7 +230,8 @@ export class SetupFlow {
   /** The last step's Play. */
   go() {
     this.close();
-    this.host.start(this.mode, this.kind);
+    if (this.rampageOnly) this.host.startRampage();
+    else this.host.start(this.mode, this.kind);
   }
 
   private show(step: SetupStep) {
@@ -233,6 +250,7 @@ export class SetupFlow {
     // the Garage chip: on the last step only, never a step of its own
     $('#setup .setup-garage').classList.toggle('hidden', step === 'track');
     if (step === 'board') this.host.showBoard();
+    if (step === 'rampage') this.host.showRampage();
     else $('#setup').classList.remove('day-swipe');
     if (this.isOpen) this.focusStep();
   }
@@ -245,7 +263,10 @@ export class SetupFlow {
     const here = all ? t.all : this.host.trackName(this.host.currentTrackId());
     let title: string;
     let note: string;
-    if (step === 'track') {
+    if (step === 'rampage') {
+      title = 'Rampage';
+      note = 'Wreck as many karts as you can in 90\u00a0s.';
+    } else if (step === 'track') {
       title = 'Pick a track';
       note = t.trackNote;
     } else if (step === 'difficulty') {
