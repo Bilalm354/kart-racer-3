@@ -1414,6 +1414,8 @@ async function rampageRun() {
   const fail = (m) => errors.push(`rampage: ${m}`);
   page.on('pageerror', (e) => fail(e.message));
   page.on('console', (m) => { if (m.type() === 'error') fail(m.text()); });
+  // the board's POST is re-simulated in Node, with every CPU kart: a browser run must score the same there
+  await serveScores(page, 'rampage');
   // ?rampage (no ?bot) opens the Rampage board
   await page.goto(`${base}?test&rampage`);
   await page.waitForSelector('#setup [data-step="rampage"]:not(.hidden)', { timeout: 60000 }).catch(() => fail('?rampage did not open the Rampage board'));
@@ -1423,7 +1425,8 @@ async function rampageRun() {
   await page.tap('#title [data-action="rampage"]');
   await page.waitForSelector('#setup [data-step="rampage"]:not(.hidden)', { timeout: 5000 }).catch(() => fail('the Rampage card did not open its board step'));
   const facts = await page.textContent('#rampage-facts');
-  if (!/^Scrapyard · \d+ m · 3 pinch points · 8 CPU karts to wreck$/.test(facts)) fail(`facts read "${facts}"`);
+  if (!/^Scrapyard · \d+ m · 31 CPU karts to wreck$/.test(facts)) fail(`facts read "${facts}"`);
+  await page.waitForFunction(() => !document.querySelector('#rampage-lb').textContent.includes('Loading'), null, { timeout: 8000 }).catch(() => fail('the Rampage board never loaded'));
   if (!(await page.isVisible('#rampage-map svg'))) fail('no Scrapyard map on the board step');
   if ((await page.textContent('#rampage-best')) !== 'no run yet') fail('a first visit should have no best');
   await page.screenshot({ path: `${out}rampage-board.png` });
@@ -1445,7 +1448,14 @@ async function rampageRun() {
   const score = await page.evaluate(() => window.__game.sim.rampage.score);
   if ((await page.textContent('#results-title')) !== 'Time!') fail('results title is not Time!');
   if (!(await page.textContent('#results-total')).startsWith(`${score} point`)) fail('results do not show the score');
-  if (await page.isVisible('#submit-form')) fail('Rampage offers a board name before step 4');
+  if (score > 0 && !(await page.isVisible('#results-rampage-share'))) fail('no Share after a scoring run');
+  // ?bot never posts by itself: the button does, and Node re-runs the replay with all 31 CPU karts
+  if (score > 0) {
+    await page.fill('#name-input', 'Hunter');
+    await page.tap('#submit-form button');
+    await page.waitForFunction(() => /^Saved/.test(document.querySelector('#board-status').textContent), null, { timeout: 30000 })
+      .catch(async () => fail(`the run did not save: "${await page.textContent('#board-status')}"`));
+  }
   await page.screenshot({ path: `${out}rampage-results.png` });
   await axeScan(page, 'rampage results');
   await page.tap('#results [data-action="menu"]');

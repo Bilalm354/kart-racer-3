@@ -1168,10 +1168,10 @@ export class Game {
   private finishRampage() {
     this.sound.finish();
     this.screen = 'finished';
-    // kept for the board (step 4 of docs/rampage-plan.md); nothing posts yet
-    this.lastResult = { totalMs: 0, lapTimes: [], replay: this.replay?.finish() };
-    this.replay = null;
     const run = this.rampage.finish();
+    // posts to the Rampage board by points (BoardFlow.offerBoard) once the results show
+    this.lastResult = { totalMs: 90_000, lapTimes: [90_000], replay: this.replay?.finish(), board: { mode: 'rampage' }, score: run.score, takedowns: run.takedowns };
+    this.replay = null;
     this.ui.callout('TIME!', 'big', 1600);
     if (run.newBest) this.celebrate = 2;
     this.ui.warn(null);
@@ -1186,6 +1186,7 @@ export class Game {
       this.ui.boostVignette(false);
       this.resultsShown = true;
       this.ui.showRampageResults({ ...run, trackName: this.world.def.name });
+      this.board.offerBoard();
     }, 1700);
   }
 

@@ -142,6 +142,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
       $('#rampage-map').innerHTML = miniMap(SCRAPYARD, true);
       $('#rampage-facts').textContent = rampageFacts(SCRAPYARD.name, path.length);
       $('#rampage-best').textContent = pointsText(load<number | null>(rampageBestKey(), null));
+      void board.showRampageBoard();
     },
     startRampage: () => host.startRace('rampage'),
     start: (mode, kind) => {
@@ -169,6 +170,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('#how [data-action="close"]', () => ui.overlay('how', false));
   on('[data-action="tt-challenge"]', () => void board.challengeFromTrial());
   on('[data-action="daily-share"]', () => host.shareDaily());
+  on('[data-action="rampage-share"]', () => void board.shareRampage(SCRAPYARD.name, (t, ms) => ui.toast(t, ms)));
   on('[data-action="settings"]', () => {
     $<HTMLInputElement>('#settings-name').value = settings.name;
     // the Paddock is only a tap away from the title (not mid-race from the pause menu)

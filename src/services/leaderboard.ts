@@ -15,6 +15,8 @@ export interface ScoreEntry {
   totalMs: number;
   bestLapMs: number;
   createdAt: string;
+  /** a Rampage board's row: its points (the board ranks these, highest first) */
+  score?: number;
 }
 
 export interface ScoreSubmit {
@@ -36,6 +38,8 @@ export interface ScoreSubmit {
   was?: string;
   /** the All tracks board: every track's run, each with its replay */
   runs?: { trackId: string; lapTimes: number[]; replay: unknown }[];
+  /** a Rampage: the points scored */
+  score?: number;
 }
 
 /**
@@ -60,7 +64,10 @@ export class ScoreRejected extends Error {}
 /** Times below this can't be real for any track; a cheap sanity check. */
 const MIN_PLAUSIBLE_MS = 10_000;
 
-const byTotal = (a: ScoreEntry, b: ScoreEntry) => a.totalMs - b.totalMs || a.createdAt.localeCompare(b.createdAt);
+/** Board order: most points on a Rampage board, else the fastest total; ties go to the earlier. */
+export const byRank = (a: Pick<ScoreEntry, 'totalMs' | 'score' | 'createdAt'>, b: Pick<ScoreEntry, 'totalMs' | 'score' | 'createdAt'>) =>
+  (a.score !== undefined || b.score !== undefined ? (b.score ?? 0) - (a.score ?? 0) : a.totalMs - b.totalMs) || a.createdAt.localeCompare(b.createdAt);
+const byTotal = byRank;
 
 /**
  * The CDN keeps a board for up to ~70 s (s-maxage 10 + stale-while-revalidate
@@ -81,6 +88,8 @@ export interface RecentPost {
   at: number;
   /** the made-up name this post took over: hidden from a board the CDN cached before */
   was?: string;
+  /** a Rampage post's points */
+  score?: number;
 }
 
 /** The board with this device's recent post in it, if the board (maybe a cached copy) has an older time for that name. */
@@ -90,8 +99,11 @@ export function withRecentPost(entries: ScoreEntry[], post: RecentPost | null, l
   if (was) entries = entries.filter((e) => e.name.toLowerCase() !== was);
   const key = post.name.toLowerCase();
   const had = entries.find((e) => e.name.toLowerCase() === key);
-  if (had && had.totalMs <= post.totalMs) return entries;
-  const mine: ScoreEntry = { mode: post.mode, name: post.name, totalMs: post.totalMs, bestLapMs: post.bestLapMs, createdAt: new Date(post.at).toISOString() };
+  if (had && (post.score !== undefined ? (had.score ?? 0) >= post.score : had.totalMs <= post.totalMs)) return entries;
+  const mine: ScoreEntry = {
+    mode: post.mode, name: post.name, totalMs: post.totalMs, bestLapMs: post.bestLapMs, createdAt: new Date(post.at).toISOString(),
+    ...(post.score !== undefined ? { score: post.score } : {}),
+  };
   return [...entries.filter((e) => e !== had), mine].sort(byTotal).slice(0, limit);
 }
 
@@ -116,7 +128,7 @@ class LocalLeaderboard implements LeaderboardService {
     const key = `lb:${trackId}:${entry.ruleset}`;
     const was = entry.was?.toLowerCase();
     const all = load<ScoreEntry[]>(key, []).map((e) => (was && e.name.toLowerCase() === was ? { ...e, name } : e));
-    all.push({ mode: entry.mode, name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, createdAt: new Date().toISOString() });
+    all.push({ mode: entry.mode, name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, createdAt: new Date().toISOString(), ...(entry.score !== undefined ? { score: entry.score } : {}) });
     // keep the best 50
     save(key, all.sort(byTotal).slice(0, 50));
   }
@@ -165,8 +177,12 @@ class ApiLeaderboard implements LeaderboardService {
       const name = cleanName(entry.name);
       const had = load<RecentPost | null>(key, null);
       // keep the better of two recent posts under one name
-      if (!had || had.name.toLowerCase() !== name.toLowerCase() || Date.now() - had.at > RECENT_POST_MS || entry.totalMs < had.totalMs) {
-        save(key, { mode: entry.mode, name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, at: Date.now(), ...(entry.was ? { was: entry.was } : {}) } satisfies RecentPost);
+      const better = entry.score !== undefined ? entry.score > (had?.score ?? 0) : entry.totalMs < (had?.totalMs ?? Infinity);
+      if (!had || had.name.toLowerCase() !== name.toLowerCase() || Date.now() - had.at > RECENT_POST_MS || better) {
+        save(key, {
+          mode: entry.mode, name, totalMs: entry.totalMs, bestLapMs: entry.bestLapMs, at: Date.now(),
+          ...(entry.was ? { was: entry.was } : {}), ...(entry.score !== undefined ? { score: entry.score } : {}),
+        } satisfies RecentPost);
       }
       return;
     }

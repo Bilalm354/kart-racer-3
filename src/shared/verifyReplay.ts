@@ -11,7 +11,9 @@ import type { GhostLap } from '../sim/ghost.js';
 import { RACE_COUNTDOWN_S, REPLAY_HZ, replayProblem, runReplay, type Replay, type RunReplayOptions } from '../sim/replay.js';
 import { dailyDef } from '../track/daily.js';
 import { TRACKS } from '../track/tracks.js';
-import { MAX_TOTAL_MS } from './scoreRules.js';
+import { SCRAPYARD } from '../track/scrapyard.js';
+import { RAMPAGE } from '../sim/rampage.js';
+import { MAX_TOTAL_MS, rampageTrack } from './scoreRules.js';
 
 export type ReplayVerdict =
   | { ok: true; lapTimes: number[]; totalMs: number; ghost?: GhostLap }
@@ -45,4 +47,21 @@ export const verifyReplay: VerifyReplay = (trackId, lapTimes, replay, opts = {})
   const verdict: ReplayVerdict = { ok: true, lapTimes: result.lapTimes, totalMs: result.totalMs };
   if (opts.ghost && result.ghost) verdict.ghost = result.ghost;
   return verdict;
+};
+
+/** A Rampage post is real only if its replay, re-run with every CPU kart, scores exactly this. */
+export type VerifyRampage = (boardId: string, score: number, replay: unknown) => { ok: true } | { ok: false; error: string };
+
+export const verifyRampage: VerifyRampage = (boardId, score, replay) => {
+  const track = rampageTrack(boardId);
+  const def = track === SCRAPYARD.id ? SCRAPYARD : undefined;
+  if (!def) return { ok: false, error: 'Unknown track' };
+  // the countdown, the run and a second to spare: bounds the CPU one post can cost
+  const steps = (RACE_COUNTDOWN_S + RAMPAGE.seconds + 1) * REPLAY_HZ;
+  const problem = replayProblem(replay, def.id, steps);
+  if (problem) return { ok: false, error: problem };
+  const result = runReplay(def, replay as Replay, RACE_COUNTDOWN_S, steps, { rampage: true });
+  if (!result.finished) return { ok: false, error: 'Replay does not finish the run' };
+  if (result.score !== score) return { ok: false, error: 'Replay does not reproduce this score' };
+  return { ok: true };
 };

@@ -2,12 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_STATEMENTS } from '../src/shared/schema';
 import { computeRampageRules, computeTrackRules } from '../src/shared/computeTrackRules';
-import { ALL_TRACKS, allTracksRuleset, cleanName, validateSubmission } from '../src/shared/scoreRules';
-import { clientIp, handleScores, RATE_LIMITS, type Db, type ScoreRow } from '../src/shared/scoresApi';
+import { ALL_TRACKS, allTracksRuleset, cleanName, RAMPAGE_RUN_MS, rampageBoard, validateSubmission } from '../src/shared/scoreRules';
+import { clientIp, handleScores, rankPoints, RATE_LIMITS, type Db, type ScoreRow } from '../src/shared/scoresApi';
 import { RAMPAGE_RULES, TRACK_RULES } from '../src/shared/trackRules';
-import type { VerifyReplay } from '../src/shared/verifyReplay';
+import type { VerifyRampage, VerifyReplay } from '../src/shared/verifyReplay';
 import { TRACKS } from '../src/track/tracks';
-import { recordTimeTrial } from './timeTrial';
+import { recordRampage, recordTimeTrial } from './timeTrial';
 import { dailyRule } from '../src/shared/dailyRules';
 import { dailyId, dailyTrack, todayUtc } from '../src/track/daily';
 
@@ -70,6 +70,9 @@ class FakeDb implements Db {
       .filter((r) => r.trackId === trackId && r.ruleset === ruleset && (r.mode !== 'bots' || r.ai === ai))
       .sort((a, b) => a.totalMs - b.totalMs)
       .slice(0, limit);
+  }
+  async topPoints(trackId: string, ruleset: string, limit: number) {
+    return rankPoints(this.rows, trackId, ruleset, limit);
   }
   async countSince(ipHash: string, since: Date) {
     return this.rows.filter((r) => r.ipHash === ipHash && r.at > since.getTime()).length;
@@ -329,5 +332,51 @@ describe('/api/scores and daily tracks', () => {
     expect((await handle(post(body({ trackId: 'daily-2020-01-01' })), db)).status).toBe(422);
     expect((await handle(new Request(`https://x/api/scores?track=${ahead}`), db)).status).toBe(400);
     expect(db.rows).toHaveLength(0);
+  });
+});
+
+describe('/api/scores and Rampage', () => {
+  const board = rampageBoard();
+  const ruleset = RAMPAGE_RULES.scrapyard!.ruleset;
+  const run = recordRampage();
+  const body = (extra: Record<string, unknown> = {}) => ({ mode: 'rampage', trackId: board, ruleset, name: 'Ada', score: run.score, replay: run.replay, ...extra });
+  const trustPoints: VerifyRampage = () => ({ ok: true });
+  const board10 = (db: Db) => handleScores(new Request(`https://x/api/scores?track=${board}`), db).then(async (r) => ((await r.json()) as { entries: ScoreRow[] }).entries);
+
+  it('re-simulates a run with every CPU kart and stores it only if the score matches', async () => {
+    expect(run.score).toBeGreaterThan(0);
+    const db = new FakeDb();
+    expect((await handleScores(post(body({ score: run.score + 1 })), db)).status).toBe(422);
+    expect(db.rows).toHaveLength(0);
+    expect((await handleScores(post(body()), db)).status).toBe(201);
+    expect(db.rows[0]).toMatchObject({ trackId: board, mode: 'rampage', score: run.score, totalMs: RAMPAGE_RUN_MS });
+    expect((await board10(db))[0]).toMatchObject({ name: 'Ada', score: run.score });
+  });
+
+  it('ranks by most points (best per name, tie: earliest), apart from the time boards', async () => {
+    const db = new FakeDb();
+    const go = (name: string, score: number) => handleScores(post(body({ name, score })), db, 'salt', trusting, null, trustPoints);
+    await go('Ada', 12);
+    await go('Bo', 30);
+    await go('Ada', 25);
+    await go('Cy', 25);
+    await go('Bo', 3);
+    expect((await board10(db)).map((e) => [e.name, e.score])).toEqual([['Bo', 30], ['Ada', 25], ['Cy', 25]]);
+    // the time boards never see them, and the bare track isn't a board
+    await handle(post(withReplay), db);
+    expect(((await (await handle(new Request('https://x/api/scores?track=meadow-loop'), db)).json()) as { entries: ScoreRow[] }).entries.map((e) => e.name)).toEqual(['Ada']);
+    expect((await handle(new Request('https://x/api/scores?track=scrapyard'), db)).status).toBe(400);
+  });
+
+  it.each([
+    ['an old ruleset', { ruleset: 'abc' }],
+    ['no replay', { replay: undefined }],
+    ['a replay of another track', { replay: { ...run.replay, track: 'meadow-loop' } }],
+    ['no score', { score: 0 }],
+    ['a silly score', { score: 5000 }],
+    ['an unknown board', { trackId: 'rampage:moon' }],
+  ])('refuses %s', async (_, extra) => {
+    const db = new FakeDb();
+    expect((await handleScores(post(body(extra)), db, 'salt', trusting, null, trustPoints)).status).toBe(422);
   });
 });
