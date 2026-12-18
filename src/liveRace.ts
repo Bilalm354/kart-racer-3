@@ -174,7 +174,6 @@ export class LiveRaceGlue {
         this.host.sim().takeOver(r, STAND_IN);
         rv.ai = true;
         lr.ai = true;
-        this.ui.toast(`${rv.name} lost connection. The AI drives for them.`, 3000);
         continue;
       }
       const p = rv.buffer.sample(this.liveClock(lr) - RIVAL_DELAY_S);

@@ -23,7 +23,7 @@ import { TrialSeries } from './sim/trialSeries';
 import { GhostRunner } from './render/ghostRunner';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder } from './sim/replay';
 import {
-  formatTime, load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
+  load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
   type PersonalBest, type Settings,
 } from './services/storage';
 import { buildTrack, type BuiltTrack } from './track/buildTrack';
@@ -175,7 +175,6 @@ export class Game {
   private boostIdle = 0;
   /** combo tips already shown this race (2 = "tap twice", 3 = "tap 3 times") */
   private comboTips = new Set<number>();
-  private lastReadyToast = -99;
   private stripTimer = 0;
   private readonly trackMap = new TrackMap($('#track-map'));
   private readonly satnav = new SatnavMap($('#satnav'));
@@ -785,7 +784,7 @@ export class Game {
     this.stripTimer = 0;
     this.boostIdle = 0;
     this.comboTips.clear();
-    this.lastReadyToast = -99;
+    this.itemHintShown = false;
     document.body.classList.remove('winner');
   }
 
@@ -961,6 +960,10 @@ export class Game {
         }
         if (mine && this.screen === 'race' && ev.e === 'use') {
           this.boostIdle = 0;
+          if ((ev.level ?? 1) >= 2 && !this.settings.comboDone) {
+            this.settings.comboDone = true;
+            saveSettings(this.settings);
+          }
           if (ev.level === 2) this.ui.callout('DOUBLE BOOST!', 'big', 900);
           else if (ev.level === 3) this.ui.callout('TRIPLE BOOST!', 'big', 1100);
         }
@@ -975,24 +978,21 @@ export class Game {
         if (mine && this.screen === 'race') {
           this.chase.snap();
           this.blinkUntil = this.time + 0.9;
-          this.ui.toast('Back on track', 1400);
         }
         break;
     }
   }
 
-  /** Words on screen when a box is picked up: how to fire it, and how to combo. */
+  /** Words on screen when a box is picked up: how to fire it (once a race), and how to combo (until the first X2). */
   private boostPrompt(items: number) {
     const touch = this.input.touchActive;
-    const now = this.sim.time;
-    if (items >= 2 && !this.comboTips.has(items)) {
+    if (items >= 2 && !this.settings.comboDone && !this.comboTips.has(items)) {
       this.comboTips.add(items);
       this.ui.toast(items === 2 ? `2 boosts! ${touch ? 'Tap' : 'Press'} twice fast for X2` : `3 boosts! ${touch ? 'Tap' : 'Press'} 3 times fast for X3`, 2200);
-    } else if (items === 1 && (!this.itemHintShown || now - this.lastReadyToast > 12)) {
+    } else if (items === 1 && !this.itemHintShown) {
       this.itemHintShown = true;
       this.ui.toast(touch ? 'Boost ready! Tap BOOST' : 'Boost ready! Press Shift', 1800);
-    } else return;
-    this.lastReadyToast = now;
+    }
   }
 
   private onStart(r: StartResult) {
@@ -1053,8 +1053,7 @@ export class Game {
         this.sound.lap(e.best);
         this.ui.compactHint(true);
         if (this.gameMode === 'practice') {
-          // the Paddock keeps no time; on a track the lap time shows, kept nowhere
-          if (this.world.def.id !== PADDOCK.id) this.ui.toast(`Lap ${formatTime(e.lapMs)}`, 1600);
+          // practice keeps no time and says nothing at a lap
           break;
         }
         // the split against the run being chased: your PB, the challenge leader's or the creator's
