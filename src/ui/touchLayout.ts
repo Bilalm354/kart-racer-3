@@ -4,8 +4,8 @@
  *
  * Sizes scale with the screen's short side. DRIFT sits in the bottom-right corner, BOOST on
  * the arc a right thumb sweeps around it, and the optional BRAKE in the nearest free spot.
- * Upright the controls mirror each other: the stick bottom left is DRIFT's size and height,
- * BOOST sits above DRIFT and LOOK BACK above the stick. On its side BOOST sits left of DRIFT
+ * Upright the stick on the left is DRIFT's size, as far from its edge, with a small LOOK BACK
+ * straight under it (bottoms lined up with DRIFT's); BOOST sits above DRIFT. On its side BOOST sits left of DRIFT
  * (raised just enough to clear the stick and the speedometer) with LOOK BACK above it.
  * No button ever overlaps the stick, and the steering zone stops short of the right-hand
  * buttons where it can.
@@ -51,10 +51,13 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
 
   const zoneTop = h * 0.3;
   const driftC: Circle = { x: w - safe.right - m - drift, y: h - safe.bottom - m - drift - 6, r: drift };
-  // on its side the stick rests low on the left (the zone starts 30% down the screen); upright it mirrors DRIFT
-  const stickC: Circle = land
+  // on its side the stick rests low on the left (the zone starts 30% down the screen); upright it sits
+  // as far from its edge as DRIFT, just above LOOK BACK, which lines its bottom up with DRIFT's (the left
+  // thumb drops onto it: you never steer and look back at once)
+  const lookUnder: Circle = { x: safe.left + m + stick, y: driftC.y + drift - look, r: look };
+  let stickC: Circle = land
     ? { x: safe.left + 26 + stick, y: zoneTop + Math.min((h - zoneTop) * 0.72, h - zoneTop - stick - 26 - safe.bottom), r: stick }
-    : { x: safe.left + m + stick, y: driftC.y, r: stick };
+    : { x: lookUnder.x, y: lookUnder.y - look - TOUCH_GAP - 1 - stick, r: stick };
 
   const hud = hudAreas(w, h, safe);
   const fits = (c: Circle) =>
@@ -86,19 +89,23 @@ export function touchLayout(w: number, h: number, safe: Insets = NO_INSETS): Tou
     boostC = onArc(boost, deg);
     lookC = lookOver(boostC);
   } else {
-    // upright: BOOST right above DRIFT and LOOK BACK right above the stick, one height, each
-    // nudged toward its edge (then up) if your kart is in the way
-    const over = (base: Circle, r: number, dir: 1 | -1, y: number): Circle => {
-      const edge = dir > 0 ? w - safe.right - 4 - r : safe.left + 4 + r;
-      for (let x = base.x; dir > 0 ? x <= edge : x >= edge; x += 2 * dir) if (fits({ x, y, r })) return { x, y, r };
-      return { x: base.x, y, r };
+    // upright: BOOST right above DRIFT, nudged toward the edge (then up) if your kart is in the way
+    const over = (y: number): Circle => {
+      for (let x = driftC.x; x <= w - safe.right - 4 - boost; x += 2) if (fits({ x, y, r: boost })) return { x, y, r: boost };
+      return { x: driftC.x, y, r: boost };
     };
     let y = driftC.y - drift - TOUCH_GAP - 1 - boost;
-    const pair = (y: number) => [over(driftC, boost, 1, y), over(stickC, look, -1, y)] as const;
-    let [b, l] = pair(y);
-    while (y > h * 0.3 && !(fits(b) && fits(l))) [b, l] = pair((y -= 4));
+    let b = over(y);
+    while (y > h * 0.3 && !fits(b)) b = over((y -= 4));
     boostC = b;
-    lookC = l;
+    // if your kart is in the stick's way, LOOK BACK slides in along the stick's lower edge so the
+    // stick can sit lower (never below DRIFT's bottom)
+    const reach = look + TOUCH_GAP + 1 + stick;
+    lookC = lookUnder;
+    for (let dx = 0; dx < stick && !fits(stickC); dx += 2) {
+      lookC = { ...lookUnder, x: lookUnder.x + dx };
+      stickC = { ...stickC, y: Math.min(lookUnder.y - Math.sqrt(reach * reach - dx * dx), driftC.y + drift - stick) };
+    }
   }
   // BRAKE (on by default, Settings can hide it): the free spot nearest DRIFT
   let brakeC: Circle = { x: driftC.x, y: driftC.y - drift - TOUCH_GAP - brake, r: brake };
