@@ -901,6 +901,31 @@ body.is-touch #hint { display: none !important; }
   .panel h2 { font-size: 1.5rem; margin-bottom: 6px; }
   .result-total { font-size: 2rem; }
 }
+/* Phones on their side, title (after the block above so these win). The card panel fills the right side up to the
+   top, so the corner buttons go top left over the logo's sky, and the row needs no top margin for them. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .title-card { margin-top: 0; }
+  .title-corner { right: auto; left: calc(14px + var(--safe-left)); }
+  .mode-cards { width: min(380px, calc(100vw - 290px - var(--safe-left) - var(--safe-right))); }
+}
+/* short ones (most phones are 340-380 px tall on their side): a tighter panel so it never runs off the top or bottom */
+@media (max-height: 400px) and (orientation: landscape) {
+  .title-main { padding: 10px 14px; gap: 8px; }
+  .mode-cards { gap: 6px; }
+  .mode-card { padding: 6px 14px; }
+  .mode-card.daily-card { padding-right: 66px; }
+  .mode-card .daily-map { width: 46px; height: 46px; }
+  .title-links .link-btn { padding: 0 8px; }
+}
+/* narrow ones (iPhone SE): a smaller logo and narrower cards so the panel never runs off the right edge */
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 640px) {
+  .title-card { gap: 14px; }
+  .logo { font-size: 34px; }
+  .tagline { font-size: 0.8rem; white-space: nowrap; padding: 2px 10px; }
+  .mode-cards { width: calc(100vw - 285px - var(--safe-left) - var(--safe-right)); }
+  .mode-card b { font-size: 1rem; }
+  .mode-card span { font-size: 0.78rem; }
+}
 @media (max-width: 600px) {
   .hud-lap { font-size: 1.7rem; }
   .hud-time { font-size: 1.15rem; }
