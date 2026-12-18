@@ -2,9 +2,11 @@ import { atan2, cos, sin } from '../core/detMath.js';
 import { hashString, ITEM_RULES } from './items.js';
 import { forwardSpeed, TUNING, type KartInput } from './kartPhysics.js';
 import { RACE_CHECKPOINTS, RaceSim, UNSTICK, GLANCE } from './raceSim.js';
-import { REPLAY_VERSION } from './replay.js';
+import { RAMPAGE_LAPS, REPLAY_VERSION } from './replay.js';
 import { DIFFICULTIES, rivalSpecs } from './rivals.js';
 import { EASY_RULES } from './easy.js';
+import { RAMPAGE, rampageRivals } from './rampage.js';
+import { huntInput } from './rampageHunter.js';
 import { placePads } from '../track/pads.js';
 import { TrackPath } from '../track/trackPath.js';
 import type { TrackDef } from '../track/tracks.js';
@@ -99,4 +101,25 @@ function aiProbe(def: TrackDef, difficulty: (typeof DIFFICULTIES)[number]): stri
   for (let i = 0; i < 60 * 26; i++) sim.step(dt, { throttle: i % 120 < 60 ? 1 : 0, brake: 0, steer: 0, drift: false });
   const r = (n: number) => n.toFixed(4);
   return sim.racers.map((x) => [r(x.kart.x), r(x.kart.z), r(x.kart.yaw), x.items].join(',')).join(';');
+}
+
+/**
+ * Rampage's fingerprint (docs/rampage-plan.md): the track's own ruleset plus
+ * the takedown rules, the CPU karts, and a probe run where a scripted hunter
+ * rams them for 30 s. Rampage scores are filed under it.
+ */
+export function rampageRulesetId(def: TrackDef): string {
+  const path = new TrackPath(def);
+  const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'probe', color: 0, ai: null }, ...rampageRivals([1, 2, 3])], {
+    laps: RAMPAGE_LAPS,
+    checkpoints: RACE_CHECKPOINTS,
+    countdown: 1,
+    rampage: true,
+  });
+  const you = sim.racers[0]!;
+  for (let i = 0; i < 60 * 31; i++) sim.step(1 / 60, huntInput(sim, you));
+  const r = (n: number) => n.toFixed(4);
+  const st = sim.rampage!;
+  const probe = [st.score, st.takedowns, st.bestChain, ...sim.racers.map((x) => [r(x.kart.x), r(x.kart.z), r(x.kart.yaw), x.items, r(x.wreck)].join(','))].join(';');
+  return (hashString(`${rulesetId(def)}|${JSON.stringify(RAMPAGE)}|${JSON.stringify(rampageRivals([1, 2, 3]))}|${probe}`) >>> 0).toString(16).padStart(8, '0');
 }

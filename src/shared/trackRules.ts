@@ -27,3 +27,10 @@ export const TRACK_RULES: Record<string, TrackRule> = {
     "ai": "e3b2aa2f"
   }
 };
+
+/** Rampage boards (src/track/scrapyard.ts, sim/rampage.ts): ranked by takedowns, not time */
+export const RAMPAGE_RULES: Record<string, { ruleset: string }> = {
+  "scrapyard": {
+    "ruleset": "7b02adb0"
+  }
+};

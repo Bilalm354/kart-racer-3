@@ -17,6 +17,8 @@ export interface AutopilotOptions {
   throttle?: number;
   /** how tight a bend (radius, m) has to be before it bothers to drift */
   driftBelowRadius?: number;
+  /** lift to a lane's speed through a pinch point (default on; the Rampage hunter keeps its foot down) */
+  laneLift?: boolean;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -82,7 +84,7 @@ function intoForRadius(radius: number): number {
  */
 export function autopilot(kart: KartState, path: TrackPath, s: number, opts: AutopilotOptions = {}): KartInput {
   const {
-    drift = true, lateralBias = 0, cornerCut = 0.9, pace = 0.97, throttle = 1, driftBelowRadius = 70,
+    drift = true, lateralBias = 0, cornerCut = 0.9, pace = 0.97, throttle = 1, driftBelowRadius = 70, laneLift = true,
   } = opts;
   const half = path.def.width / 2;
   const speed = forwardSpeed(kart);
@@ -93,7 +95,16 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
   const line = racingLine(path);
   const look = 6 + v * 0.4;
   const aimS = s + look;
-  const lateral = clamp(lineLateralAt(path, line, aimS) * cornerCut + lateralBias, -(half - 2.5), half - 2.5);
+  let lateral = clamp(lineLateralAt(path, line, aimS) * cornerCut + lateralBias, -(half - 2.5), half - 2.5);
+  // squeeze through a pinch point (the Scrapyard's tyre walls) instead of aiming at them, and lift for it
+  let laneSpeed = Infinity;
+  for (const lane of path.def.lanes ?? []) {
+    const span = path.wrap(lane.to - lane.from);
+    if (path.wrap(aimS - lane.from) <= span || path.wrap(s - lane.from) <= span) {
+      lateral = clamp(lateral, -lane.half, lane.half);
+      if (laneLift && lane.speed !== undefined && path.wrap(s + v * 0.8 - lane.from) <= span) laneSpeed = Math.min(laneSpeed, lane.speed);
+    }
+  }
   const ahead = path.frameAt(aimS);
   const tx = ahead.x + ahead.rx * lateral - kart.x;
   const tz = ahead.z + ahead.rz * lateral - kart.z;
@@ -162,7 +173,7 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
     const driftLimit = radius > TUNING.driftRadiusIn * 1.1 ? TUNING.maxSpeed * (radius < 40 ? 1.02 : 1.25) : 0;
     return Math.max(grip, driftLimit) * pace;
   };
-  const allowed = speedAllowedAhead(path, line, cornerCut, s, horizon, limitFor);
+  const allowed = Math.min(laneSpeed, speedAllowedAhead(path, line, cornerCut, s, horizon, limitFor));
   let thr = throttle;
   let brake = 0;
   if (v > allowed + 1.5) {

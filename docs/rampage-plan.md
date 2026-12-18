@@ -68,11 +68,18 @@ A Rampage-only track (`track/scrapyard.ts`), not in `TRACKS`, so it has no 3-lap
 ## Build order (one PR each)
 
 0. **Mockups** for the owner: title with five cards, a plan view of the Scrapyard layout, the rampage HUD mid-chain on a phone (upright + on its side), results. Get an OK before building (title is a locked look).
-1. Track: Scrapyard layout, pinch walls, track tests, `track-lab` plan. Then sim: `sim/rampage.ts`, takedown detection, wrecks, respawn, chain, ruleset, tests. A `scripts/rampage-lab.ts` that prints takedowns per track for the aggressive bot, to tune speeds.
+1. Track: Scrapyard layout, pinch walls, track tests, `track-lab` plan. Then sim: `sim/rampage.ts`, takedown detection, wrecks, respawn, chain, ruleset, tests. A `scripts/rampage-lab.ts` that prints takedowns per track for the aggressive bot, to tune speeds. **Built** (see "Step 1 as built").
 2. Game: Scrapyard theme (scenery, palette, music), mode, glue, slow-mo, wreck look, HUD, callouts, results (local best only).
 3. Menus: title card, board step, tip.
 4. Board: migration, API, verify, BoardFlow, share.
 5. AGENTS.md + README + DESIGN.md (new card, HUD, callouts).
+
+## Step 1 as built (17 Dec 2026)
+
+- **Scrapyard** (`track/scrapyard.ts`): the mocked shape at 1090 m, sweepers r 65-80, one r 18 hairpin, longest straight 118 m, verge 3. Pinches C (start straight), A, B as `extraWalls` (12 m between faces, 40 m long, 12 m funnels). `TrackDef.lanes` (new, optional) tells the autopilot to aim within ±3.5 m through a pinch and lift to 24 m/s there, so CPU karts never touch the tyre walls and bunch up at them; normal tracks have none, so their rulesets didn't move.
+- **Rules** (`sim/rampage.ts`, in `RaceSim` behind `opts.rampage`): as planned, plus what tuning needed. A hit from you of 2+ m/s closing **knocks** the CPU kart loose for 0.6 s: no grip, it slides away at least 6 m/s (`knockPush`), so a shove at a pinch or mid-sweeper reaches the wall; on an open straight it doesn't. You hit like a heavier kart (`shove` 1.6 of 2 of the impulse goes to them). Spin takedown at 12 m/s closing (a boost ram; plain rear-ends at top speed don't). Rampage CPU karts are slower (0.815-0.84 of top speed) and take **no boost boxes** (they're your ammo). Rivals: Pip, Rosa, Bolt, Moss, Juno, Tank, Fizz, Ziggy.
+- `sim/rampageHunter.ts`: the scripted hunter (drives `?bot` in step 2). `rampage-lab`: hunter ~31 points per run on the Scrapyard vs ~14 on Meadow Loop; an autopilot that never fires a boost scores 0.
+- Ruleset: `rampageRulesetId` in `sim/ruleset.ts`, generated as `RAMPAGE_RULES` in `shared/trackRules.ts`. Replays: `runReplay(..., { rampage: true })` returns `score`.
 
 ## Later ideas
 
