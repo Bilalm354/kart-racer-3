@@ -22,7 +22,7 @@ import type { DailyFlow } from './dailyFlow';
 import { $, miniMap, type UI, wireRadioGroup } from './ui';
 import { rampageBestKey } from '../rampage/rampageGlue';
 import { pointsText, rampageFacts } from '../rampage/rampageView';
-import { SCRAPYARD, scrapyardPinches } from '../track/scrapyard';
+import { SCRAPYARD } from '../track/scrapyard';
 import { TrackPath } from '../track/trackPath';
 
 /** What the player is doing in a race (GameMode in game.ts). */
@@ -140,7 +140,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     showRampage: () => {
       const path = new TrackPath(SCRAPYARD, 6);
       $('#rampage-map').innerHTML = miniMap(SCRAPYARD, true);
-      $('#rampage-facts').textContent = rampageFacts(SCRAPYARD.name, path.length, scrapyardPinches(path).length);
+      $('#rampage-facts').textContent = rampageFacts(SCRAPYARD.name, path.length);
       $('#rampage-best').textContent = pointsText(load<number | null>(rampageBestKey(), null));
     },
     startRampage: () => host.startRace('rampage'),
