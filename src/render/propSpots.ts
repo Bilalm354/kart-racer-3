@@ -41,6 +41,13 @@ export function scatter(
 }
 
 /** A ring of big shapes on the horizon around the track. */
+/** How far the track's centreline reaches from the area's centre, metres: horizon props go beyond it. */
+export function trackReach(path: TrackPath, a: Area): number {
+  let r = 0;
+  for (const p of path.samples) r = Math.max(r, Math.hypot(p.x - a.cx, p.z - a.cz));
+  return r;
+}
+
 export function horizonRing(
   mesh: InstancedMesh, count: number, a: Area, radius: [number, number], place: (d: Object3D, i: number) => void,
 ) {

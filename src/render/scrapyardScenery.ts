@@ -5,7 +5,10 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TrackPath } from '../track/trackPath';
 import type { Area } from './canyonScenery';
-import { horizonRing, scatter, spotter } from './propSpots';
+import { horizonRing, scatter, spotter, trackReach } from './propSpots';
+
+/** widest a horizon scrap hill gets (its base radius), metres */
+const SCRAP_HILL_MAX_R = 90;
 
 export interface CraneSway {
   update(time: number): void;
@@ -115,12 +118,17 @@ export function addScrapyardProps(group: Group, path: TrackPath, a: Area): Crane
     dd.scale.set(5 + a.rand() * 6, 3 + a.rand() * 4, 5 + a.rand() * 6);
     heaps.setColorAt(i, heapColors[i % heapColors.length]!);
   });
+  heaps.name = 'scrap-heaps';
   group.add(heaps);
+  // big scrap hills on the horizon, always out beyond the track (the Scrapyard is ~460 m from
+  // its centre to its far edge: a fixed ring used to put hills right on the road)
+  const out = trackReach(path, a) + path.def.width / 2 + SCRAP_HILL_MAX_R + 30;
   const far = new InstancedMesh(new ConeGeometry(1, 1, 6), new MeshStandardMaterial({ flatShading: true, roughness: 1 }), 22);
-  horizonRing(far, 22, a, [430, 560], (dd, i) => {
+  far.name = 'scrap-hills';
+  horizonRing(far, 22, a, [out, out + 80], (dd, i) => {
     const h = 30 + a.rand() * 45;
     dd.position.y = h / 2 - 4;
-    dd.scale.set(70 + a.rand() * 60, h, 70 + a.rand() * 60);
+    dd.scale.set(SCRAP_HILL_MAX_R - a.rand() * 40, h, SCRAP_HILL_MAX_R - a.rand() * 40);
     far.setColorAt(i, heapColors[(i + 1) % heapColors.length]!);
   });
   group.add(far);

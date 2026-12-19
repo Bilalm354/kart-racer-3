@@ -61,6 +61,16 @@ describe('Scrapyard', () => {
     expect(Math.min(...radii)).toBeGreaterThan(90);
   });
 
+  it('is packed with boosts: a box group about every 100 m and a row of pads on every straight', () => {
+    const sim = newSim(0);
+    const groups = sim.boxes.length / ITEM_RULES.boxesPerGroup;
+    expect(groups).toBeGreaterThanOrEqual(path.length / 110);
+    expect(pads.length).toBeGreaterThanOrEqual(15);
+    // every box and pad on the road
+    for (const b of sim.boxes) expect(Math.abs(b.lateral)).toBeLessThan(SCRAPYARD.width / 2);
+    for (const p of pads) expect(Math.abs(p.lateral) + p.halfWidth).toBeLessThan(SCRAPYARD.width / 2);
+  });
+
   it('has the tyre walls right at the road edge, no pinch points, and none on the road', () => {
     expect(SCRAPYARD.verge).toBeLessThanOrEqual(1);
     expect(SCRAPYARD.extraWalls ?? []).toHaveLength(0);
