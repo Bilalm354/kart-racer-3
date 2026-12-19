@@ -37,7 +37,17 @@ export const SCRAPYARD: TrackDef = {
   verge: 0.6,
   laps: 1,
   startAt: 0.01,
-  boostPads: [],
+  // a row of three pads across the road on every straight, and boost boxes every ~100 m:
+  // Rampage is about speed, so boosts are everywhere
+  boostPads: [
+    { at: 0.06, lateral: -9 }, { at: 0.06, lateral: 0 }, { at: 0.06, lateral: 9 },
+    { at: 0.23, lateral: -9 }, { at: 0.23, lateral: 0 }, { at: 0.23, lateral: 9 },
+    { at: 0.39, lateral: -9 }, { at: 0.39, lateral: 0 }, { at: 0.39, lateral: 9 },
+    { at: 0.53, lateral: -9 }, { at: 0.53, lateral: 0 }, { at: 0.53, lateral: 9 },
+    { at: 0.77, lateral: -9 }, { at: 0.77, lateral: 0 }, { at: 0.77, lateral: 9 },
+    { at: 0.9, lateral: -9 }, { at: 0.9, lateral: 0 }, { at: 0.9, lateral: 9 },
+  ],
+  boxGroups: 24,
   theme: 'scrapyard',
   palette: {
     grass: 0x8a7a63,

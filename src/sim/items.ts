@@ -30,7 +30,7 @@ export const ITEM_RULES = {
   comboWindow: 0.4,
   /** boost strength for x1, x2, x3 (1 = a normal boost's top speed) */
   comboStrength: [1, 1.2, 1.4] as const,
-  /** groups of boxes per lap */
+  /** groups of boxes per lap (a track can ask for more: TrackDef.boxGroups) */
   groups: 8,
   boxesPerGroup: 5,
   /** metres kept between group centres */
@@ -92,11 +92,12 @@ export function placeItemBoxes(path: TrackPath, padsAt: number[] = []): ItemBox[
   };
 
   const centres: number[] = [];
-  for (let g = 0; g < ITEM_RULES.groups; g++) {
+  const groups = def.boxGroups ?? ITEM_RULES.groups;
+  for (let g = 0; g < groups; g++) {
     // spread the groups round the lap, each nudged a little at random, then
     // slid forward until it sits on a gentle stretch clear of the start, pads
     // and the other groups (else they pile onto the same straight)
-    const start = startS + L * ((g + 0.35 + (rand() - 0.5) * 0.3) / ITEM_RULES.groups);
+    const start = startS + L * ((g + 0.35 + (rand() - 0.5) * 0.3) / groups);
     const fits = (c: number, gap: number) =>
       gentle(path, c, 25, 25) &&
       !near(c, startS, 60) &&

@@ -32,6 +32,8 @@ export interface TrackDef {
   verge: number;
   laps: number;
   boostPads: BoostPadDef[];
+  /** groups of boost boxes per lap (default ITEM_RULES.groups); the Scrapyard wants far more */
+  boxGroups?: number;
   /** where the start line sits, 0..1 along the loop */
   startAt: number;
   /** scenery set to build around the track */
