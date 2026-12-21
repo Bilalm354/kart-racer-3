@@ -133,11 +133,13 @@ export class TrackMap {
     });
     this.shown = -2;
 
-    const r = size / 26;
+    // a Rampage's 128 karts get small dots, or they'd join up into a chain
+    const r = size / (karts.length > 40 ? 60 : 26);
+    const mine = size / 26;
     this.dots = karts.map((k) => {
       const el = document.createElementNS(NS, k.you ? 'path' : 'circle') as SVGElement;
       if (k.you) {
-        const a = r * 1.5;
+        const a = mine * 1.5;
         el.setAttribute('d', `M${(a * 1.3).toFixed(1)},0L${(-a).toFixed(1)},${a.toFixed(1)}L${(-a * 0.45).toFixed(1)},0L${(-a).toFixed(1)},${(-a).toFixed(1)}Z`);
         el.setAttribute('fill', '#ffd23f');
         el.setAttribute('stroke', '#1f2a44');

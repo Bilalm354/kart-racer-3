@@ -156,7 +156,7 @@ const BLUR_FULL = 26;
 
 let blurTexture: CanvasTexture | null = null;
 /** Streaky motion-blur disc for fast wheels, drawn once and shared. */
-function wheelBlurTexture(): CanvasTexture {
+export function wheelBlurTexture(): CanvasTexture {
   if (blurTexture) return blurTexture;
   const n = 128;
   const c = document.createElement('canvas');
@@ -186,24 +186,65 @@ function wheelBlurTexture(): CanvasTexture {
   return blurTexture;
 }
 
+/** What the game needs of a drawn kart: a full `KartModel`, or one of a Rampage's crowd (`crowdKarts.ts`). */
+export interface KartView {
+  readonly root: Group;
+  readonly exhausts: readonly { x: number; y: number; z: number }[];
+  readonly rearWheels: readonly { x: number; z: number }[];
+  readonly look: KartLook | null;
+  /** offset of the visual drift angle, for effects that hang off the body */
+  readonly driftAngle: number;
+  update(s: KartState, dt: number, time: number): void;
+  setVisible(v: boolean): void;
+  dispose(): void;
+}
+
+/** How far a wheel of radius `r` visibly turns this frame. */
+export const wheelStep = (speed: number, r: number, dt: number): number =>
+  Math.max(-MAX_SPIN_STEP, Math.min(MAX_SPIN_STEP, (speed / r) * dt));
+
+/** 0..1: how blurred the wheels look at this speed. */
+export const wheelBlur = (speed: number): number => Math.max(0, Math.min(1, (Math.abs(speed) - BLUR_FROM) / (BLUR_FULL - BLUR_FROM)));
+
+/** Front wheels' turn for a steering input, radians. */
+export const steerAngle = (steer: number): number => -steer * 0.45;
+
+/** Drift angle, lean into turns and the hop, eased: what `body` does on top of the physics pose. */
+export class BodyPose {
+  drift = 0;
+  private lean = 0;
+
+  apply(body: Group, s: KartState, dt: number) {
+    // Visual slide on top of the physics slip: a little wider when the
+    // drift is pulled tight, so tight and loose drifts read differently.
+    const into = Math.max(-1, Math.min(1, s.steer * s.driftDir));
+    const targetDrift = s.driftDir * (0.14 + 0.08 * into);
+    this.drift += (targetDrift - this.drift) * Math.min(1, dt * 8);
+    const targetLean = s.driftDir !== 0 ? s.driftDir * 0.12 : s.steer * Math.min(1, Math.abs(forwardSpeed(s)) / 25) * 0.08;
+    this.lean += (targetLean - this.lean) * Math.min(1, dt * 10);
+    const hopPhase = s.hopTime > 0 ? Math.sin((1 - s.hopTime / 0.28) * Math.PI) : 0;
+    body.position.y = hopPhase * 0.45;
+    body.rotation.set(-hopPhase * 0.08, -this.drift, this.lean, 'YXZ');
+  }
+}
+
 /**
  * A chunky low-poly kart and driver made from primitives: no assets to load.
  * Faces +Z. The root is placed at the physics position; `body` takes the
  * hop, lean and drift angle so the physics pose stays simple.
  */
-export class KartModel {
+export class KartModel implements KartView {
   readonly root = new Group();
   readonly body = new Group();
   readonly exhausts: { x: number; y: number; z: number }[] = [];
   readonly rearWheels: { x: number; z: number }[] = [];
-  private readonly wheels: { g: Group; r: number; spin: number }[] = [];
+  readonly wheels: { g: Group; r: number; spin: number }[] = [];
   private readonly blurMat: MeshBasicMaterial;
   private readonly blurOpacity: number;
   private readonly frontPivots: Group[] = [];
-  private readonly flames: Mesh[] = [];
+  readonly flames: Mesh[] = [];
   private readonly flameMat: MeshBasicMaterial;
-  private visualDrift = 0;
-  private lean = 0;
+  private readonly pose = new BodyPose();
 
   constructor(colors: KartColors, ghost = false, readonly look: KartLook | null = null) {
     const mat = (color: number) =>
@@ -405,26 +446,15 @@ export class KartModel {
     const speed = forwardSpeed(s);
     // Wheel spin and front wheel steering
     for (const w of this.wheels) {
-      const step = (speed / w.r) * dt;
-      w.spin += Math.max(-MAX_SPIN_STEP, Math.min(MAX_SPIN_STEP, step));
+      w.spin += wheelStep(speed, w.r, dt);
       w.g.rotation.x = w.spin % (Math.PI * 2);
     }
-    const blur = Math.max(0, Math.min(1, (Math.abs(speed) - BLUR_FROM) / (BLUR_FULL - BLUR_FROM)));
+    const blur = wheelBlur(speed);
     this.blurMat.opacity = blur * this.blurOpacity;
     for (const w of this.wheels) w.g.children[2]!.visible = blur > 0;
-    for (const p of this.frontPivots) p.rotation.y = -s.steer * 0.45;
+    for (const p of this.frontPivots) p.rotation.y = steerAngle(s.steer);
 
-    // Body: drift angle, lean into turns and the hop
-    // Visual slide on top of the physics slip: a little wider when the
-    // drift is pulled tight, so tight and loose drifts read differently.
-    const into = Math.max(-1, Math.min(1, s.steer * s.driftDir));
-    const targetDrift = s.driftDir * (0.14 + 0.08 * into);
-    this.visualDrift += (targetDrift - this.visualDrift) * Math.min(1, dt * 8);
-    const targetLean = s.driftDir !== 0 ? s.driftDir * 0.12 : s.steer * Math.min(1, Math.abs(speed) / 25) * 0.08;
-    this.lean += (targetLean - this.lean) * Math.min(1, dt * 10);
-    const hopPhase = s.hopTime > 0 ? Math.sin((1 - s.hopTime / 0.28) * Math.PI) : 0;
-    this.body.position.y = hopPhase * 0.45;
-    this.body.rotation.set(-hopPhase * 0.08, -this.visualDrift, this.lean, 'YXZ');
+    this.pose.apply(this.body, s, dt);
 
     // Flames
     const boosting = s.boostPower > 0.05;
@@ -447,7 +477,7 @@ export class KartModel {
 
   /** World offset of the visual drift angle, for effects that hang off the body. */
   get driftAngle(): number {
-    return this.visualDrift;
+    return this.pose.drift;
   }
 
   setVisible(v: boolean) {

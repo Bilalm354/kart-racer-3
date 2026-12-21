@@ -7,7 +7,8 @@ import { ChaseCamera } from './render/chaseCamera';
 import { ItemBoxView } from './render/itemBoxes';
 import { ParticleSystem, SkidMarks } from './render/effects';
 import { RaceEffects } from './render/raceEffects';
-import { KART_COLORS, KartModel, lookFrom, type KartLook } from './render/kartModel';
+import { CrowdKarts } from './render/crowdKarts';
+import { KART_COLORS, KartModel, lookFrom, type KartLook, type KartView } from './render/kartModel';
 import { buildScenery, type Scenery } from './render/scenery';
 import { GhostRecorder, ghostSplits, type GhostLap } from './sim/ghost';
 import {
@@ -117,7 +118,9 @@ export class Game {
   private readonly hemi: HemisphereLight;
   private world!: World;
   private sim!: RaceSim;
-  private models: KartModel[] = [];
+  private models: KartView[] = [];
+  /** a Rampage's CPU karts, drawn together (null in any other mode) */
+  private crowd: CrowdKarts | null = null;
   private boxView: ItemBoxView | null = null;
   private views: KartState[] = [];
   /** your PB run (Time Trial), the challenge leader or the creator */
@@ -508,13 +511,22 @@ export class Game {
       this.scene.remove(m.root);
       m.dispose();
     }
+    if (this.crowd) {
+      this.scene.remove(this.crowd.group);
+      this.crowd.dispose();
+    }
+    // 127 full models would be thousands of draw calls: a Rampage's CPU karts are instanced
+    this.crowd = opts.rampage ? new CrowdKarts() : null;
+    if (this.crowd) this.scene.add(this.crowd.group);
     this.models = specs.map((s, i) => {
+      if (this.crowd && s.ai) return this.crowd.add(KART_COLORS[s.color] ?? KART_COLORS[0]!);
       // the player's own kart wears their livery and number; live rivals wear theirs; AI rivals stay plain
       const mine = s.ai === null && !s.remote;
       const m = new KartModel(KART_COLORS[s.color] ?? KART_COLORS[0]!, false, mine ? this.kartLook() : looks[i] ?? null);
       this.scene.add(m.root);
       return m;
     });
+    this.crowd?.build();
     this.views = specs.map(() => createKartState());
     if (this.boxView) {
       this.scene.remove(this.boxView.group);
@@ -1292,7 +1304,7 @@ export class Game {
         if (this.time >= this.blinkUntil) this.blinkUntil = 0;
       }
       // a practice kart for a seat that isn't on this map stays hidden, effects too
-      if (dt > 0 && model.root.visible) this.effects.emitEffects(r, v, model, dt);
+      if (dt > 0 && model.root.visible) this.effects.emitEffects(r, v, model as KartModel, dt); // reads only what a KartView has
     }
 
     this.rampage.render(dt, this.time);
@@ -1303,6 +1315,8 @@ export class Game {
     // the camera only half follows a Paddock jump, so the kart is seen to leave the ground
     const lift = this.liveGlue.cameraRacer() === p ? this.paddock.cameraDip() : 0;
     this.chase.update(lift ? { ...v, y: v.y - lift } : v, dt, this.time);
+    // after the camera and the wrecks have moved
+    this.crowd?.sync(this.chase.camera, this.time);
     this.liveGlue.updateRivalTag();
     this.world.track.update(this.time);
     this.boxView?.update(this.time, dt, this.chase.camera.position);

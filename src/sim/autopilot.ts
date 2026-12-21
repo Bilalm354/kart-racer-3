@@ -42,15 +42,17 @@ export function curvatureAhead(path: TrackPath, s: number, from: number, distanc
  */
 function speedAllowedAhead(
   path: TrackPath, line: RacingLine, cut: number, s: number, to: number,
-  limitFor: (radius: number) => number,
+  limitFor: (radius: number, grip: number) => number,
 ): number {
+  const { radius, grip } = cornerLimits(path, line, cut);
   const n = path.samples.length;
   const step = path.length / n;
   let allowed = Infinity;
   for (let d = 0; d <= to; d += step) {
     const i = Math.floor(path.wrap(s + d) / step) % n;
-    const k = Math.abs(path.samples[i]!.curvature) * (1 - cut) + line.curvature[i]! * cut;
-    const limit = limitFor(1 / Math.max(1e-4, k));
+    const limit = limitFor(radius[i]!, grip[i]!);
+    // the braking room only ever adds to it
+    if (limit >= allowed) continue;
     const room = Math.max(0, d - 4);
     allowed = Math.min(allowed, Math.sqrt(limit * limit + 2 * TUNING.brakeDecel * 0.8 * room));
   }
@@ -67,6 +69,35 @@ function gripCornerSpeed(radius: number): number {
   const below = (a * radius) / (1 + (a * b * radius) / T.maxSpeed);
   const v = below <= T.maxSpeed ? below : a * (1 - b) * radius;
   return Math.max(6, Math.min(T.maxSpeed * T.boostSpeedFactor, v));
+}
+
+interface CornerLimits {
+  radius: Float64Array;
+  grip: Float64Array;
+}
+
+const limitsCache = new WeakMap<TrackPath, Map<number, CornerLimits>>();
+
+/**
+ * The radius a driver who cuts corners by `cut` takes at each path sample, and
+ * the grip speed there. Worked out once per track and driver habit: with 128
+ * karts in a Rampage this was the biggest cost of a step.
+ */
+function cornerLimits(path: TrackPath, line: RacingLine, cut: number): CornerLimits {
+  let byCut = limitsCache.get(path);
+  if (!byCut) limitsCache.set(path, (byCut = new Map()));
+  let hit = byCut.get(cut);
+  if (!hit) {
+    const n = path.samples.length;
+    hit = { radius: new Float64Array(n), grip: new Float64Array(n) };
+    for (let i = 0; i < n; i++) {
+      const k = Math.abs(path.samples[i]!.curvature) * (1 - cut) + line.curvature[i]! * cut;
+      hit.radius[i] = 1 / Math.max(1e-4, k);
+      hit.grip[i] = gripCornerSpeed(hit.radius[i]!);
+    }
+    byCut.set(cut, hit);
+  }
+  return hit;
 }
 
 /** Stick position (-1 out .. 1 into) that gives a drift circle of `radius` metres. */
@@ -167,8 +198,7 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
   const horizon = 10 + (v * v) / (2 * TUNING.brakeDecel) + v * 0.4;
   // A drift holds a tight circle at any normal speed, but a boost carried
   // into a hairpin slides wide, so even drifters come off the boost first.
-  const limitFor = (radius: number) => {
-    const grip = gripCornerSpeed(radius);
+  const limitFor = (radius: number, grip: number) => {
     if (!drift || radius >= driftBelowRadius) return grip * pace;
     const driftLimit = radius > TUNING.driftRadiusIn * 1.1 ? TUNING.maxSpeed * (radius < 40 ? 1.02 : 1.25) : 0;
     return Math.max(grip, driftLimit) * pace;

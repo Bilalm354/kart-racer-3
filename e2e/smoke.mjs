@@ -1425,7 +1425,7 @@ async function rampageRun() {
   await page.tap('#title [data-action="rampage"]');
   await page.waitForSelector('#setup [data-step="rampage"]:not(.hidden)', { timeout: 5000 }).catch(() => fail('the Rampage card did not open its board step'));
   const facts = await page.textContent('#rampage-facts');
-  if (!/^Scrapyard · \d+ m · 31 CPU karts to wreck$/.test(facts)) fail(`facts read "${facts}"`);
+  if (!/^Scrapyard · \d+ m · 127 CPU karts to wreck$/.test(facts)) fail(`facts read "${facts}"`);
   await page.waitForFunction(() => !document.querySelector('#rampage-lb').textContent.includes('Loading'), null, { timeout: 8000 }).catch(() => fail('the Rampage board never loaded'));
   if (!(await page.isVisible('#rampage-map svg'))) fail('no Scrapyard map on the board step');
   if ((await page.textContent('#rampage-best')) !== 'no run yet') fail('a first visit should have no best');
@@ -1443,13 +1443,17 @@ async function rampageRun() {
     .catch(() => fail('no takedown (or no TAKEDOWN! callout) in the first 80 s'));
   if (!(await page.evaluate(() => document.querySelector('#track-map .wrecked')))) fail('the wrecked kart is not grey on the map');
   await page.screenshot({ path: `${out}rampage-takedown.png` });
+  // the CPU karts are instanced: 127 full models would be thousands of draw calls
+  const calls = await page.evaluate(() => window.__game.renderer.info.render.calls);
+  if (calls > 400) fail(`${calls} draw calls a frame with 128 karts`);
+  if (!(await page.evaluate(() => window.__game.crowd.bodies.some((b) => b.count > 0)))) fail('no CPU karts drawn');
   if (Number(await page.textContent('#hud-score')) < 1) fail('the HUD did not count the takedown');
   await page.waitForSelector('#results:not(.hidden)', { timeout: 150000 }).catch(() => fail('the run never reached the results'));
   const score = await page.evaluate(() => window.__game.sim.rampage.score);
   if ((await page.textContent('#results-title')) !== 'Time!') fail('results title is not Time!');
   if (!(await page.textContent('#results-total')).startsWith(`${score} point`)) fail('results do not show the score');
   if (score > 0 && !(await page.isVisible('#results-rampage-share'))) fail('no Share after a scoring run');
-  // ?bot never posts by itself: the button does, and Node re-runs the replay with all 31 CPU karts
+  // ?bot never posts by itself: the button does, and Node re-runs the replay with all 127 CPU karts
   if (score > 0) {
     await page.fill('#name-input', 'Hunter');
     await page.tap('#submit-form button');

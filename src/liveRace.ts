@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { KART_COLORS, kartCss, lookFrom, type KartLook, type KartModel } from './render/kartModel';
+import { KART_COLORS, kartCss, lookFrom, type KartLook, type KartView } from './render/kartModel';
 import type { ChaseCamera } from './render/chaseCamera';
 import { forwardSpeed, type KartState } from './sim/kartPhysics';
 import type { RaceSim, Racer } from './sim/raceSim';
@@ -68,7 +68,7 @@ export interface LiveRaceHost {
   sim(): RaceSim;
   player(): Racer;
   chase(): ChaseCamera;
-  models(): KartModel[];
+  models(): KartView[];
   views(): KartState[];
   screen(): 'title' | 'race' | 'finished';
   gameMode(): string;

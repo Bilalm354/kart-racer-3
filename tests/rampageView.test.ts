@@ -40,7 +40,7 @@ describe('Rampage look (render side only)', () => {
 
 describe('Rampage step words', () => {
   it('facts line and best', () => {
-    expect(rampageFacts('Scrapyard', 2435.8)).toBe('Scrapyard · 2436 m · 31 CPU karts to wreck');
+    expect(rampageFacts('Scrapyard', 2435.8)).toBe('Scrapyard · 2436 m · 127 CPU karts to wreck');
     expect(pointsText(null)).toBe('no run yet');
     expect(pointsText(1)).toBe('1 point');
     expect(pointsText(31)).toBe('31 points');
