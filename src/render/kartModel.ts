@@ -205,7 +205,7 @@ export class KartModel {
   private visualDrift = 0;
   private lean = 0;
 
-  constructor(colors: KartColors, ghost = false, readonly look: KartLook | null = null) {
+  constructor(readonly colors: KartColors, ghost = false, readonly look: KartLook | null = null) {
     const mat = (color: number) =>
       new MeshStandardMaterial({
         color,

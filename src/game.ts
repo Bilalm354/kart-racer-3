@@ -57,6 +57,7 @@ import { LIVE_LAPS, LIVE_PLAYERS } from './shared/liveProtocol';
 import { PaddockGlue, SPLASH_COLORS } from './paddock/paddockGlue';
 import { RampageGlue, rampageBestKey } from './rampage/rampageGlue';
 import { RAMPAGE_TIP } from './rampage/rampageView';
+import { fxStyleFromUrl, TakedownFx } from './rampage/takedownFx';
 import { rampageRivals } from './sim/rampage';
 import { huntInput } from './sim/rampageHunter';
 import { RAMPAGE_LAPS } from './sim/replay';
@@ -155,6 +156,8 @@ export class Game {
   private readonly paddock: PaddockGlue;
   /** a Rampage run's look: flying wrecks, callouts, its HUD and local best */
   private readonly rampage: RampageGlue;
+  /** PROTOTYPE: ?tdfx= takedown looks */
+  private tdfx: TakedownFx | null = null;
   /** Rampage's clock for the HUD ("0:47"), set each frame by the glue */
   private rampageClock: string | undefined;
 
@@ -296,6 +299,13 @@ export class Game {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.applyQuality();
+
+    const fxStyle = fxStyleFromUrl();
+    if (fxStyle) this.tdfx = new TakedownFx(fxStyle, {
+      scene: this.scene, renderer: this.renderer, chase: this.chase,
+      sim: () => this.sim, player: () => this.player, models: () => this.models,
+      spark: (...a) => this.sparks.emit(...a), smoke: (...a) => this.smoke.emit(...a),
+    });
 
     this.hemi = new HemisphereLight(0xdff3ff, 0x5c8a3a, 1.9);
     this.sun = new DirectionalLight(0xfff1d6, 2.6);
@@ -901,6 +911,7 @@ export class Game {
     if (this.screen !== 'title') {
       for (const e of events) {
         this.onSimEvent(e);
+        this.tdfx?.onEvent(e);
         if (this.rampage.onEvent(e) && this.screen === 'race') this.finishRampage();
       }
       const p = this.player;
@@ -1296,6 +1307,7 @@ export class Game {
     }
 
     this.rampage.render(dt, this.time);
+    this.tdfx?.update(dt, this.time);
     const p = this.player;
     const v = this.views[this.liveGlue.cameraRacer().index]!;
     this.chase.lookBack = this.screen === 'race' && !this.paused && this.input.lookBack;
@@ -1357,6 +1369,7 @@ export class Game {
     }
 
     this.renderer.render(this.scene, this.chase.camera);
+    this.tdfx?.afterRender();
   }
 
   /**
