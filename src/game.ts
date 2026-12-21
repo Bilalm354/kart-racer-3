@@ -289,7 +289,7 @@ export class Game {
       smoke: (...a) => this.smoke.emit(...a),
       mapWrecked: (i, on) => this.trackMap.setWrecked(i, on),
       hud: (score, chain, left, clock, low) => {
-        this.ui.setRampage(score, chain, left);
+        this.ui.setRampage(score - (this.tdfx?.pendingPoints() ?? 0), chain, left);
         this.ui.setTimeLow(low);
         this.rampageClock = clock;
       },

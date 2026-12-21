@@ -46,7 +46,7 @@ export class TakedownFx {
   private readonly pipCam = new PerspectiveCamera(45, 16 / 10, 0.3, 600);
   private pip: { racer: number; t: number; side: number } | null = null;
   private punchT = 9;
-  private readonly pops: { el: HTMLDivElement; x: number; y: number; z: number; t: number }[] = [];
+  private readonly pops: { el: HTMLDivElement; sx: number; sy: number; points: number; t: number }[] = [];
   private clock = 0;
 
   constructor(readonly style: FxStyle, private readonly host: FxHost) {
@@ -139,19 +139,39 @@ export class TakedownFx {
     }
   }
 
+  /**
+   * +N where the hit happened on screen, pinned there (not re-projected each frame, which made it jump
+   * and look doubled), then into POINTS. A takedown while one is still rising adds to it: one number.
+   */
   private popScore(x: number, z: number, chain: number) {
+    const open = this.pops.find((q) => q.t < 0.45);
+    if (open) {
+      open.points += chain;
+      open.t = Math.min(open.t, 0.1);
+      this.paintPop(open.el, open.points, chain);
+      return;
+    }
+    const v = new Vector3(x, 1.5, z).project(this.host.chase.camera);
+    // behind the camera or off screen: start just above the kart instead
+    const onScreen = v.z < 1 && Math.abs(v.x) < 0.85 && Math.abs(v.y) < 0.85;
+    const sx = onScreen ? (v.x * 0.5 + 0.5) * innerWidth : innerWidth / 2;
+    const sy = onScreen ? (-v.y * 0.5 + 0.5) * innerHeight : innerHeight * 0.55;
     const el = document.createElement('div');
     el.className = 'tdfx-pop';
-    el.textContent = `+${chain}`;
-    el.style.setProperty('--fx', chain >= 3 ? '#b57bff' : chain === 2 ? '#ff5fa8' : '#ffd23f');
+    el.style.opacity = '0';
+    this.paintPop(el, chain, chain);
     (document.querySelector('#app') ?? document.body).append(el);
-    this.pops.push({ el, x, y: 2, z, t: 0 });
-    const hud = document.querySelector('#hud-takedowns');
-    if (hud) {
-      hud.classList.remove('tdfx-flare');
-      void (hud as HTMLElement).offsetWidth;
-      hud.classList.add('tdfx-flare');
-    }
+    this.pops.push({ el, sx, sy, points: chain, t: 0 });
+  }
+
+  /** points still flying to POINTS: the HUD holds them back until they land */
+  pendingPoints(): number {
+    return this.pops.reduce((n, q) => n + (q.t < 0.85 ? q.points : 0), 0);
+  }
+
+  private paintPop(el: HTMLDivElement, points: number, chain: number) {
+    el.textContent = `+${points}`;
+    el.style.setProperty('--fx', chain >= 3 ? '#b57bff' : chain === 2 ? '#ff5fa8' : '#ffd23f');
   }
 
   update(dt: number, time: number) {
@@ -220,15 +240,14 @@ export class TakedownFx {
     this.punchT += dt;
     const p = this.punchT;
     this.host.chase.fovPunch = p < 0.08 ? -16 * (p / 0.08) : p < 0.6 ? -16 * Math.exp(-(p - 0.08) * 9) * Math.cos((p - 0.08) * 14) : 0;
-    // pop: +N rises from the wreck, then flies to the score
-    const cam = this.host.chase.camera;
+    // pop: +N rises from where the hit was, then flies to the score (which flares as it lands)
     const target = document.querySelector('#hud-score')?.getBoundingClientRect();
     for (let i = this.pops.length - 1; i >= 0; i--) {
       const q = this.pops[i]!;
+      const before = q.t;
       q.t += dt;
-      const v = new Vector3(q.x, q.y + q.t * 3, q.z).project(cam);
-      let sx = (v.x * 0.5 + 0.5) * innerWidth;
-      let sy = (-v.y * 0.5 + 0.5) * innerHeight;
+      let sx = q.sx;
+      let sy = q.sy - Math.min(q.t, 0.45) * 90;
       const fly = Math.min(1, Math.max(0, (q.t - 0.45) / 0.4));
       if (target && fly > 0) {
         const e = fly * fly;
@@ -238,6 +257,12 @@ export class TakedownFx {
       const scale = q.t < 0.15 ? 0.4 + (q.t / 0.15) * 1.4 : 1.8 - fly * 1.2;
       q.el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%) scale(${scale})`;
       q.el.style.opacity = fly >= 1 ? '0' : '1';
+      if (before < 0.85 && q.t >= 0.85) {
+        const hud = document.querySelector('#hud-takedowns');
+        hud?.classList.remove('tdfx-flare');
+        void (hud as HTMLElement | null)?.offsetWidth;
+        hud?.classList.add('tdfx-flare');
+      }
       if (q.t > 0.9) { q.el.remove(); this.pops.splice(i, 1); }
     }
   }
