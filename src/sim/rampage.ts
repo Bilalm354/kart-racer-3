@@ -2,8 +2,8 @@ import type { RacerSpec } from './raceSim.js';
 
 /**
  * Rampage (docs/rampage-plan.md): 90 s on the Scrapyard, score = takedowns.
- * Shunt a CPU kart into a barrier, or hit one hard enough to spin it, and it
- * wrecks, then respawns ahead of you. Pure and bit-exact like the rest of the
+ * Ram a CPU kart on a boost and it wrecks at once; at normal speed you have to
+ * lean on it and grind it into a barrier. It then respawns ahead of you. Pure and bit-exact like the rest of the
  * sim: RaceSim runs these rules when its `rampage` option is on, and the API
  * re-runs a replay to check a score.
  */
@@ -20,18 +20,20 @@ export const RAMPAGE = {
   pairRange: 80,
   /** a rival that hits a wall this long after a hit from you is your takedown, seconds */
   creditWindow: 1.5,
-  /** speed into a barrier (m/s) that wrecks a rival you just hit */
+  /** speed into a barrier (m/s) that wrecks a rival you hit a moment ago */
   wallSpeed: 3,
+  /** touching you this recently (s) counts as being ground along: then any touch of a barrier wrecks it */
+  grindWindow: 0.1,
   /** centre-to-centre distance (m) at which you hit a CPU kart: a bit more than two karts touching (KART_CONTACT) */
   reach: 2.8,
-  /** closing speed (m/s) of a hit that takes a rival down on its own: ramming one at top speed does it */
-  spinSpeed: 5,
-  /** a hit at least this hard (closing m/s) knocks the rival loose: it slides with the shove instead of gripping */
-  knockSpeed: 1.5,
-  /** a knocked rival flies off at least this fast away from you (m/s): CPU karts are light */
-  knockPush: 14,
-  /** seconds a knocked rival slides before its tyres grip again */
-  knocked: 0.8,
+  /** closing speed (m/s) of a hit that takes a rival down on its own: it takes a boost (top speed alone closes at ~7) */
+  spinSpeed: 12,
+  /** bounce off you in a softer hit: next to none, so it stays on your bumper to be ground along */
+  grindBounce: 0.05,
+  /** ...and each step touching you it takes on this share of the speed difference, so you don't just slide past it */
+  grindGrip: 0.5,
+  /** seconds a rival slides loose after you last touched it, before its tyres grip again */
+  knocked: 0.35,
   /** speed kept per step while sliding loose (a little drag) */
   slideKeep: 0.99,
   /** a wrecked kart is flung this much faster than you were going, and this fast straight out from the hit (m/s) */

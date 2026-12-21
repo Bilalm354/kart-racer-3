@@ -17,6 +17,7 @@ const path = new TrackPath(SCRAPYARD);
 const walls = computeWalls(path);
 const pads = placePads(path);
 const IDLE: KartInput = { throttle: 0, brake: 0, steer: 0, drift: false };
+const GAS: KartInput = { throttle: 1, brake: 0, steer: 0, drift: false };
 
 function newSim(rivals: number = RAMPAGE.rivals, countdown = 0.01) {
   return new RaceSim(path, walls, pads, [{ name: 'you', color: 0, ai: null }, ...rampageRivals([1, 2, 3]).slice(0, rivals)], {
@@ -159,54 +160,77 @@ describe('Rampage rules', () => {
     expect(sim.rampage!.score).toBe(1);
   });
 
-  it('ramming one at top speed takes it down, flings it off faster than you, and you speed up', () => {
+  it('a boost ram flings the kart off faster than you, and you speed up', () => {
     const sim = newSim(1);
     go(sim);
     const [you, cpu] = sim.racers as [Racer, Racer];
-    const top = TUNING.maxSpeed;
-    place(cpu, 300, 0, top * cpu.spec.ai!.speed);
-    place(you, 296, 0, top);
+    place(cpu, 300, 0, 28);
+    place(you, 296, 0, 48);
     let ev: SimEvent[] = [];
-    let mine = 0;
-    while (!takedowns(ev).length && mine < 60) {
-      ev = sim.step(DT, { throttle: 1, brake: 0, steer: 0, drift: false });
-      mine++;
+    let n = 0;
+    while (!takedowns(ev).length && n < 60) {
+      ev = sim.step(DT, GAS);
+      n++;
     }
     expect(takedowns(ev)).toHaveLength(1);
     const speed = (r: Racer) => Math.hypot(r.kart.vx, r.kart.vz);
     expect(speed(cpu)).toBeGreaterThan(speed(you));
     // never slowed by the hit: a takedown kicks you on with a boost
     expect(you.kart.boostTime).toBeGreaterThan(0);
-    stepFor(sim, 0.5, () => ({ throttle: 1, brake: 0, steer: 0, drift: false }));
-    expect(speed(you)).toBeGreaterThan(top);
+    stepFor(sim, 0.5, () => GAS);
+    expect(speed(you)).toBeGreaterThan(TUNING.maxSpeed);
   });
 
-  it('you lose no speed bumping a CPU kart, and it flies off light', () => {
+  it('ramming one at top speed without a boost does not wreck it: it goes along on your bumper', () => {
     const sim = newSim(1);
     go(sim);
     const [you, cpu] = sim.racers as [Racer, Racer];
-    // a gentle side nudge, too soft for a takedown
-    place(cpu, 300, 0, 28);
-    place(you, 300, -2.1, 28, 3);
-    const along = (r: Racer) => { const f = path.frameAt(r.proj.s); return r.kart.vx * f.tx + r.kart.vz * f.tz; };
-    stepFor(sim, 0.1, () => ({ throttle: 1, brake: 0, steer: 0, drift: false }));
+    place(cpu, 900, 0, TUNING.maxSpeed * cpu.spec.ai!.speed);
+    place(you, 896, 0, TUNING.maxSpeed);
+    const ev = stepFor(sim, 0.6, () => GAS);
     expect(cpu.hitBy).toBe(you.index);
-    expect(along(you)).toBeGreaterThan(27.5);
-    expect(cpu.knocked).toBeGreaterThan(0);
-    const side = (r: Racer) => { const f = path.frameAt(r.proj.s); return r.kart.vx * f.rx + r.kart.vz * f.rz; };
-    expect(side(cpu)).toBeGreaterThan(RAMPAGE.knockPush - 1);
+    expect(takedowns(ev)).toHaveLength(0);
+    const speed = (r: Racer) => Math.hypot(r.kart.vx, r.kart.vz);
+    // you lose no speed to it, and it's been brought up to yours
+    expect(speed(you)).toBeGreaterThan(TUNING.maxSpeed * 0.97);
+    expect(speed(cpu)).toBeGreaterThan(TUNING.maxSpeed * 0.9);
   });
 
-  it('a knock into the wall is a takedown (wall)', () => {
-    const sim = newSim(1);
-    go(sim);
-    const [you, cpu] = sim.racers as [Racer, Racer];
-    // near the right-hand wall, you on its left, nudging it
-    place(cpu, 300, 11, 25);
-    place(you, 300, 8.9, 25, 3);
-    const ev = takedowns(stepFor(sim, 1));
-    expect(ev).toHaveLength(1);
-    expect(ev[0]!.how).toBe('wall');
+  it('leaning on one grinds it across the road into the wall; a brush does not', () => {
+    const lean = (angle: number) => {
+      const sim = newSim(1);
+      go(sim);
+      const [you, cpu] = sim.racers as [Racer, Racer];
+      // mid-road, side by side, you on its left
+      place(cpu, 900, 0, 30);
+      place(you, 900, -2.6, 34);
+      let touching = 0;
+      const ev = stepFor(sim, 2.5, () => {
+        if (sim.time - cpu.hitAt < 0.02) touching++;
+        const off = you.kart.yaw - (path.yawAt(you.proj.s) - angle);
+        return { ...GAS, steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(off), Math.cos(off)) * 4)) };
+      });
+      return { how: takedowns(ev).map((e) => e.how), touching: touching * DT };
+    };
+    const hard = lean(0.35);
+    expect(hard.how).toEqual(['wall']);
+    // a real push, not one knock
+    expect(hard.touching).toBeGreaterThan(0.8);
+    expect(lean(0.1).how).toEqual([]);
+  });
+
+  it('a hard shove into a wall beside it is a takedown (wall); a mere nudge is not', () => {
+    const shove = (sideways: number) => {
+      const sim = newSim(1);
+      go(sim);
+      const [you, cpu] = sim.racers as [Racer, Racer];
+      // near the right-hand wall, you on its left
+      place(cpu, 300, 11, 25);
+      place(you, 300, 8.9, 25, sideways);
+      return takedowns(stepFor(sim, 1)).map((e) => e.how);
+    };
+    expect(shove(9)).toEqual(['wall']);
+    expect(shove(3)).toEqual([]);
   });
 
   it('a side nudge on an open straight is not', () => {
