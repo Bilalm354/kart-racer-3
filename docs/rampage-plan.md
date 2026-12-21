@@ -117,7 +117,19 @@ On request ("quadruple, in pairs, I never want to be around no cars"): 128 karts
 
 Replaces step 4's "top speed is a takedown" and the 14 m/s knock. An instant (spin) takedown now needs a boost: 12 m/s closing. Slower hits lock the CPU kart to your bumper: it takes on your speed (`grindGrip` 0.5 a step), barely bounces and has no grip until 0.35 s after you let go. Push it to a barrier and any touch wrecks it (WALL TAKEDOWN!). Steering firmly into one takes ~0.7 s from near the wall, 1.2-1.7 s from mid-road; a light brush does nothing. The hunter's score drops from ~180 to ~130, a cruising autopilot's from 33 to 8. The board restarted (new ruleset).
 
+## Shove and slide (21 Dec 2026, on request)
+
+"Unless you're at max speed don't take down the cars without hitting them into walls; let me hit them into sliding into walls." Decided by multiple choice:
+
+- **Instant wreck:** full boost only (boost burning and at 90% of boosted top speed, 12 m/s closing). A slow kart hit at normal top speed, or a boost still building or fading, only shoves it.
+- **Side hits** closing 4+ m/s sideways send the kart sliding away at 1.4x that (at most 15 m/s) for 1.2 s, with pale tyre smoke. A hard one from mid-road reaches the wall. From behind, or a softer lean, it still sticks to your bumper as in Grinding.
+- **Kept:** the takedown's free burst and stored boost, and the same points for both kinds.
+
+The board restarted (new ruleset).
+
 ## Later ideas
+
+- Pile-ups: a sliding kart that hits another sends that one sliding too (offered with double wall points, not picked).
 
 - Rivals that fight back (you can be wrecked: -1 and lose your chain).
 - Rampage on the four race tracks and the daily.

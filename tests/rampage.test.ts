@@ -42,6 +42,13 @@ function place(r: Racer, s: number, lat: number, speed: number, sideways = 0) {
   r.proj = path.project(x, z);
 }
 
+/** Put your kart mid-road at `s`, flat out on a boost. */
+function placeBoosting(r: Racer, s: number) {
+  place(r, s, 0, TUNING.maxSpeed * TUNING.boostSpeedFactor);
+  r.kart.boostPower = 1;
+  addBoost(r.kart, 1);
+}
+
 /** Past the countdown. */
 function go(sim: RaceSim) {
   while (sim.racers[0]!.race.phase === 'countdown') sim.step(DT, IDLE);
@@ -153,7 +160,7 @@ describe('Rampage rules', () => {
     go(sim);
     const [you, cpu] = sim.racers as [Racer, Racer];
     place(cpu, 300, 0, 28);
-    place(you, 294, 0, 48);
+    placeBoosting(you, 294);
     const ev = takedowns(stepFor(sim, 0.5));
     expect(ev).toHaveLength(1);
     expect(ev[0]).toMatchObject({ racer: cpu.index, by: you.index, chain: 1, how: 'spin' });
@@ -165,7 +172,7 @@ describe('Rampage rules', () => {
     go(sim);
     const [you, cpu] = sim.racers as [Racer, Racer];
     place(cpu, 300, 0, 28);
-    place(you, 296, 0, 48);
+    placeBoosting(you, 296);
     let ev: SimEvent[] = [];
     let n = 0;
     while (!takedowns(ev).length && n < 60) {
@@ -194,6 +201,43 @@ describe('Rampage rules', () => {
     // you lose no speed to it, and it's been brought up to yours
     expect(speed(you)).toBeGreaterThan(TUNING.maxSpeed * 0.97);
     expect(speed(cpu)).toBeGreaterThan(TUNING.maxSpeed * 0.9);
+  });
+
+  it('only full boost speed wrecks one outright: not a slow kart at top speed, not a boost that is building or fading', () => {
+    const ram = (speed: number, boostTime: number) => {
+      const sim = newSim(1);
+      go(sim);
+      const [you, cpu] = sim.racers as [Racer, Racer];
+      // just respawned, so slow: even without a boost you close at 17 m/s
+      place(cpu, 900, 0, 20);
+      place(you, 897, 0, speed);
+      you.kart.boostTime = boostTime;
+      const ev = stepFor(sim, 0.1, () => GAS);
+      expect(cpu.hitBy === you.index || takedowns(ev).length > 0).toBe(true);
+      return takedowns(ev).map((e) => e.how);
+    };
+    const full = TUNING.maxSpeed * TUNING.boostSpeedFactor;
+    expect(ram(TUNING.maxSpeed, 0)).toEqual([]);
+    expect(ram(TUNING.maxSpeed * 1.1, 1)).toEqual([]);
+    expect(ram(full, 0)).toEqual([]);
+    expect(ram(full, 1)).toEqual(['spin']);
+  });
+
+  it('a hard side hit from mid-road sends one sliding into the wall, on either side; a light one does not', () => {
+    const hit = (side: 1 | -1, sideways: number) => {
+      const sim = newSim(1);
+      go(sim);
+      const [you, cpu] = sim.racers as [Racer, Racer];
+      place(cpu, 900, side * 2, 30);
+      place(you, 900, side * -0.9, 32, side * sideways);
+      // one knock, then you steer nowhere: the slide does the rest
+      const ev = stepFor(sim, 1.5, () => GAS);
+      expect(cpu.hitAt).toBeGreaterThan(0);
+      return takedowns(ev).map((e) => e.how);
+    };
+    expect(hit(1, 12)).toEqual(['wall']);
+    expect(hit(-1, 12)).toEqual(['wall']);
+    expect(hit(1, 4)).toEqual([]);
   });
 
   it('leaning on one grinds it across the road into the wall; a brush does not', () => {
@@ -266,7 +310,7 @@ describe('Rampage rules', () => {
     go(sim);
     const [you, cpu] = sim.racers as [Racer, Racer];
     place(cpu, 300, 0, 28);
-    place(you, 294, 0, 48);
+    placeBoosting(you, 294);
     let ev = stepFor(sim, 0.3);
     expect(takedowns(ev)).toHaveLength(1);
     expect(cpu.wreck).toBeGreaterThan(0);
@@ -294,7 +338,7 @@ describe('Rampage rules', () => {
       // along the start straight
       const s = i % 2 ? 150 : 250;
       place(cpu, s, 0, 25);
-      place(you, s - 5, 0, 48);
+      placeBoosting(you, s - 5);
       for (const e of takedowns(stepFor(sim, 0.4))) chains.push(e.chain);
     }
     expect(chains).toEqual([1, 2, 3, 3]);
@@ -305,7 +349,7 @@ describe('Rampage rules', () => {
     stepFor(sim, RAMPAGE.chainWindow + 0.5);
     const cpu = sim.racers[1]!;
     place(cpu, 250, 0, 25);
-    place(you, 245, 0, 48);
+    placeBoosting(you, 245);
     expect(takedowns(stepFor(sim, 0.4)).map((e) => e.chain)).toEqual([1]);
   });
 

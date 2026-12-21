@@ -31,6 +31,6 @@ export const TRACK_RULES: Record<string, TrackRule> = {
 /** Rampage boards (src/track/scrapyard.ts, sim/rampage.ts): ranked by takedowns, not time */
 export const RAMPAGE_RULES: Record<string, { ruleset: string }> = {
   "scrapyard": {
-    "ruleset": "3ee673d8"
+    "ruleset": "0f38942b"
   }
 };
