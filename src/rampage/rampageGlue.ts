@@ -6,6 +6,7 @@ import { rampageSteps } from '../sim/rampage';
 import { RAMPAGE_RULES } from '../shared/trackRules';
 import type { Racer, RaceSim, SimEvent } from '../sim/raceSim';
 import { chainLeft, clockText, RAMPAGE_VIEW, takedownText, tumble } from './rampageView';
+import type { TakedownPop } from './takedownPop';
 
 export interface RampageHost {
   sim(): RaceSim;
@@ -55,13 +56,14 @@ export class RampageGlue {
   private readonly blinks = new Map<number, number>();
   private clock = 0;
 
-  constructor(private readonly host: RampageHost, private readonly bestKey: () => string) {}
+  constructor(private readonly host: RampageHost, private readonly bestKey: () => string, private readonly pop?: TakedownPop) {}
 
   /** A new run (or leaving one: `on` false). */
   begin(on: boolean) {
     this.active = on;
     this.walls = 0;
     this.blinks.clear();
+    this.pop?.clear();
   }
 
   /** Each sim event; true once the run's time is up. */
@@ -78,6 +80,8 @@ export class RampageGlue {
         this.host.shake(0.6 + e.chain * 0.15);
         this.host.mapWrecked(e.racer, true);
         this.burst(victim.kart, e.chain);
+        const model = this.host.models()[e.racer];
+        if (model) this.pop?.takedown(victim.kart, model.colors, e.chain);
         return false;
       }
       case 'respawn':
@@ -141,11 +145,13 @@ export class RampageGlue {
         if (time >= until) this.blinks.delete(r.index);
       }
     }
+    this.pop?.update(dt);
     const st = sim.rampage;
     if (!st) return;
     const total = rampageSteps(1 / 60);
     const left = (total - st.steps) / 60;
-    this.host.hud(st.score, st.chain, st.ended ? 0 : chainLeft(st.chain, st.lastAt, sim.time), clockText(st.steps, total, 1 / 60), left <= 10 && !st.ended);
+    // the points count as their "+N" lands in POINTS
+    this.host.hud(st.score - (this.pop?.pending() ?? 0), st.chain, st.ended ? 0 : chainLeft(st.chain, st.lastAt, sim.time), clockText(st.steps, total, 1 / 60), left <= 10 && !st.ended);
   }
 
   /** The run is over: the local best, and what to show. */

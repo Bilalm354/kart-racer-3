@@ -14,8 +14,6 @@ export class ChaseCamera {
   private yaw = 0;
   private shake = 0;
   private fovKick = 0;
-  /** PROTOTYPE (takedownFx): extra degrees of field of view, set each frame */
-  fovPunch = 0;
   private initialised = false;
   /** reduced motion: no shake, and the field of view barely changes with speed or boost */
   reduceMotion = false;
@@ -120,7 +118,7 @@ export class ChaseCamera {
     this.fovKick += (k.boostPower - this.fovKick) * Math.min(1, dt * 8);
     const baseFov = portrait ? 78 : 68;
     const motion = this.reduceMotion ? 0.25 : 1;
-    const fov = baseFov + (speedRatio * 8 + this.fovKick * 10 + this.fovPunch) * motion;
+    const fov = baseFov + (speedRatio * 8 + this.fovKick * 10) * motion;
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

@@ -1,4 +1,6 @@
-// PROTOTYPE: films a Rampage ?bot run with ?tdfx=<style> (or "now"). Needs a preview on :4173. node scripts/tdfx-film.mjs <style|now> <startSec> <seconds> <outDir> (seconds 0: print takedown times)
+// Films a phone-sized clip of a Rampage ?bot run on Playwright's fake clock (CSS animations stepped with it), for checking takedown looks.
+// Needs `npx vite preview --port 4173`. node scripts/rampage-clip.mjs <name> <startSec> <seconds> <outDir>
+// seconds 0: print when the bot's takedowns happen instead (21-27 s holds a single, double and triple). Writes <outDir>/<name>.mp4 (needs ffmpeg).
 import { chromium, devices } from 'playwright';
 import { mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -20,8 +22,7 @@ await ctx.route('**/api/**', (r) => r.fulfill({ json: { configured: false } }));
 const page = await ctx.newPage();
 await page.clock.install({ time: new Date('2026-12-17T12:00:00Z') });
 await page.clock.pauseAt(new Date('2026-12-17T12:00:01Z'));
-const fx = style === 'now' ? '' : `&tdfx=${style}`;
-await page.goto(`http://localhost:4173/?test&bot&rampage${fx}`);
+await page.goto('http://localhost:4173/?test&bot&rampage');
 const t = () => page.evaluate(() => { const g = window.__game; const st = g.sim.rampage; return { time: g.sim.time, td: st ? st.takedowns : 0, score: st ? st.score : 0 }; });
 for (let i = 0; i < 600; i++) { await page.clock.runFor(100); const s = await t().catch(() => null); if (s && s.time > 0) break; }
 if (!seconds) {

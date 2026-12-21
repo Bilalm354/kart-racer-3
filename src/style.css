@@ -1431,28 +1431,9 @@ body.rampage .hud-takedowns { display: flex; flex-direction: column; align-items
   #td-callout { top: 36%; }
 }
 body.reduce-motion #td-callout.pop { animation: callout-fade 1s linear forwards !important; }
-
-/* PROTOTYPE: ?tdfx= takedown looks */
-.tdfx-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 11; opacity: 0; }
-.tdfx-overlay.punch { animation: tdfx-punch 0.55s ease-out forwards;
-  background:
-    repeating-conic-gradient(from 0deg at 50% 55%, rgba(255,255,255,0.0) 0deg 4deg, rgba(255,255,255,0.55) 4deg 5deg),
-    radial-gradient(ellipse at 50% 55%, rgba(255,255,255,0.9) 0%, transparent 35%, color-mix(in srgb, var(--fx) 70%, transparent) 100%);
-  -webkit-mask: radial-gradient(ellipse at 50% 55%, transparent 22%, #000 70%); mask: radial-gradient(ellipse at 50% 55%, transparent 22%, #000 70%); }
-@keyframes tdfx-punch { 0% { opacity: 1; filter: brightness(2); } 25% { opacity: 0.9; } 100% { opacity: 0; } }
-#td-callout.slam { animation: tdfx-slam 1s ease forwards; }
-@keyframes tdfx-slam {
-  0% { opacity: 0; transform: scale(3) rotate(-6deg); }
-  12% { opacity: 1; transform: scale(0.9) rotate(-3deg); }
-  20% { transform: scale(1.08) rotate(-3deg); }
-  30%, 80% { opacity: 1; transform: scale(1) rotate(-3deg); }
-  100% { opacity: 0; transform: scale(1.1) rotate(-3deg); }
+/* a takedown's "+N" (rampage/takedownPop.ts): rises where the hit was, flies into POINTS */
+.points-pop {
+  position: absolute; left: 0; top: 0; pointer-events: none; z-index: 13; will-change: transform;
+  font-size: 54px; font-weight: 900; font-style: italic; line-height: 1;
+  color: var(--pop, var(--sun)); -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink);
 }
-.tdfx-pip { position: absolute; left: 4vw; top: 42%; width: min(44vw, 300px); aspect-ratio: 4 / 3; transform: rotate(-2deg);
-  border: 4px solid #fff; border-radius: 10px; box-shadow: 0 6px 0 var(--ink), 0 10px 30px rgba(0,0,0,0.35); pointer-events: none; z-index: 11; }
-.tdfx-pip span { position: absolute; left: 8px; top: -14px; background: #b57bff; color: #fff; font: 900 italic 13px/1 system-ui, sans-serif; padding: 5px 8px; border-radius: 6px; letter-spacing: 0.04em; }
-.tdfx-pip.hidden { display: none; }
-.tdfx-pop { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 13; font: 900 italic 54px/1 system-ui, sans-serif;
-  color: var(--fx); -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink); will-change: transform; }
-#hud-takedowns.tdfx-flare { animation: tdfx-flare 0.6s ease-out; }
-@keyframes tdfx-flare { 0% { filter: drop-shadow(0 0 0 #ffd23f); transform: scale(1); } 30% { filter: drop-shadow(0 0 14px #ffd23f); transform: scale(1.35); } 100% { filter: drop-shadow(0 0 0 #ffd23f); transform: scale(1); } }
