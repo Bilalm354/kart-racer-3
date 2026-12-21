@@ -403,10 +403,11 @@ export class UI {
 
   /** pressed = null for a button that cycles through values rather than switching on and off */
   setToggle(name: string, pressed: boolean | null, label?: string) {
-    const el = $(`[data-toggle="${name}"]`);
-    if (pressed === null) el.removeAttribute('aria-pressed');
-    else el.setAttribute('aria-pressed', String(pressed));
-    if (label) el.textContent = label;
+    document.querySelectorAll<HTMLElement>(`[data-toggle="${name}"]`).forEach((el) => {
+      if (pressed === null) el.removeAttribute('aria-pressed');
+      else el.setAttribute('aria-pressed', String(pressed));
+      if (label) el.textContent = label;
+    });
   }
 
   buildKartPicker(selected: number, onPick: (i: number) => void) {

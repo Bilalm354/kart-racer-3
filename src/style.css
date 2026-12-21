@@ -154,6 +154,7 @@ body.muted .slider-row input[type='range'] { opacity: 0.5; }
 .setting-note { font-size: 0.85rem; opacity: 0.8; margin: 6px 0 0; min-height: 1.2em; }
 .made-by a { color: inherit; font-weight: 800; text-decoration: underline; }
 @media (max-height: 330px) { #settings .made-by { display: none; } } /* iPhone SE on its side: Settings must fit without scrolling; How to play keeps it */
+#pause .pause-maps { margin-top: 10px; }
 #pause .menu-row { justify-content: center; margin-top: 6px; flex-direction: row; flex-wrap: nowrap; align-items: center; }
 /* mute and full screen moved here from the race's top bar */
 #pause .menu-row .icon-btn { flex: none; background: var(--ink); }
@@ -322,7 +323,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 @media (max-width: 440px) {
   .setup-buttons .btn { padding-left: 0.9em; padding-right: 0.9em; }
 }
-#settings .chip:not([aria-pressed='true']), .kart-editor .chip:not([aria-pressed='true']) { background: var(--ink-2); border-color: var(--ink-2); color: #fff; }
+#settings .chip:not([aria-pressed='true']), #pause .chip:not([aria-pressed='true']), .kart-editor .chip:not([aria-pressed='true']) { background: var(--ink-2); border-color: var(--ink-2); color: #fff; }
 /* setup screen between the title and a race */
 /* every step the same size: the track grid's */
 #setup .panel { width: min(480px, 100%); min-height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; }

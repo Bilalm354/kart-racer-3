@@ -105,3 +105,20 @@ describe('BRAKE button', () => {
     expect(loadSettings().brakeButton).toBe(false);
   });
 });
+
+describe('maps', () => {
+  it('are off by default', () => {
+    const s = loadSettings();
+    expect(s.trackMap).toBe(false);
+    expect(s.satnav).toBe(false);
+  });
+
+  it('are turned off once for players who had them on, then their choice stands', () => {
+    withSaved({ trackMap: true, satnav: true, played: true });
+    expect(loadSettings().trackMap).toBe(false);
+    expect(loadSettings().satnav).toBe(false);
+    withSaved({ trackMap: true, satnav: true, mapsOnce: true });
+    expect(loadSettings().trackMap).toBe(true);
+    expect(loadSettings().satnav).toBe(true);
+  });
+});
