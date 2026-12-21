@@ -181,6 +181,7 @@ export class RaceSim {
     readonly opts: RaceSimOptions,
   ) {
     this.startS = path.def.startAt * path.length;
+    const world = new PhysicsWorld(walls);
     this.boxes = placeItemBoxes(path, pads.map((p) => p.s));
     this.racers = specs.map((spec, index) => ({
       index,
@@ -196,7 +197,7 @@ export class RaceSim {
         checkpointCount: opts.checkpoints,
         countdownSeconds: opts.countdown,
       }),
-      world: new PhysicsWorld(walls),
+      world: index === 0 ? world : new PhysicsWorld(world),
       start: new StartTimer(),
       lastInput: NO_INPUT,
       givenInput: NO_INPUT,
@@ -280,16 +281,16 @@ export class RaceSim {
     });
   }
 
-  /** Rampage: every kart starts in a pack of four, the packs spread evenly round the lap; yours is on the start line. */
+  /** Rampage: karts start in pairs, side by side, spread evenly round the lap; yours is on the start line. */
   private spreadRivals() {
     const { pack } = RAMPAGE;
     const packs = Math.ceil(this.racers.length / pack);
-    const lane = this.path.def.width / 6;
     this.racers.forEach((r, i) => {
       const slot = i % pack;
-      const s = this.path.wrap(this.startS - 4 + (Math.floor(i / pack) * this.path.length) / packs - Math.floor(slot / 2) * 8);
+      const s = this.path.wrap(this.startS - 4 + (Math.floor(i / pack) * this.path.length) / packs);
       const f = this.path.frameAt(s);
-      const lat = (slot % 2 ? 1 : -1) * lane;
+      // a CPU pair starts in its own lane, you and your partner either side of the middle
+      const lat = i < pack ? (slot ? 5 : -5) : r.spec.ai?.lateralBias ?? 0;
       const x = f.x + f.rx * lat;
       const z = f.z + f.rz * lat;
       Object.assign(r.kart, createKartState(x, z, this.path.yawAt(s)));
@@ -396,6 +397,7 @@ export class RaceSim {
 
     this.updatePlaces();
     if (this.opts.rubberBand) this.rubberBand();
+    if (this.rampage) this.keepPairs();
     if (this.rampage) this.rampageClock(dt, events);
     return events;
   }
@@ -470,13 +472,61 @@ export class RaceSim {
     events.push({ racer: victim.index, kind: 'takedown', by, chain, how });
   }
 
-  /** Back on the road ahead of the player, rolling. */
+  /** Rampage: the other kart of a CPU kart's pair, or null if it's you or wrecked. */
+  private partnerOf(r: Racer): Racer | null {
+    const p = this.racers[r.index % 2 ? r.index - 1 : r.index + 1];
+    return p && p.spec.ai && p.wreck === 0 ? p : null;
+  }
+
+  /** Metres from `b` to `a` along the lap, the short way (+ = `a` ahead). */
+  private aheadBy(a: number, b: number): number {
+    const L = this.path.length;
+    const d = this.path.wrap(a - b);
+    return d > L / 2 ? d - L : d;
+  }
+
+  /** Rampage: the kart behind in a pair pushes on and the one ahead eases off, so they stay side by side. */
+  private keepPairs() {
+    for (const r of this.racers) {
+      if (!r.spec.ai) continue;
+      const mate = this.partnerOf(r);
+      const gap = mate ? this.aheadBy(mate.proj.s, r.proj.s) : 0;
+      const nudge = Math.abs(gap) > RAMPAGE.pairRange ? 0 : Math.max(-RAMPAGE.pairNudge, Math.min(RAMPAGE.pairNudge, gap * RAMPAGE.pairPull));
+      r.speedScale = r.spec.ai.speed * (1 + nudge) * this.classSpeed;
+    }
+  }
+
+  /** Where a wreck comes back: beside its partner if that's up the road from you, else the emptiest spot there. */
+  private respawnSpot(r: Racer): number {
+    const from = (this.player ?? this.racers[0]!).proj.s;
+    const { respawnAhead, respawnSpan } = RAMPAGE;
+    const mate = this.partnerOf(r);
+    if (mate) {
+      const ahead = this.path.wrap(mate.proj.s - from);
+      if (ahead >= respawnAhead && ahead <= respawnAhead + respawnSpan) return mate.proj.s;
+    }
+    let best = from + respawnAhead;
+    let bestRoom = -1;
+    for (let d = 0; d <= respawnSpan; d += 6) {
+      const s = from + respawnAhead + d;
+      let room = Infinity;
+      for (const o of this.racers) {
+        if (o === r || o.wreck > 0) continue;
+        room = Math.min(room, Math.abs(this.aheadBy(o.proj.s, s)));
+      }
+      if (room > bestRoom) {
+        bestRoom = room;
+        best = s;
+      }
+    }
+    return this.path.wrap(best);
+  }
+
+  /** Back on the road ahead of the player, rolling, in its own lane. */
   private respawn(r: Racer, events: SimEvent[]) {
-    const p = this.player ?? this.racers[0]!;
-    const i = r.index;
-    const s = this.path.wrap(p.proj.s + RAMPAGE.respawnAhead + (i % 4) * 7);
+    const s = this.respawnSpot(r);
     const f = this.path.frameAt(s);
-    const lat = ((i % 3) - 1) * 4;
+    const lat = r.spec.ai?.lateralBias ?? 0;
     const x = f.x + f.rx * lat;
     const z = f.z + f.rz * lat;
     const yaw = this.path.yawAt(s);
@@ -698,7 +748,8 @@ export class RaceSim {
   }
 
   private updatePlaces() {
-    const order = [...this.racers].sort((a, b) => this.progress(b) - this.progress(a));
+    const at = this.racers.map((r) => this.progress(r));
+    const order = [...this.racers].sort((a, b) => at[b.index]! - at[a.index]!);
     order.forEach((r, i) => (r.place = i + 1));
   }
 

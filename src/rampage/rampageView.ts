@@ -66,7 +66,7 @@ export function chainLeft(chain: number, lastAt: number, now: number): number {
   return Math.max(0, RAMPAGE.chainWindow - (now - lastAt));
 }
 
-/** The Rampage step's facts line: "Scrapyard · 2436 m · 31 CPU karts to wreck". */
+/** The Rampage step's facts line: "Scrapyard · 2436 m · 127 CPU karts to wreck". */
 export function rampageFacts(name: string, length: number): string {
   return `${name} · ${Math.round(length)} m · ${RAMPAGE.rivals} CPU karts to wreck`;
 }

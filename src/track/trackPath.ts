@@ -110,21 +110,26 @@ export class TrackPath {
     const n = this.samples.length;
     let best = -1;
     let bestD = Infinity;
+    // runs for every kart every step (128 of them in a Rampage): `i` is already wrapped
     const scan = (i: number) => {
-      const p = this.samples[((i % n) + n) % n]!;
+      const p = this.samples[i]!;
       const ex = p.x - x;
       const ez = p.z - z;
       const d = ex * ex + ez * ez;
       if (d < bestD) {
         bestD = d;
-        best = ((i % n) + n) % n;
+        best = i;
       }
     };
     if (hint !== undefined && hint >= 0) {
       const window = 60;
-      for (let i = hint - window; i <= hint + window; i++) scan(i);
+      let i = (((hint - window) % n) + n) % n;
+      for (let c = 0; c <= window * 2; c++) {
+        scan(i);
+        if (++i === n) i = 0;
+      }
       // If we ended up far from the line (teleport/respawn), fall back to a full scan.
-      if (bestD > 30 * 30) for (let i = 0; i < n; i++) scan(i);
+      if (bestD > 30 * 30) for (let j = 0; j < n; j++) scan(j);
     } else {
       for (let i = 0; i < n; i++) scan(i);
     }

@@ -1,4 +1,4 @@
-import type { AiProfile, RacerSpec } from './raceSim.js';
+import type { RacerSpec } from './raceSim.js';
 
 /**
  * Rampage (docs/rampage-plan.md): 90 s on the Scrapyard, score = takedowns.
@@ -10,10 +10,14 @@ import type { AiProfile, RacerSpec } from './raceSim.js';
 export const RAMPAGE = {
   /** length of a run, seconds of sim steps after GO */
   seconds: 90,
-  /** CPU karts on the track: with you, 32 karts in packs of four */
-  rivals: 31,
+  /** CPU karts on the track: with you, 128 karts in 64 pairs, one about every 38 m */
+  rivals: 127,
   /** karts per pack at GO; the packs start spread evenly round the lap */
-  pack: 4,
+  pack: 2,
+  /** a pair stays side by side: speed share gained per metre behind your partner, at most `pairNudge`, within `pairRange` m */
+  pairPull: 0.01,
+  pairNudge: 0.06,
+  pairRange: 80,
   /** a rival that hits a wall this long after a hit from you is your takedown, seconds */
   creditWindow: 1.5,
   /** speed into a barrier (m/s) that wrecks a rival you just hit */
@@ -39,8 +43,10 @@ export const RAMPAGE = {
   wreckKeep: 0.985,
   /** each takedown also kicks you forward with a short boost, seconds */
   takedownBoost: 0.7,
-  /** a respawn lands this far ahead of you along the track, metres */
-  respawnAhead: 150,
+  /** a respawn lands at least this far ahead of you along the track, metres: beside its partner, or in the emptiest spot */
+  respawnAhead: 130,
+  /** ...and within this much further */
+  respawnSpan: 130,
   /** ...at this share of its top speed */
   respawnSpeed: 0.7,
   /** a takedown this soon after the last one chains: x2, x3 */
@@ -80,17 +86,10 @@ export function rampageSteps(dt: number): number {
   return Math.round(RAMPAGE.seconds / dt);
 }
 
-/** Habits, cycled through the 31 CPU karts like Quick race's rivals. */
-const STYLES: Partial<AiProfile>[] = [
-  { cornerCut: 0.95, lateralBias: 0, wander: 1 },
-  { cornerCut: 0.6, lateralBias: 3, wander: 2.5, driftBelowRadius: 85 },
-  { cornerCut: 0.8, lateralBias: -3, wander: 1.5, driftBelowRadius: 45 },
-  { cornerCut: 0.7, lateralBias: -1.5, wander: 2 },
-  { cornerCut: 0.9, lateralBias: 1.5, wander: 1.5, driftBelowRadius: 60 },
-  { cornerCut: 0.5, lateralBias: 0, wander: 2.5, driftBelowRadius: 40 },
-  { cornerCut: 0.85, lateralBias: 2, wander: 1 },
-  { cornerCut: 0.75, lateralBias: -2.4, wander: 2 },
-];
+/** Where each pair drives across the 30 m road (its middle, metres right of the centre), cycled so the next pair is never in line. */
+const PAIR_LANES = [0, 6, -6, 3, -8, 8, -3];
+/** Half the gap between the two karts of a pair, metres: room for you to thread, or to take both. */
+const PAIR_HALF = 2.3;
 
 const NAMES = [
   'Pip', 'Rosa', 'Bolt', 'Moss', 'Juno', 'Tank', 'Fizz', 'Ziggy',
@@ -101,27 +100,29 @@ const NAMES = [
 
 /**
  * A touch slower than Quick race's Medium, so you can catch them: they take
- * no boost boxes in a Rampage (those are your ammo), but still drift-boost.
+ * no boost boxes in a Rampage (those are your ammo). Pairs differ only a
+ * little, so they stay spread round the lap and no stretch of road empties.
  */
-const SPEEDS = [0.84, 0.82, 0.83, 0.825, 0.835, 0.815, 0.82, 0.83, 0.81, 0.845, 0.8];
+const SPEEDS = [0.825, 0.82, 0.83, 0.825, 0.815];
 
-/** The CPU karts of a run; colours and names don't touch the sim. */
+/** The CPU karts of a run; colours and names don't touch the sim. Racer 1 is your own partner on the grid. */
 export function rampageRivals(colors: number[]): RacerSpec[] {
-  return NAMES.slice(0, RAMPAGE.rivals).map((name, i) => {
-    const style = STYLES[i % STYLES.length]!;
+  return Array.from({ length: RAMPAGE.rivals }, (_, i) => {
+    const racer = i + 1;
+    const pair = Math.floor(racer / RAMPAGE.pack);
     return {
-      name,
+      name: NAMES[i % NAMES.length]!,
       color: colors[i % colors.length]!,
       ai: {
-        speed: SPEEDS[i % SPEEDS.length]!,
+        speed: SPEEDS[pair % SPEEDS.length]!,
         pace: 0.93,
-        rocketStart: 0.35,
+        rocketStart: 0,
         itemSkill: 0,
-        wander: style.wander ?? 1,
-        cornerCut: style.cornerCut,
-        lateralBias: style.lateralBias,
+        wander: 0.6,
+        cornerCut: 0.3,
+        lateralBias: PAIR_LANES[pair % PAIR_LANES.length]! + (racer % 2 ? PAIR_HALF : -PAIR_HALF),
         drift: true,
-        driftBelowRadius: (style.driftBelowRadius ?? 70) * 0.85,
+        driftBelowRadius: 60,
       },
     };
   });

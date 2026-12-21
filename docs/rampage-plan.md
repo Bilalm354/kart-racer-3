@@ -109,6 +109,10 @@ Asked for alongside the board, so built in the same PR:
 - **Board:** as planned. `rampage:scrapyard`, `mode: 'rampage'` + `score`, `validateRampage`, `verifyRampage` (~2 s per post with 32 karts), migration 0008 (`score`), `Db.topPoints`. Client through `BoardFlow` (`FinishedRun.score`), top 10 on the Rampage step, neighbours and a yellow Share on the results. e2e posts a `?bot` run and Node re-simulates it.
 - Hunter scores ~130-160 points a run now (it was ~31): the owner may want the scoring retuned once played.
 
+## Bigger crowd (21 Dec 2026)
+
+On request ("quadruple, in pairs, I never want to be around no cars"): 128 karts (127 CPU) in 64 side-by-side pairs, one about every 38 m. Pairs hold together, respawns fill the emptiest spot 130-260 m ahead. `rampage-lab`: about 10 karts within 100 m of you all run, nobody within 60 m for 0% of it; the hunter scores ~270 (was ~180). CPU karts are instanced (`render/crowdKarts.ts`). The ruleset changed, so the board started over.
+
 ## Later ideas
 
 - Rivals that fight back (you can be wrecked: -1 and lose your chain).

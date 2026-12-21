@@ -11,6 +11,8 @@ import { TrackPath } from '../src/track/trackPath';
 import { computeWalls } from '../src/track/walls';
 
 const DT = 1 / 60;
+/** ms allowed for a whole 90 s run with 128 karts (a few seconds each, more on a busy CI machine) */
+const SLOW = 60_000;
 const path = new TrackPath(SCRAPYARD);
 const walls = computeWalls(path);
 const pads = placePads(path);
@@ -111,21 +113,37 @@ describe('Scrapyard', () => {
     expect(ev.filter((e) => e.kind === 'unstick' && e.racer !== 0)).toHaveLength(0);
     // and they really go round: a lap each
     for (const d of travelled.slice(1)) expect(d).toBeGreaterThan(path.length);
-  });
+  }, SLOW);
 
-  it('puts 32 karts on the track in packs of four, spread round the lap, yours on the start line', () => {
+  it('puts 128 karts on the track in pairs side by side, spread evenly round the lap, yours on the start line', () => {
     const sim = newSim();
-    expect(sim.racers).toHaveLength(32);
-    const packs = 32 / RAMPAGE.pack;
+    expect(sim.racers).toHaveLength(128);
+    const pairs = 128 / RAMPAGE.pack;
     const start = sim.racers[0]!.proj.s;
-    for (let p = 0; p < packs; p++) {
-      const pack = sim.racers.slice(p * RAMPAGE.pack, (p + 1) * RAMPAGE.pack);
-      for (const r of pack) {
+    for (let p = 0; p < pairs; p++) {
+      const [a, b] = sim.racers.slice(p * RAMPAGE.pack, (p + 1) * RAMPAGE.pack) as [Racer, Racer];
+      for (const r of [a, b]) {
         const at = path.wrap(r.proj.s - start + 20);
-        expect(Math.abs(at - 20 - (p * path.length) / packs)).toBeLessThan(15);
+        expect(Math.abs(at - 20 - (p * path.length) / pairs)).toBeLessThan(2);
       }
+      // apart, not touching, and both on the road
+      expect(Math.abs(a.proj.lateral - b.proj.lateral)).toBeGreaterThan(4);
+      for (const r of [a, b]) expect(Math.abs(r.proj.lateral)).toBeLessThan(SCRAPYARD.width / 2 - 2);
     }
   });
+
+  it('pairs stay side by side as they lap', () => {
+    const sim = newSim();
+    // your parked kart would break up every pair that hit it
+    (sim.racers[0] as { ghostly: boolean }).ghostly = true;
+    go(sim);
+    stepFor(sim, 40);
+    for (let i = 2; i < 128; i += 2) {
+      const d = path.wrap(sim.racers[i]!.proj.s - sim.racers[i + 1]!.proj.s);
+      // one of them may just have caught a boost pad, but it waits for the other
+      expect(Math.min(d, path.length - d)).toBeLessThan(25);
+    }
+  }, SLOW);
 });
 
 describe('Rampage rules', () => {
@@ -239,7 +257,7 @@ describe('Rampage rules', () => {
     expect(cpu.wreck).toBe(0);
     const ahead = path.wrap(cpu.proj.s - you.proj.s);
     expect(ahead).toBeGreaterThan(RAMPAGE.respawnAhead - 70);
-    expect(ahead).toBeLessThan(RAMPAGE.respawnAhead + 100);
+    expect(ahead).toBeLessThan(RAMPAGE.respawnAhead + RAMPAGE.respawnSpan + 50);
   });
 
   it('chains takedowns within 5 s up to x3, scoring the chain level, and each fills a boost', () => {
@@ -280,12 +298,21 @@ describe('Rampage rules', () => {
 
   it('the hunter scores far more than an autopilot that just drives round', () => {
     const hunt = newSim(RAMPAGE.rivals, RACE_COUNTDOWN_S);
-    while (!hunt.rampage!.ended) hunt.step(DT, huntInput(hunt, hunt.player!));
+    let empty = 0;
+    let longest = 0;
+    while (!hunt.rampage!.ended) {
+      hunt.step(DT, huntInput(hunt, hunt.player!));
+      // the road is never empty, however many you wreck: someone is always just ahead
+      const near = hunt.racers.some((r) => r.spec.ai && r.wreck === 0 && path.wrap(r.proj.s - hunt.player!.proj.s) < 80);
+      empty = near ? 0 : empty + 1;
+      longest = Math.max(longest, empty);
+    }
+    expect(longest * DT).toBeLessThan(0.5);
     const cruise = newSim(RAMPAGE.rivals, RACE_COUNTDOWN_S);
     while (!cruise.rampage!.ended) cruise.step(DT, { ...cruise.driveLike(cruise.player!, { itemSkill: 0 }), item: false });
     expect(hunt.rampage!.score).toBeGreaterThan(30);
     expect(hunt.rampage!.score).toBeGreaterThan(cruise.rampage!.score * 3);
-  });
+  }, SLOW);
 
   it('re-simulating a recorded run reproduces its score exactly', () => {
     const sim = newSim(RAMPAGE.rivals, RACE_COUNTDOWN_S);
@@ -299,5 +326,5 @@ describe('Rampage rules', () => {
     expect(result.finished).toBe(true);
     expect(result.score).toBe(sim.rampage!.score);
     expect(result.score).toBeGreaterThan(0);
-  });
+  }, SLOW);
 });

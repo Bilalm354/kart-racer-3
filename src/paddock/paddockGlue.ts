@@ -1,5 +1,5 @@
 import { Color, type Scene } from 'three';
-import type { KartModel } from '../render/kartModel';
+import type { KartView } from '../render/kartModel';
 import { PaddockScenery } from '../render/paddockScenery';
 import { load, save } from '../services/storage';
 import { forwardSpeed, type KartState } from '../sim/kartPhysics';
@@ -11,7 +11,7 @@ export interface PaddockHost {
   scene(): Scene;
   player(): Racer;
   racers(): readonly Racer[];
-  models(): readonly KartModel[];
+  models(): readonly KartView[];
   lowDetail(): boolean;
   callout(text: string, size: 'big' | 'small', ms: number): void;
   toast(text: string, ms: number): void;

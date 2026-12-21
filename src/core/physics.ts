@@ -19,6 +19,9 @@ export interface CollisionWorld {
   move(desired: { x: number; y: number; z: number }): MoveResult;
 }
 
+/** One number per grid cell (cells run to a few hundred either way). */
+const cellKey = (cx: number, cz: number): number => (cx + 32768) * 65536 + cz + 32768;
+
 interface Seg {
   ax: number;
   az: number;
@@ -37,13 +40,21 @@ interface Seg {
  * server too if multiplayer arrives.
  */
 export class PhysicsWorld implements CollisionWorld {
-  private readonly segs: Seg[] = [];
-  private readonly grid = new Map<string, number[]>();
+  private readonly segs: Seg[];
+  private readonly grid: Map<number, number[]>;
   private x = 0;
   private y = 0;
   private z = 0;
 
-  constructor(walls: WallSegment[]) {
+  /** `walls`: the barriers, or another kart's world to share them (they never change). */
+  constructor(walls: WallSegment[] | PhysicsWorld) {
+    if (walls instanceof PhysicsWorld) {
+      this.segs = walls.segs;
+      this.grid = walls.grid;
+      return;
+    }
+    this.segs = [];
+    this.grid = new Map();
     for (const w of walls) {
       const hx = (sin(w.yaw) * w.length) / 2;
       const hz = (cos(w.yaw) * w.length) / 2;
@@ -56,7 +67,7 @@ export class PhysicsWorld implements CollisionWorld {
       const z1 = Math.floor((Math.max(seg.az, seg.bz) + pad) / CELL);
       for (let cx = x0; cx <= x1; cx++) {
         for (let cz = z0; cz <= z1; cz++) {
-          const key = `${cx},${cz}`;
+          const key = cellKey(cx, cz);
           let list = this.grid.get(key);
           if (!list) this.grid.set(key, (list = []));
           list.push(id);
@@ -107,7 +118,7 @@ export class PhysicsWorld implements CollisionWorld {
 
   /** Push out of the deepest overlapping wall. Returns its normal, or null. */
   private resolve(): { x: number; z: number } | null {
-    const list = this.grid.get(`${Math.floor(this.x / CELL)},${Math.floor(this.z / CELL)}`);
+    const list = this.grid.get(cellKey(Math.floor(this.x / CELL), Math.floor(this.z / CELL)));
     if (!list) return null;
     const minDist = KART_RADIUS + WALL_HALF_THICKNESS;
     let best: { x: number; z: number; depth: number } | null = null;

@@ -1,5 +1,5 @@
 import { Color } from 'three';
-import type { KartModel } from '../render/kartModel';
+import type { KartView } from '../render/kartModel';
 import { load, save } from '../services/storage';
 import type { KartState } from '../sim/kartPhysics';
 import { rampageSteps } from '../sim/rampage';
@@ -10,7 +10,7 @@ import { chainLeft, clockText, RAMPAGE_VIEW, takedownText, tumble } from './ramp
 export interface RampageHost {
   sim(): RaceSim;
   player(): Racer;
-  models(): readonly KartModel[];
+  models(): readonly KartView[];
   reducedMotion(): boolean;
   /** the purple takedown callout */
   callout(text: string): void;
