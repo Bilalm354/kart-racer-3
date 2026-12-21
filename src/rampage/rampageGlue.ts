@@ -1,8 +1,8 @@
 import { Color } from 'three';
-import type { KartModel } from '../render/kartModel';
+import type { KartView } from '../render/kartModel';
 import { load, save } from '../services/storage';
 import type { KartState } from '../sim/kartPhysics';
-import { rampageSteps } from '../sim/rampage';
+import { RAMPAGE, rampageSteps } from '../sim/rampage';
 import { RAMPAGE_RULES } from '../shared/trackRules';
 import type { Racer, RaceSim, SimEvent } from '../sim/raceSim';
 import { chainLeft, clockText, RAMPAGE_VIEW, takedownText, tumble } from './rampageView';
@@ -11,7 +11,7 @@ import type { TakedownPop } from './takedownPop';
 export interface RampageHost {
   sim(): RaceSim;
   player(): Racer;
-  models(): readonly KartModel[];
+  models(): readonly KartView[];
   reducedMotion(): boolean;
   /** the purple takedown callout */
   callout(text: string): void;
@@ -108,6 +108,17 @@ export class RampageGlue {
     }
   }
 
+  /** Sparks between you and any kart you're grinding along. */
+  private grindSparks(sim: RaceSim, dt: number) {
+    const you = this.host.player();
+    for (const r of sim.racers) {
+      if (r.wreck > 0 || r.hitBy !== you.index || sim.time - r.hitAt > RAMPAGE.grindWindow) continue;
+      if (Math.random() > dt * 45) continue;
+      const k = r.kart;
+      this.host.spark((k.x + you.kart.x) / 2, 0.5, (k.z + you.kart.z) / 2, k.vx * 0.6 + (Math.random() - 0.5) * 6, 2 + Math.random() * 3, k.vz * 0.6 + (Math.random() - 0.5) * 6, SPARKS[Math.floor(Math.random() * SPARKS.length)]!, 0.2 + Math.random() * 0.15, 0.25 + Math.random() * 0.25);
+    }
+  }
+
   /** Before a kart is drawn: a wreck hops and tumbles (the sim's kart stays flat). */
   adjustView(r: Racer, v: KartState) {
     if (!this.active || r.wreck <= 0) return;
@@ -123,6 +134,7 @@ export class RampageGlue {
     if (!this.active) return;
     const sim = this.host.sim();
     const models = this.host.models();
+    if (dt > 0) this.grindSparks(sim, dt);
     for (const r of sim.racers) {
       const m = models[r.index];
       if (!m) continue;

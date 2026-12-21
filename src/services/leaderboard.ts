@@ -170,7 +170,8 @@ class ApiLeaderboard implements LeaderboardService {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ trackId, ...entry, name: cleanName(entry.name) }),
-      signal: AbortSignal.timeout(8000),
+      // the server re-runs a Rampage with all 128 karts: a few seconds more
+      signal: AbortSignal.timeout(entry.mode === 'rampage' ? 25_000 : 8000),
     });
     if (res.ok) {
       const key = recentKey(trackId, entry.ruleset);

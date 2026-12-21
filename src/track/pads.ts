@@ -30,11 +30,16 @@ export function placePads(path: TrackPath): BoostPadSpot[] {
   });
 }
 
+/** Beyond this on either axis (m) no pad can be under you: more than a pad's half diagonal. */
+const PAD_NEAR = 5;
+
 /** Is a point on one of the pads? */
 export function onBoostPad(pads: BoostPadSpot[], x: number, z: number): boolean {
   for (const p of pads) {
     const dx = x - p.x;
     const dz = z - p.z;
+    // far off: skip the trig (every kart asks about every pad, every step)
+    if (Math.abs(dx) > PAD_NEAR || Math.abs(dz) > PAD_NEAR) continue;
     const along = dx * sin(p.yaw) + dz * cos(p.yaw);
     const side = -dx * cos(p.yaw) + dz * sin(p.yaw);
     if (Math.abs(along) <= p.halfLength && Math.abs(side) <= p.halfWidth + 0.4) return true;

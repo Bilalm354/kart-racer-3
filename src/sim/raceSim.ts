@@ -181,6 +181,7 @@ export class RaceSim {
     readonly opts: RaceSimOptions,
   ) {
     this.startS = path.def.startAt * path.length;
+    const world = new PhysicsWorld(walls);
     this.boxes = placeItemBoxes(path, pads.map((p) => p.s));
     this.racers = specs.map((spec, index) => ({
       index,
@@ -196,7 +197,7 @@ export class RaceSim {
         checkpointCount: opts.checkpoints,
         countdownSeconds: opts.countdown,
       }),
-      world: new PhysicsWorld(walls),
+      world: index === 0 ? world : new PhysicsWorld(world),
       start: new StartTimer(),
       lastInput: NO_INPUT,
       givenInput: NO_INPUT,
@@ -280,16 +281,16 @@ export class RaceSim {
     });
   }
 
-  /** Rampage: every kart starts in a pack of four, the packs spread evenly round the lap; yours is on the start line. */
+  /** Rampage: karts start in pairs, side by side, spread evenly round the lap; yours is on the start line. */
   private spreadRivals() {
     const { pack } = RAMPAGE;
     const packs = Math.ceil(this.racers.length / pack);
-    const lane = this.path.def.width / 6;
     this.racers.forEach((r, i) => {
       const slot = i % pack;
-      const s = this.path.wrap(this.startS - 4 + (Math.floor(i / pack) * this.path.length) / packs - Math.floor(slot / 2) * 8);
+      const s = this.path.wrap(this.startS - 4 + (Math.floor(i / pack) * this.path.length) / packs);
       const f = this.path.frameAt(s);
-      const lat = (slot % 2 ? 1 : -1) * lane;
+      // a CPU pair starts in its own lane, you and your partner either side of the middle
+      const lat = i < pack ? (slot ? 5 : -5) : r.spec.ai?.lateralBias ?? 0;
       const x = f.x + f.rx * lat;
       const z = f.z + f.rz * lat;
       Object.assign(r.kart, createKartState(x, z, this.path.yawAt(s)));
@@ -396,6 +397,7 @@ export class RaceSim {
 
     this.updatePlaces();
     if (this.opts.rubberBand) this.rubberBand();
+    if (this.rampage) this.keepPairs();
     if (this.rampage) this.rampageClock(dt, events);
     return events;
   }
@@ -412,8 +414,11 @@ export class RaceSim {
       k.vz *= RAMPAGE.wreckKeep;
     } else {
       r.knocked = Math.max(0, r.knocked - dt);
-      k.vx *= RAMPAGE.slideKeep;
-      k.vz *= RAMPAGE.slideKeep;
+      // no drag while you're pushing it, or it would slip off behind you
+      if (this.time - r.hitAt > RAMPAGE.grindWindow) {
+        k.vx *= RAMPAGE.slideKeep;
+        k.vz *= RAMPAGE.slideKeep;
+      }
     }
     k.boostTime = 0;
     k.boostPower = 0;
@@ -437,7 +442,9 @@ export class RaceSim {
   /** Rampage: a rival you just hit meets a barrier hard enough: wrecked. */
   private wallCredit(r: Racer, impact: number, events: SimEvent[]) {
     if (!r.spec.ai || r.wreck > 0 || r.hitBy < 0) return;
-    if (this.time - r.hitAt > RAMPAGE.creditWindow || impact < RAMPAGE.wallSpeed) return;
+    const since = this.time - r.hitAt;
+    // ground against it by you: any touch will do. Shoved a moment ago: it has to hit it hard enough
+    if (since > RAMPAGE.grindWindow && (since > RAMPAGE.creditWindow || impact < RAMPAGE.wallSpeed)) return;
     this.takedown(r, r.hitBy, 'wall', events);
   }
 
@@ -470,13 +477,61 @@ export class RaceSim {
     events.push({ racer: victim.index, kind: 'takedown', by, chain, how });
   }
 
-  /** Back on the road ahead of the player, rolling. */
+  /** Rampage: the other kart of a CPU kart's pair, or null if it's you or wrecked. */
+  private partnerOf(r: Racer): Racer | null {
+    const p = this.racers[r.index % 2 ? r.index - 1 : r.index + 1];
+    return p && p.spec.ai && p.wreck === 0 ? p : null;
+  }
+
+  /** Metres from `b` to `a` along the lap, the short way (+ = `a` ahead). */
+  private aheadBy(a: number, b: number): number {
+    const L = this.path.length;
+    const d = this.path.wrap(a - b);
+    return d > L / 2 ? d - L : d;
+  }
+
+  /** Rampage: the kart behind in a pair pushes on and the one ahead eases off, so they stay side by side. */
+  private keepPairs() {
+    for (const r of this.racers) {
+      if (!r.spec.ai) continue;
+      const mate = this.partnerOf(r);
+      const gap = mate ? this.aheadBy(mate.proj.s, r.proj.s) : 0;
+      const nudge = Math.abs(gap) > RAMPAGE.pairRange ? 0 : Math.max(-RAMPAGE.pairNudge, Math.min(RAMPAGE.pairNudge, gap * RAMPAGE.pairPull));
+      r.speedScale = r.spec.ai.speed * (1 + nudge) * this.classSpeed;
+    }
+  }
+
+  /** Where a wreck comes back: beside its partner if that's up the road from you, else the emptiest spot there. */
+  private respawnSpot(r: Racer): number {
+    const from = (this.player ?? this.racers[0]!).proj.s;
+    const { respawnAhead, respawnSpan } = RAMPAGE;
+    const mate = this.partnerOf(r);
+    if (mate) {
+      const ahead = this.path.wrap(mate.proj.s - from);
+      if (ahead >= respawnAhead && ahead <= respawnAhead + respawnSpan) return mate.proj.s;
+    }
+    let best = from + respawnAhead;
+    let bestRoom = -1;
+    for (let d = 0; d <= respawnSpan; d += 6) {
+      const s = from + respawnAhead + d;
+      let room = Infinity;
+      for (const o of this.racers) {
+        if (o === r || o.wreck > 0) continue;
+        room = Math.min(room, Math.abs(this.aheadBy(o.proj.s, s)));
+      }
+      if (room > bestRoom) {
+        bestRoom = room;
+        best = s;
+      }
+    }
+    return this.path.wrap(best);
+  }
+
+  /** Back on the road ahead of the player, rolling, in its own lane. */
   private respawn(r: Racer, events: SimEvent[]) {
-    const p = this.player ?? this.racers[0]!;
-    const i = r.index;
-    const s = this.path.wrap(p.proj.s + RAMPAGE.respawnAhead + (i % 4) * 7);
+    const s = this.respawnSpot(r);
     const f = this.path.frameAt(s);
-    const lat = ((i % 3) - 1) * 4;
+    const lat = r.spec.ai?.lateralBias ?? 0;
     const x = f.x + f.rx * lat;
     const z = f.z + f.rz * lat;
     const yaw = this.path.yawAt(s);
@@ -616,13 +671,12 @@ export class RaceSim {
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         if (Math.abs(dx) > RAMPAGE.reach || Math.abs(dz) > RAMPAGE.reach) continue;
-        // Rampage: your hits reach a little further, you plough through a CPU kart you've already
-        // knocked loose, and you never get pushed back by one
+        // Rampage: your hits reach a little further and you never get pushed back by a CPU kart,
+        // so you can lean on one and grind it along
         const heavy = this.rampage ? this.heavySide(player, rs[i]!, rs[j]!) : 0;
         const contact = heavy ? RAMPAGE.reach : KART_CONTACT;
         const d = hypot(dx, dz);
         if (d >= contact || d < 1e-6) continue;
-        if (heavy && (heavy === 1 ? rs[j]! : rs[i]!).knocked > 0) continue;
         const nx = dx / d;
         const nz = dz / d;
         const push = contact - d;
@@ -637,7 +691,7 @@ export class RaceSim {
         // exchange the closing part of the velocity, keeping a little bounce
         const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
         if (closing > 0) {
-          const jImpulse = (closing * (1 + 0.3)) / 2;
+          const jImpulse = (closing * (1 + (heavy ? RAMPAGE.grindBounce : 0.3))) / 2;
           // Rampage: CPU karts are light, so the rival takes all of the shove and you lose no speed
           const ja = jImpulse * (heavy === 1 ? 0 : heavy === 2 ? 2 : 1);
           const jb = jImpulse * (heavy === 1 ? 2 : heavy === 2 ? 0 : 1);
@@ -649,8 +703,8 @@ export class RaceSim {
             events.push({ racer: i, kind: 'bump', impact: closing, withKart: true });
             events.push({ racer: j, kind: 'bump', impact: closing, withKart: true });
           }
-          if (this.rampage) this.hitCredit(rs[i]!, rs[j]!, closing, nx, nz, events);
         }
+        if (heavy) this.hitCredit(rs[i]!, rs[j]!, closing, events);
       }
     }
   }
@@ -662,8 +716,8 @@ export class RaceSim {
     return 0;
   }
 
-  /** Rampage: the player hit a rival. A hard enough hit spins it out; any hit is credited for a while. */
-  private hitCredit(a: Racer, b: Racer, closing: number, nx: number, nz: number, events: SimEvent[]) {
+  /** Rampage: the player hit a rival. A boost ram wrecks it; a softer one leaves it sliding on your bumper, to be ground into a wall. */
+  private hitCredit(a: Racer, b: Racer, closing: number, events: SimEvent[]) {
     const p = this.player;
     if (!p || this.rampage!.ended) return;
     const victim = a === p ? b : b === p ? a : null;
@@ -674,17 +728,10 @@ export class RaceSim {
     }
     victim.hitBy = p.index;
     victim.hitAt = this.time;
-    if (closing < RAMPAGE.knockSpeed) return;
     victim.knocked = RAMPAGE.knocked;
-    // knocked loose, it flies off at least `knockPush` away from you (n points from a to b)
-    const dx = victim === b ? nx : -nx;
-    const dz = victim === b ? nz : -nz;
-    const k = victim.kart;
-    const away = k.vx * dx + k.vz * dz - (p.kart.vx * dx + p.kart.vz * dz);
-    if (away < RAMPAGE.knockPush) {
-      k.vx += (RAMPAGE.knockPush - away) * dx;
-      k.vz += (RAMPAGE.knockPush - away) * dz;
-    }
+    // bumpers locked: it's dragged along with you
+    victim.kart.vx += (p.kart.vx - victim.kart.vx) * RAMPAGE.grindGrip;
+    victim.kart.vz += (p.kart.vz - victim.kart.vz) * RAMPAGE.grindGrip;
   }
 
   /** Distance covered in the race so far, for ordering. */
@@ -698,7 +745,8 @@ export class RaceSim {
   }
 
   private updatePlaces() {
-    const order = [...this.racers].sort((a, b) => this.progress(b) - this.progress(a));
+    const at = this.racers.map((r) => this.progress(r));
+    const order = [...this.racers].sort((a, b) => at[b.index]! - at[a.index]!);
     order.forEach((r, i) => (r.place = i + 1));
   }
 

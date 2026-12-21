@@ -351,7 +351,7 @@ describe('/api/scores and Rampage', () => {
     expect((await handleScores(post(body()), db)).status).toBe(201);
     expect(db.rows[0]).toMatchObject({ trackId: board, mode: 'rampage', score: run.score, totalMs: RAMPAGE_RUN_MS });
     expect((await board10(db))[0]).toMatchObject({ name: 'Ada', score: run.score });
-  });
+  }, 60_000); // two whole runs with 128 karts
 
   it('ranks by most points (best per name, tie: earliest), apart from the time boards', async () => {
     const db = new FakeDb();
