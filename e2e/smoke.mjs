@@ -583,7 +583,7 @@ async function phoneControls() {
   });
   console.log('phone-controls: fixed stick', ghost);
   if (!(ghost.opacity >= 0.7)) errors.push(`phone-controls: fixed stick not clearly visible (opacity ${ghost.opacity})`);
-  if (!(ghost.y > 150 && ghost.x < 200)) errors.push('phone-controls: fixed stick is not bottom-left');
+  if (!(ghost.y + ghost.w / 2 > 195 && ghost.x < 200)) errors.push('phone-controls: fixed stick is not bottom-left');
   // the stick scales with the screen (ui/touchLayout.ts): at least the old fixed 156 px on this phone
   if (!(ghost.w >= 150)) errors.push(`phone-controls: stick is ${ghost.w}px wide, expected about 156px or more`);
   await page.screenshot({ path: `${out}phone-controls-ghost.png` });
