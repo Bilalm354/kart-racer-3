@@ -109,6 +109,10 @@ Asked for alongside the board, so built in the same PR:
 - **Board:** as planned. `rampage:scrapyard`, `mode: 'rampage'` + `score`, `validateRampage`, `verifyRampage` (~2 s per post with 32 karts), migration 0008 (`score`), `Db.topPoints`. Client through `BoardFlow` (`FinishedRun.score`), top 10 on the Rampage step, neighbours and a yellow Share on the results. e2e posts a `?bot` run and Node re-simulates it.
 - Hunter scores ~130-160 points a run now (it was ~31): the owner may want the scoring retuned once played.
 
+## Grinding (21 Dec 2026, on request)
+
+Replaces step 4's "top speed is a takedown" and the 14 m/s knock. An instant (spin) takedown now needs a boost: 12 m/s closing. Slower hits lock the CPU kart to your bumper: it takes on your speed (`grindGrip` 0.5 a step), barely bounces and has no grip until 0.35 s after you let go. Push it to a barrier and any touch wrecks it (WALL TAKEDOWN!). Steering firmly into one takes ~0.7 s from near the wall, 1.2-1.7 s from mid-road; a light brush does nothing. The hunter's score drops from ~180 to ~130, a cruising autopilot's from 33 to 8. The board restarted (new ruleset).
+
 ## Later ideas
 
 - Rivals that fight back (you can be wrecked: -1 and lose your chain).

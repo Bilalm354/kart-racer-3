@@ -412,8 +412,11 @@ export class RaceSim {
       k.vz *= RAMPAGE.wreckKeep;
     } else {
       r.knocked = Math.max(0, r.knocked - dt);
-      k.vx *= RAMPAGE.slideKeep;
-      k.vz *= RAMPAGE.slideKeep;
+      // no drag while you're pushing it, or it would slip off behind you
+      if (this.time - r.hitAt > RAMPAGE.grindWindow) {
+        k.vx *= RAMPAGE.slideKeep;
+        k.vz *= RAMPAGE.slideKeep;
+      }
     }
     k.boostTime = 0;
     k.boostPower = 0;
@@ -437,7 +440,9 @@ export class RaceSim {
   /** Rampage: a rival you just hit meets a barrier hard enough: wrecked. */
   private wallCredit(r: Racer, impact: number, events: SimEvent[]) {
     if (!r.spec.ai || r.wreck > 0 || r.hitBy < 0) return;
-    if (this.time - r.hitAt > RAMPAGE.creditWindow || impact < RAMPAGE.wallSpeed) return;
+    const since = this.time - r.hitAt;
+    // ground against it by you: any touch will do. Shoved a moment ago: it has to hit it hard enough
+    if (since > RAMPAGE.grindWindow && (since > RAMPAGE.creditWindow || impact < RAMPAGE.wallSpeed)) return;
     this.takedown(r, r.hitBy, 'wall', events);
   }
 
@@ -616,13 +621,12 @@ export class RaceSim {
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         if (Math.abs(dx) > RAMPAGE.reach || Math.abs(dz) > RAMPAGE.reach) continue;
-        // Rampage: your hits reach a little further, you plough through a CPU kart you've already
-        // knocked loose, and you never get pushed back by one
+        // Rampage: your hits reach a little further and you never get pushed back by a CPU kart,
+        // so you can lean on one and grind it along
         const heavy = this.rampage ? this.heavySide(player, rs[i]!, rs[j]!) : 0;
         const contact = heavy ? RAMPAGE.reach : KART_CONTACT;
         const d = hypot(dx, dz);
         if (d >= contact || d < 1e-6) continue;
-        if (heavy && (heavy === 1 ? rs[j]! : rs[i]!).knocked > 0) continue;
         const nx = dx / d;
         const nz = dz / d;
         const push = contact - d;
@@ -637,7 +641,7 @@ export class RaceSim {
         // exchange the closing part of the velocity, keeping a little bounce
         const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
         if (closing > 0) {
-          const jImpulse = (closing * (1 + 0.3)) / 2;
+          const jImpulse = (closing * (1 + (heavy ? RAMPAGE.grindBounce : 0.3))) / 2;
           // Rampage: CPU karts are light, so the rival takes all of the shove and you lose no speed
           const ja = jImpulse * (heavy === 1 ? 0 : heavy === 2 ? 2 : 1);
           const jb = jImpulse * (heavy === 1 ? 2 : heavy === 2 ? 0 : 1);
@@ -649,8 +653,8 @@ export class RaceSim {
             events.push({ racer: i, kind: 'bump', impact: closing, withKart: true });
             events.push({ racer: j, kind: 'bump', impact: closing, withKart: true });
           }
-          if (this.rampage) this.hitCredit(rs[i]!, rs[j]!, closing, nx, nz, events);
         }
+        if (heavy) this.hitCredit(rs[i]!, rs[j]!, closing, events);
       }
     }
   }
@@ -662,8 +666,8 @@ export class RaceSim {
     return 0;
   }
 
-  /** Rampage: the player hit a rival. A hard enough hit spins it out; any hit is credited for a while. */
-  private hitCredit(a: Racer, b: Racer, closing: number, nx: number, nz: number, events: SimEvent[]) {
+  /** Rampage: the player hit a rival. A boost ram wrecks it; a softer one leaves it sliding on your bumper, to be ground into a wall. */
+  private hitCredit(a: Racer, b: Racer, closing: number, events: SimEvent[]) {
     const p = this.player;
     if (!p || this.rampage!.ended) return;
     const victim = a === p ? b : b === p ? a : null;
@@ -674,17 +678,10 @@ export class RaceSim {
     }
     victim.hitBy = p.index;
     victim.hitAt = this.time;
-    if (closing < RAMPAGE.knockSpeed) return;
     victim.knocked = RAMPAGE.knocked;
-    // knocked loose, it flies off at least `knockPush` away from you (n points from a to b)
-    const dx = victim === b ? nx : -nx;
-    const dz = victim === b ? nz : -nz;
-    const k = victim.kart;
-    const away = k.vx * dx + k.vz * dz - (p.kart.vx * dx + p.kart.vz * dz);
-    if (away < RAMPAGE.knockPush) {
-      k.vx += (RAMPAGE.knockPush - away) * dx;
-      k.vz += (RAMPAGE.knockPush - away) * dz;
-    }
+    // bumpers locked: it's dragged along with you
+    victim.kart.vx += (p.kart.vx - victim.kart.vx) * RAMPAGE.grindGrip;
+    victim.kart.vz += (p.kart.vz - victim.kart.vz) * RAMPAGE.grindGrip;
   }
 
   /** Distance covered in the race so far, for ordering. */
