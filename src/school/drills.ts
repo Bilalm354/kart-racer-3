@@ -54,7 +54,7 @@ export const DRILLS: readonly Drill[] = [
     measure: 'time', limits: [8, 5.4, 4.3], from: P.hairpin[0] - 46, to: P.hairpin[1] + 28, countdown: COUNTDOWN,
   },
   {
-    id: 'big-charge', name: 'Big charge', goal: 'Drift till the sparks turn purple, let go as the bend ends, and cross the line fast.',
+    id: 'big-charge', name: 'Big charge', goal: 'Drift till the sparks turn purple, let go at the exit, finish fast.',
     measure: 'speed', limits: [135, 152, 170], from: P.tight[0] - 42, to: P.tight[1] + 92, countdown: COUNTDOWN,
   },
   {
