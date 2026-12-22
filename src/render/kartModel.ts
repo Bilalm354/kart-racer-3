@@ -465,7 +465,9 @@ export class KartModel implements KartView {
       if (boosting) {
         const flicker = 0.75 + Math.sin(time * 60 + f.position.x * 10) * 0.25;
         const p = s.boostPower;
-        f.scale.set(0.6 + 0.4 * p, 0.6 + 0.4 * p, flicker * p * (1 + Math.min(1, s.boostTime)));
+        // a drift chain burns bigger
+        const big = 1 + 0.35 * s.boostChain;
+        f.scale.set((0.6 + 0.4 * p) * big, (0.6 + 0.4 * p) * big, flicker * p * (1 + Math.min(1, s.boostTime)) * big);
       }
     }
     // x2 / x3 item combos burn pink / purple; otherwise long boosts run blue

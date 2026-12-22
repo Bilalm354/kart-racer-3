@@ -26,9 +26,9 @@ interface Level {
 const LEVELS: Record<Difficulty, Level> = {
   // a casual should usually win: rivals also wait for you (RaceSim.rubberBand) and slip up near the end
   easy: { speed: 0.85, pace: 0.86, drift: 0.4, rocket: 0, items: 0.2, lean: -1, shove: -0.5, start: 3 },
-  medium: { speed: 0.9, pace: 0.93, drift: 0.85, rocket: 0.35, items: 0.4, lean: 0, shove: 0, start: 5 },
+  medium: { speed: 0.885, pace: 0.93, drift: 0.85, rocket: 0.35, items: 0.4, lean: 0, shove: 0, start: 5 },
   // need clean drifts and boosts to beat
-  hard: { speed: 0.945, pace: 1.04, drift: 1, rocket: 0.7, items: 0.5, lean: 0.25, shove: 0.2, start: 8 },
+  hard: { speed: 0.98, pace: 1.04, drift: 1, rocket: 0.7, items: 0.5, lean: 0.25, shove: 0.2, start: 8 },
   // your kart's speed, drifts everywhere, chains X2 / X3
   expert: { speed: 1, pace: 1.11, drift: 1.2, rocket: 0.9, items: 1, lean: 0.4, shove: 0.3, start: 8 },
 };

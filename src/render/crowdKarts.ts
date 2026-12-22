@@ -27,7 +27,8 @@ const flameColor = (s: KartState): number =>
 function flameScale(s: KartState, x: number, time: number, out: Vector3): Vector3 {
   const flicker = 0.75 + Math.sin(time * 60 + x * 10) * 0.25;
   const p = s.boostPower;
-  return out.set(0.6 + 0.4 * p, 0.6 + 0.4 * p, flicker * p * (1 + Math.min(1, s.boostTime)));
+  const big = 1 + 0.35 * s.boostChain;
+  return out.set((0.6 + 0.4 * p) * big, (0.6 + 0.4 * p) * big, flicker * p * (1 + Math.min(1, s.boostTime)) * big);
 }
 
 /** One kart of the crowd: just its pose. The crowd draws it. */

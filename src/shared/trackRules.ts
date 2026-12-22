@@ -5,32 +5,32 @@ export const TRACK_RULES: Record<string, TrackRule> = {
   "meadow-loop": {
     "laps": 3,
     "minLapMs": 19800,
-    "ruleset": "90773b43",
-    "ai": "b6e162be"
+    "ruleset": "716dfcee",
+    "ai": "0c28bcc0"
   },
   "dune-canyon": {
     "laps": 3,
     "minLapMs": 19600,
-    "ruleset": "ab284f6b",
-    "ai": "ba1726b5"
+    "ruleset": "f3edec11",
+    "ai": "cb727b4c"
   },
   "jungle-ruins": {
     "laps": 3,
     "minLapMs": 17000,
-    "ruleset": "e806775d",
-    "ai": "a08c7a1f"
+    "ruleset": "964c39e2",
+    "ai": "abdfa7a2"
   },
   "alpine-pass": {
     "laps": 3,
     "minLapMs": 31500,
-    "ruleset": "e0b9a369",
-    "ai": "2dd0600f"
+    "ruleset": "7299e7a1",
+    "ai": "9cd6a147"
   }
 };
 
 /** Rampage boards (src/track/scrapyard.ts, sim/rampage.ts): ranked by takedowns, not time */
 export const RAMPAGE_RULES: Record<string, { ruleset: string }> = {
   "scrapyard": {
-    "ruleset": "f76b86dd"
+    "ruleset": "7b09ca12"
   }
 };

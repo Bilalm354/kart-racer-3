@@ -108,7 +108,8 @@ describe.each(TRACKS)('track $name', (def) => {
     const drift = simulateRace(true);
     expect(drift.race.phase).toBe('finished');
     expect(drift.boosts).toBeGreaterThan(5);
-    expect(drift.total).toBeLessThan(grip.total * 0.98);
+    // the owner's pick, Dec 2026: about 6% on average, at least 4% on every track
+    expect(drift.total).toBeLessThan(grip.total * 0.96);
     expect(drift.maxLateral).toBeLessThan(def.width / 2 + def.verge);
   });
 });

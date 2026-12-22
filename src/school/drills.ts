@@ -54,8 +54,8 @@ export const DRILLS: readonly Drill[] = [
     measure: 'time', limits: [8, 5.4, 4.3], from: P.hairpin[0] - 46, to: P.hairpin[1] + 28, countdown: COUNTDOWN,
   },
   {
-    id: 'big-charge', name: 'Big charge', goal: 'Drift till the sparks turn purple, let go, and cross the line fast.',
-    measure: 'speed', limits: [130, 145, 160], from: P.tight[0] - 42, to: P.tight[1] + 92, countdown: COUNTDOWN,
+    id: 'big-charge', name: 'Big charge', goal: 'Drift till the sparks turn purple, let go as the bend ends, and cross the line fast.',
+    measure: 'speed', limits: [135, 152, 170], from: P.tight[0] - 42, to: P.tight[1] + 92, countdown: COUNTDOWN,
   },
   {
     id: 'flick', name: 'Flick', goal: 'Drift left, then straight into a drift right.',
@@ -318,7 +318,8 @@ export class DrillRun {
     if (!bend) return null;
     const [, b, dir] = bend;
     if (this.driftDir === dir) {
-      if (this.drill.id === 'big-charge') return p.kart.driftLevel < 3 ? 'hold' : 'release';
+      // purple comes before the bend ends: nothing to say until it's time to let go
+      if (this.drill.id === 'big-charge') return p.kart.driftLevel < 3 ? 'hold' : this.at > b - 9 ? 'release' : null;
       return this.at > b - 9 ? 'release' : 'hold';
     }
     return this.driftDir === 0 && this.at < b - 12 ? (dir < 0 ? 'drift-left' : 'drift-right') : this.driftDir !== 0 ? 'release' : null;
