@@ -27,6 +27,8 @@ export interface FinishedRun {
   /** a Rampage: its points and karts wrecked (the board ranks points) */
   score?: number;
   takedowns?: number;
+  /** ...and how long the run lasted */
+  seconds?: number;
 }
 /** What this device last posted to a board: a time, or a Rampage's points. */
 interface Posted {
@@ -242,11 +244,18 @@ export class BoardFlow {
     this.ui.renderLeaderboard('#rampage-lb', entries, undefined, undefined, 'No scores yet. Be the first!');
   }
 
-  /** Rampage results → Share: "I wrecked 23 karts in 90 s at the Scrapyard. Think you can beat it? 🏁" */
+  /** The scores to chase during a Rampage: the board without your own row. */
+  async rampageRows(trackId = 'scrapyard'): Promise<{ name: string; score: number }[]> {
+    const me = this.boardName().toLowerCase();
+    const rows = await this.leaderboard.top(rampageBoard(trackId), RAMPAGE_RULES[trackId]?.ruleset ?? 'dev', 50);
+    return rows.filter((e) => e.name.toLowerCase() !== me).map((e) => ({ name: e.name, score: e.score ?? 0 }));
+  }
+
+  /** Rampage results → Share: "I wrecked 23 karts in 47 s at the Scrapyard. Think you can beat it? 🏁" */
   async shareRampage(trackName: string, toast: (text: string, ms?: number) => void) {
-    const n = this.host.lastResult()?.takedowns ?? 0;
+    const run = this.host.lastResult();
     const url = `${location.origin}${location.pathname}?rampage`;
-    await shareOrCopy('Kart Racer 3 Rampage', rampageShareText(n, trackName), url, toast);
+    await shareOrCopy('Kart Racer 3 Rampage', rampageShareText(run?.takedowns ?? 0, run?.seconds ?? 0, trackName), url, toast);
   }
 
   /** What this device last posted on this run's board and ruleset (posts from before totals-only had a best lap and maybe no total). */
@@ -524,7 +533,7 @@ export class BoardFlow {
   }
 }
 
-/** Rampage's Share message: "I wrecked 23 karts in 90 s at the Scrapyard. Think you can beat it? 🏁" */
-export function rampageShareText(takedowns: number, trackName: string): string {
-  return `I wrecked ${takedowns} ${takedowns === 1 ? 'kart' : 'karts'} in 90 s at the ${trackName}. Think you can beat it? 🏁`;
+/** Rampage's Share message: "I wrecked 23 karts in 47 s at the Scrapyard. Think you can beat it? 🏁" */
+export function rampageShareText(takedowns: number, seconds: number, trackName: string): string {
+  return `I wrecked ${takedowns} ${takedowns === 1 ? 'kart' : 'karts'} in ${seconds} s at the ${trackName}. Think you can beat it? 🏁`;
 }

@@ -1,3 +1,6 @@
+import { RAMPAGE } from '../sim/rampage';
+import { medalFor } from '../rampage/rampageView';
+import type { RampageHud } from '../rampage/rampageGlue';
 import { formatTime } from '../services/storage';
 import type { ScoreEntry } from '../services/leaderboard';
 import { KART_COLORS } from '../render/kartModel';
@@ -258,18 +261,23 @@ export class UI {
   setRampageHud(on: boolean) {
     document.body.classList.toggle('rampage', on);
     this.lastScore = -1;
-    this.lastChain = '';
+    this.lastChain = '-';
+    this.lastTarget = '-';
+    document.body.classList.remove('rampage-low', 'rampage-frenzy', 'rampage-overtime');
+    $('#hud-points-label').textContent = 'POINTS';
+    $('.hud-timeleft-label').textContent = 'TIME LEFT';
     if (!on) this.takedownCallout('', 0);
   }
 
   private lastScore = -1;
   private lastChain = '';
-  /** Points (bumps when they go up) and the chain pill: x2 / x3 while another takedown would chain, faded as the window runs out. */
-  setRampage(score: number, chain: number, chainLeft: number) {
-    if (score !== this.lastScore) {
-      const up = this.lastScore >= 0 && score > this.lastScore;
-      this.lastScore = score;
-      $('#hud-score').textContent = String(score);
+  private lastTarget = '';
+  /** The Rampage HUD each frame: points (they bump going up), the chain pill (faded as its window runs out), the clock, the frenzy and who to beat next. */
+  setRampage(h: RampageHud) {
+    if (h.score !== this.lastScore) {
+      const up = this.lastScore >= 0 && h.score > this.lastScore;
+      this.lastScore = h.score;
+      $('#hud-score').textContent = String(h.score);
       const wrap = $('#hud-takedowns');
       wrap.classList.remove('bump');
       if (up) {
@@ -277,24 +285,48 @@ export class UI {
         wrap.classList.add('bump');
       }
     }
-    const show = chain >= 2 && chainLeft > 0;
-    const key = show ? `${chain}:${chainLeft < 1.5}` : '';
+    const body = document.body.classList;
+    $('#hud-time').classList.toggle('low', h.low);
+    body.toggle('rampage-low', h.low);
+    if (body.contains('rampage-frenzy') !== h.frenzy) {
+      body.toggle('rampage-frenzy', h.frenzy);
+      $('#hud-points-label').textContent = h.frenzy ? 'POINTS x2' : 'POINTS';
+    }
+    if (body.contains('rampage-overtime') !== h.overtime) {
+      body.toggle('rampage-overtime', h.overtime);
+      $('.hud-timeleft-label').textContent = h.overtime ? 'OVERTIME' : 'TIME LEFT';
+    }
+    const target = h.target ? `${h.target.name ?? 'Your best'} ${h.target.score}` : '';
+    if (target !== this.lastTarget) {
+      this.lastTarget = target;
+      $('#hud-target').textContent = target;
+      $('#hud-target').classList.toggle('hidden', !target);
+    }
+    const show = h.chain >= 2 && h.chainLeft > 0;
+    const fading = h.chainLeft < 1.2;
+    const key = show ? `${h.chain}:${fading}` : '';
     if (key === this.lastChain) return;
     this.lastChain = key;
     const pill = $('#hud-chain');
-    pill.classList.toggle('hidden', !show);
-    pill.textContent = show ? `x${chain} CHAIN` : '';
-    pill.dataset.level = String(chain);
-    pill.classList.toggle('fading', show && chainLeft < 1.5);
+    // always takes its space, so the boosts below don't jump
+    pill.classList.toggle('off', !show);
+    if (show) pill.textContent = `x${h.chain} CHAIN`;
+    pill.dataset.level = String(h.chain);
+    pill.classList.toggle('fading', show && fading);
   }
 
-  /** Under 10 s left the clock goes red. */
-  setTimeLow(low: boolean) {
-    $('#hud-time').classList.toggle('low', low);
+  /** "+2 s" beside the clock as a takedown adds time ('' clears it). */
+  timeBonus(text: string) {
+    const el = $('#hud-bonus');
+    el.textContent = text;
+    el.classList.remove('pop');
+    if (!text) return;
+    void el.offsetWidth; // restart the animation
+    el.classList.add('pop');
   }
 
-  /** Rampage results: "Time!", the points, a personal best badge, how the run went. */
-  showRampageResults(r: { score: number; takedowns: number; bestChain: number; walls: number; best: number | null; newBest: boolean; trackName: string }) {
+  /** Rampage results: "Time!", the points, medal, a personal best badge, how the run went. */
+  showRampageResults(r: { score: number; takedowns: number; bestChain: number; seconds: number; walls: number; best: number | null; newBest: boolean; trackName: string }) {
     $('#results-title').textContent = 'Time!';
     this.setResultsSub(`Rampage · ${r.trackName}`);
     this.challengeFriend(false);
@@ -309,9 +341,10 @@ export class UI {
     $('#results-badge').classList.toggle('hidden', !r.newBest);
     const laps = $('#results-laps');
     laps.innerHTML = '';
+    const { medal, next } = medalFor(r.score);
     const lines = [
-      `${r.takedowns} ${r.takedowns === 1 ? 'kart' : 'karts'} wrecked${r.walls ? ` · ${r.walls} into walls` : ''}`,
-      r.bestChain >= 2 ? `Best chain x${r.bestChain}` : 'No chains yet: wreck the next within 5 s',
+      `${r.takedowns} ${r.takedowns === 1 ? 'kart' : 'karts'} wrecked in ${r.seconds} s${r.walls ? ` · ${r.walls} into walls` : ''}`,
+      r.bestChain >= 2 ? `Best chain x${r.bestChain}` : `No chains yet: wreck the next within ${RAMPAGE.chainWindow} s`,
       ...(!r.newBest && r.best !== null ? [`Your best: ${r.best}`] : []),
     ];
     for (const t of lines) {
@@ -320,10 +353,15 @@ export class UI {
       laps.appendChild(li);
     }
     this.resultButtons('Race again', false);
-    // Share leads, yellow: "I wrecked 23 karts in 90 s at the Scrapyard..."
-    const share = $('#results-rampage-share');
-    share.classList.toggle('hidden', r.takedowns === 0);
-    $('#results-again').classList.toggle('primary', r.takedowns === 0);
+    // Race again leads (one more go), Share right under it; resultButtons hid the medal
+    const box = $('#results-medal');
+    box.classList.remove('hidden');
+    $('#results').classList.add('rampage-run');
+    box.dataset.medal = medal ?? 'none';
+    $('#results-medal-name').textContent = medal ? `${medal[0]!.toUpperCase()}${medal.slice(1)}` : 'No medal yet';
+    $('#results-medal-next').textContent = next ? `${next.need} more for ${next.medal}` : '';
+    $('#results-again').classList.add('primary');
+    $('#results-rampage-share').classList.toggle('hidden', r.takedowns === 0);
     this.show('results');
   }
 
@@ -734,6 +772,8 @@ export class UI {
     $('#results-daily-share').classList.add('hidden');
     $('#results-daily-share').classList.remove('primary');
     $('#results-rampage-share').classList.add('hidden');
+    $('#results-medal').classList.add('hidden');
+    $('#results').classList.remove('rampage-run');
     $('#results-push').classList.add('hidden');
     $('#push-note').classList.add('hidden');
     const cr = $('#results-creator');

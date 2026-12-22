@@ -1461,7 +1461,7 @@ async function rampageRun() {
   await page.tap('#title [data-action="rampage"]');
   await page.waitForSelector('#setup [data-step="rampage"]:not(.hidden)', { timeout: 5000 }).catch(() => fail('the Rampage card did not open its board step'));
   const facts = await page.textContent('#rampage-facts');
-  if (!/^Scrapyard · \d+ m · 127 CPU karts to wreck$/.test(facts)) fail(`facts read "${facts}"`);
+  if (!/^30 s · wrecks add time/.test(facts)) fail(`facts read "${facts}"`);
   await page.waitForFunction(() => !document.querySelector('#rampage-lb').textContent.includes('Loading'), null, { timeout: 8000 }).catch(() => fail('the Rampage board never loaded'));
   if (!(await page.isVisible('#rampage-map svg'))) fail('no Scrapyard map on the board step');
   if ((await page.textContent('#rampage-best')) !== 'no run yet') fail('a first visit should have no best');
@@ -1470,11 +1470,21 @@ async function rampageRun() {
   await page.tap(GO);
   await page.waitForFunction(() => window.__game?.race?.phase === 'racing' && window.__game.world.def.id === 'scrapyard', null, { timeout: 60000 })
     .catch(() => fail('Play did not start a run on the Scrapyard'));
-  if ((await page.textContent('#drift-tip')) !== 'Ram karts into the walls' || !(await page.isVisible('#drift-tip'))) fail('no first-run tip after GO');
+  if ((await page.textContent('#drift-tip')) !== 'Wreck karts for more time' || !(await page.isVisible('#drift-tip'))) fail('no first-run tip after GO');
   await page.waitForFunction(() => document.querySelector('#drift-tip').classList.contains('hidden'), null, { timeout: 10000 }).catch(() => fail('the first-run tip stayed up past 5 s'));
   if (!(await page.evaluate(() => document.body.classList.contains('rampage')))) fail('no Rampage HUD');
   if (!(await page.isVisible('#hud-takedowns')) || (await page.isVisible('#hud-pos-wrap'))) fail('points should show where the place sits');
-  if (!/^1:[23]\d$/.test(await page.textContent('#hud-time'))) fail(`clock reads ${await page.textContent('#hud-time')}`);
+  if (!/^0:[23]\d$/.test(await page.textContent('#hud-time'))) fail(`clock reads ${await page.textContent('#hud-time')}`);
+  // the frenzy: watched from here, since a run lasts about a minute
+  await page.evaluate(() => {
+    window.__seen = {};
+    setInterval(() => {
+      const has = (c) => document.body.classList.contains(c);
+      if (document.querySelector('#hud-bonus').textContent.startsWith('+')) window.__seen.bonus = true;
+      if (has('rampage-low') && getComputedStyle(document.querySelector('#frenzy-edge')).opacity > 0) window.__seen.edge = true;
+      if (has('rampage-frenzy') && document.querySelector('#hud-points-label').textContent === 'POINTS x2') window.__seen.double = true;
+    }, 100);
+  });
   await page.waitForFunction(() => window.__game.sim.rampage.takedowns > 0 && document.querySelector('#td-callout').textContent.includes('TAKEDOWN'), null, { timeout: 80000, polling: 50 })
     .catch(() => fail('no takedown (or no TAKEDOWN! callout) in the first 80 s'));
   if (!(await page.evaluate(() => document.querySelector('#track-map .wrecked')))) fail('the wrecked kart is not grey on the map');
@@ -1486,6 +1496,12 @@ async function rampageRun() {
   if (Number(await page.textContent('#hud-score')) < 1) fail('the HUD did not count the takedown');
   await page.waitForSelector('#results:not(.hidden)', { timeout: 150000 }).catch(() => fail('the run never reached the results'));
   const score = await page.evaluate(() => window.__game.sim.rampage.score);
+  const seen = await page.evaluate(() => window.__seen);
+  for (const k of ['bonus', 'edge', 'double']) if (!seen[k]) fail(`never saw the ${k === 'bonus' ? 'time bonus' : k === 'edge' ? 'red edge' : 'double points label'}`);
+  // another go is one tap away: no scrolling to reach it
+  if (!(await page.evaluate(() => { const r = document.querySelector('#results-again').getBoundingClientRect(); return r.bottom <= document.querySelector('#results .panel').getBoundingClientRect().bottom; }))) fail('Race again is below the fold');
+  if (!(await page.isVisible('#results-medal'))) fail('no medal line on the results');
+  if (!(await page.evaluate(() => document.querySelector('#results-again').classList.contains('primary')))) fail('Race again should lead the Rampage results');
   if ((await page.textContent('#results-title')) !== 'Time!') fail('results title is not Time!');
   if (!(await page.textContent('#results-total')).startsWith(`${score} point`)) fail('results do not show the score');
   if (score > 0 && !(await page.isVisible('#results-rampage-share'))) fail('no Share after a scoring run');
@@ -1503,20 +1519,23 @@ async function rampageRun() {
   if (await page.evaluate(() => document.body.classList.contains('rampage') || window.__game.world.def.id === 'scrapyard')) fail('the title kept the Rampage world or HUD');
   await page.tap('#title [data-action="rampage"]');
   await page.waitForSelector('#setup [data-step="rampage"]:not(.hidden)');
-  if (score > 0 && (await page.textContent('#rampage-best')) !== `${score} point${score === 1 ? '' : 's'}`) fail(`the board step's best reads "${await page.textContent('#rampage-best')}" after ${score}`);
+  if (score > 0 && !(await page.textContent('#rampage-best')).startsWith(`${score} point${score === 1 ? '' : 's'}`)) fail(`the board step's best reads "${await page.textContent('#rampage-best')}" after ${score}`);
   await browser.close();
 }
 
 // ONLY=live (or challenge, gp, daily, paddock, rampage, landscape, controls or phone) runs just that part;
+// ONLY=menus (keyboard, axe, naming, PWA) and ONLY=drive (the desktop and phone races) are the rest of core, so parts can run side by side;
 // ONLY=core runs everything but the challenge and live parts
 const only = process.env.ONLY;
 const core = !only || only === 'core';
 if (core || only === 'daily') await dailyTrackRun();
 if (core || only === 'daily') await rivalAlertRun();
-if (core) {
+if (core || only === 'menus') {
   await keyboardAndA11y();
   await resultsNaming();
   await pwa();
+}
+if (core) {
   await randomAndGrandPrix();
   await allTracksTrial();
   await phoneDrive();
@@ -1524,6 +1543,8 @@ if (core) {
   await landscapeMenus();
   await paddockFreeDrive();
   await rampageRun();
+}
+if (core || only === 'drive') {
   await keyboardDrift();
   await run('desktop', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1' });
   await run('desktop-tt', { viewport: { width: 1280, height: 720 } }, { fullRace: process.env.FULL === '1', mode: 'timetrial' });
@@ -1541,7 +1562,7 @@ if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();
 }
-const liveServer = only === 'gp' || only === 'daily' || only === 'paddock' || only === 'rampage' || only === 'core' ? null : await startLiveServer();
+const liveServer = !only || only === 'challenge' || only === 'live' ? await startLiveServer() : null;
 try {
   if (!only || only === 'challenge') await challenge();
   if (!only || only === 'live') await liveRace();

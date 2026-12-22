@@ -14,7 +14,7 @@ import {
 import { EASY_RULES, easySteer } from './easy.js';
 import { Race, type RaceEvent } from './race.js';
 import { StartTimer, type StartResult } from './startBoost.js';
-import { newRampage, nextChain, RAMPAGE, rampageSteps, type RampageState, type TakedownKind } from './rampage.js';
+import { chainLeft, newRampage, nextChain, RAMPAGE, stepsLeft, timeBonus, trafficSpeed, type RampageState, type TakedownKind } from './rampage.js';
 
 /** Distance at which two karts touch (their circles overlap). */
 export const KART_CONTACT = 2.1;
@@ -174,8 +174,10 @@ export type SimEvent =
   | { racer: number; kind: 'bump'; impact: number; withKart: boolean }
   | { racer: number; kind: 'item'; e: 'pickup' | 'use'; box?: number; level?: number }
   | { racer: number; kind: 'unstick' }
-  /** Rampage: `racer` wrecked by `by`, scoring its chain level */
-  | { racer: number; kind: 'takedown'; by: number; chain: number; how: TakedownKind }
+  /** Rampage: `racer` wrecked by `by` for `points`, putting `bonus` seconds on the clock (0 in overtime) */
+  | { racer: number; kind: 'takedown'; by: number; chain: number; how: TakedownKind; points: number; bonus: number }
+  /** Rampage: the last seconds start (double points), or the clock ran out with a chain alive (`racer` is the player) */
+  | { racer: number; kind: 'frenzy' | 'overtime' }
   | { racer: number; kind: 'respawn' }
   /** Rampage: the run's time is up (`racer` is the player) */
   | { racer: number; kind: 'rampageEnd'; score: number };
@@ -215,7 +217,7 @@ export interface RaceSimOptions {
   boxRespawn?: number;
   /** what the ground is under a kart, instead of road within the road's width (the Paddock's open plaza) */
   surfaceAt?: (x: number, z: number) => Surface;
-  /** a Rampage run (sim/rampage.ts): rivals spread round the track, takedowns, respawns, ends after RAMPAGE.seconds */
+  /** a Rampage run (sim/rampage.ts): rivals spread round the track, takedowns, respawns, a clock takedowns add to */
   rampage?: boolean;
 }
 
@@ -435,13 +437,13 @@ export class RaceSim {
       const res = r.world.move(desired);
       const impact = applyResolvedMovement(k, desired, res.moved, res.grounded, dt, res.wallNormal, this.opts.easy ? EASY_RULES.wallKeep : 0);
       if (impact > 6) events.push({ racer: r.index, kind: 'bump', impact, withKart: false });
-      if (this.rampage && res.wallNormal) this.wallCredit(r, impact, events);
+      if (this.rampage && res.wallNormal) this.wallCredit(r, impact, dt, events);
       // Rampage rivals don't glance off walls, or they'd slide away before they wreck
       if (res.wallNormal && !(this.rampage && r.spec.ai)) this.glance(r, res.wallNormal, dt);
       this.checkStuck(r, dt, events);
     }
 
-    this.collideKarts(events);
+    this.collideKarts(dt, events);
     this.updateBoxes(dt, events);
 
     for (const r of this.racers) {
@@ -461,7 +463,7 @@ export class RaceSim {
 
     this.updatePlaces();
     this.paceRivals();
-    if (this.rampage) this.keepPairs();
+    if (this.rampage) this.keepPairs(dt);
     if (this.rampage) this.rampageClock(dt, events);
     return events;
   }
@@ -500,28 +502,33 @@ export class RaceSim {
     const desired = { x: k.vx * dt, y: 0, z: k.vz * dt };
     const res = r.world.move(desired);
     const impact = applyResolvedMovement(k, desired, res.moved, res.grounded, dt, res.wallNormal);
-    if (res.wallNormal) this.wallCredit(r, impact, events);
+    if (res.wallNormal) this.wallCredit(r, impact, dt, events);
   }
 
   /** Rampage: a rival you just hit meets a barrier hard enough: wrecked. */
-  private wallCredit(r: Racer, impact: number, events: SimEvent[]) {
+  private wallCredit(r: Racer, impact: number, dt: number, events: SimEvent[]) {
     if (!r.spec.ai || r.wreck > 0 || r.hitBy < 0) return;
     const since = this.time - r.hitAt;
     // ground against it by you: any touch will do. Shoved a moment ago: it has to hit it hard enough
     if (since > RAMPAGE.grindWindow && (since > RAMPAGE.creditWindow || impact < RAMPAGE.wallSpeed)) return;
-    this.takedown(r, r.hitBy, 'wall', events);
+    this.takedown(r, r.hitBy, 'wall', dt, events);
   }
 
-  /** Rampage: `victim` is wrecked by racer `by`; the chain, score and a stored boost. */
-  private takedown(victim: Racer, by: number, how: TakedownKind, events: SimEvent[]) {
+  /** Rampage: `victim` is wrecked by racer `by`; the chain, score, time on the clock and a stored boost. */
+  private takedown(victim: Racer, by: number, how: TakedownKind, dt: number, events: SimEvent[]) {
     const st = this.rampage!;
     if (st.ended || victim.wreck > 0) return;
     const chain = nextChain(st, this.time);
     st.chain = chain;
     st.bestChain = Math.max(st.bestChain, chain);
     st.lastAt = this.time;
-    st.score += chain;
+    const points = chain * (st.frenzy ? RAMPAGE.frenzyPoints : 1);
+    st.score += points;
     st.takedowns++;
+    // overtime buys no time: each takedown leaves less for the next
+    const bonus = st.overtime ? 0 : timeBonus(st.takedowns);
+    st.added += Math.round(bonus / dt);
+    if (st.overtime) st.window = Math.max(0, st.window - RAMPAGE.overtimeShrink);
     victim.wreck = RAMPAGE.respawn;
     victim.knocked = 0;
     victim.hitBy = -1;
@@ -538,7 +545,7 @@ export class RaceSim {
     v.vz = h.vz * RAMPAGE.launch + (dz / d) * RAMPAGE.launchSide;
     // ...and you keep going, faster
     addBoost(h, RAMPAGE.takedownBoost);
-    events.push({ racer: victim.index, kind: 'takedown', by, chain, how });
+    events.push({ racer: victim.index, kind: 'takedown', by, chain, how, points, bonus });
   }
 
   /** Rampage: the other kart of a CPU kart's pair, or null if it's you or wrecked. */
@@ -554,14 +561,15 @@ export class RaceSim {
     return d > L / 2 ? d - L : d;
   }
 
-  /** Rampage: the kart behind in a pair pushes on and the one ahead eases off, so they stay side by side. */
-  private keepPairs() {
+  /** Rampage: the kart behind in a pair pushes on and the one ahead eases off, so they stay side by side; all of them speed up as the run goes on. */
+  private keepPairs(dt: number) {
+    const traffic = trafficSpeed(this.rampage!, dt);
     for (const r of this.racers) {
       if (!r.spec.ai) continue;
       const mate = this.partnerOf(r);
       const gap = mate ? this.aheadBy(mate.proj.s, r.proj.s) : 0;
       const nudge = Math.abs(gap) > RAMPAGE.pairRange ? 0 : Math.max(-RAMPAGE.pairNudge, Math.min(RAMPAGE.pairNudge, gap * RAMPAGE.pairPull));
-      r.speedScale = r.spec.ai.speed * (1 + nudge) * this.classSpeed;
+      r.speedScale = r.spec.ai.speed * (1 + nudge) * traffic * this.classSpeed;
     }
   }
 
@@ -611,14 +619,26 @@ export class RaceSim {
     events.push({ racer: r.index, kind: 'respawn' });
   }
 
-  /** Rampage: count the run's steps after GO; at the end the player's kart is handed to the autopilot. */
+  /** Rampage: run the clock after GO, into the frenzy and overtime; at the end the player's kart is handed to the autopilot. */
   private rampageClock(dt: number, events: SimEvent[]) {
     const st = this.rampage!;
     const p = this.player;
     // not on the GO step itself: race time starts counting on the step after
     if (st.ended || !p || p.race.phase !== 'racing' || p.race.raceTime === 0) return;
     st.steps++;
-    if (st.steps < rampageSteps(dt)) return;
+    const left = stepsLeft(st, dt);
+    if (!st.frenzy && left * dt <= RAMPAGE.frenzyAt) {
+      st.frenzy = true;
+      events.push({ racer: p.index, kind: 'frenzy' });
+    }
+    if (st.steps * dt < RAMPAGE.maxSeconds) {
+      if (left > 0) return;
+      if (chainLeft(st, this.time) > 0) {
+        if (!st.overtime) events.push({ racer: p.index, kind: 'overtime' });
+        st.overtime = true;
+        return;
+      }
+    }
     st.ended = true;
     p.finishTime = p.race.raceTime;
     events.push({ racer: p.index, kind: 'rampageEnd', score: st.score });
@@ -727,7 +747,7 @@ export class RaceSim {
   }
 
   /** Circle-vs-circle pushes between karts, with a little bounce. */
-  private collideKarts(events: SimEvent[]) {
+  private collideKarts(dt: number, events: SimEvent[]) {
     const rs = this.racers;
     const player = this.rampage ? this.player : undefined;
     for (let i = 0; i < rs.length; i++) {
@@ -774,7 +794,7 @@ export class RaceSim {
             events.push({ racer: j, kind: 'bump', impact: closing, withKart: true });
           }
         }
-        if (heavy) this.hitCredit(rs[i]!, rs[j]!, closing, events);
+        if (heavy) this.hitCredit(rs[i]!, rs[j]!, closing, dt, events);
       }
     }
   }
@@ -791,7 +811,7 @@ export class RaceSim {
    * a side hit sends it sliding towards the wall and one from behind leaves it
    * on your bumper, to be ground into one.
    */
-  private hitCredit(a: Racer, b: Racer, closing: number, events: SimEvent[]) {
+  private hitCredit(a: Racer, b: Racer, closing: number, dt: number, events: SimEvent[]) {
     const p = this.player;
     if (!p || this.rampage!.ended) return;
     const victim = a === p ? b : b === p ? a : null;
@@ -799,7 +819,7 @@ export class RaceSim {
     const you = p.kart;
     const v = victim.kart;
     if (closing >= RAMPAGE.spinSpeed && you.boostTime > 0 && hypot(you.vx, you.vz) >= TUNING.maxSpeed * TUNING.boostSpeedFactor * RAMPAGE.ramShare) {
-      this.takedown(victim, p.index, 'spin', events);
+      this.takedown(victim, p.index, 'spin', dt, events);
       return;
     }
     victim.hitBy = p.index;

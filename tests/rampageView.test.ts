@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RAMPAGE, rampageSteps } from '../src/sim/rampage';
-import { addPop, chainLeft, clockText, pendingPoints, pointsText, popFrame, popLands, POINTS_POP, type PointsPop, RAMPAGE_VIEW, rampageFacts, takedownText, tumble } from '../src/rampage/rampageView';
+import { RAMPAGE } from '../src/sim/rampage';
+import { addPop, bonusText, clockText, medalFor, MEDALS, nextTarget, pendingPoints, pointsText, popFrame, popLands, POINTS_POP, type PointsPop, RAMPAGE_VIEW, rampageFacts, takedownText, tumble } from '../src/rampage/rampageView';
 
 describe('Rampage look (render side only)', () => {
   it('a wreck flies high, rolls over and lands on its side before it respawns', () => {
@@ -23,24 +23,37 @@ describe('Rampage look (render side only)', () => {
     expect(takedownText(3, 'spin')).toBe('TRIPLE TAKEDOWN!');
   });
 
-  it('the clock counts down from 1:30 and reads 0:00 only at the end', () => {
-    const total = rampageSteps(1 / 60);
-    expect(clockText(0, total, 1 / 60)).toBe('1:30');
-    expect(clockText(total - 47 * 60, total, 1 / 60)).toBe('0:47');
-    expect(clockText(total - 1, total, 1 / 60)).toBe('0:01');
-    expect(clockText(total, total, 1 / 60)).toBe('0:00');
+  it('the clock reads whole seconds, then tenths under 10 s, and zero only at the end', () => {
+    expect([65, 30, 29.4, 10, 9.99, 9.31, 1 / 60, 0].map(clockText)).toEqual(['1:05', '0:30', '0:30', '0:10', '0:10', '9.4', '0.1', '0.0']);
   });
 
-  it('the chain pill shows for the chain window after a takedown', () => {
-    expect(chainLeft(0, -1e9, 10)).toBe(0);
-    expect(chainLeft(2, 10, 11)).toBeCloseTo(RAMPAGE.chainWindow - 1);
-    expect(chainLeft(2, 10, 10 + RAMPAGE.chainWindow + 1)).toBe(0);
+  it('says what a takedown put on the clock', () => {
+    expect([2, 0.5, 0].map(bonusText)).toEqual(['+2 s', '+0.5 s', '']);
+  });
+});
+
+describe('Rampage medals and the score to chase', () => {
+  it('medals at fixed scores, and how far the next one is', () => {
+    const [bronze, silver, gold] = MEDALS.map((m) => m.points) as [number, number, number];
+    expect(medalFor(bronze - 1)).toEqual({ medal: null, next: { medal: 'bronze', need: 1 } });
+    expect(medalFor(bronze)).toEqual({ medal: 'bronze', next: { medal: 'silver', need: silver - bronze } });
+    expect(medalFor(gold + 50)).toEqual({ medal: 'gold', next: null });
+  });
+
+  it('chases your best first, then the next one up the board', () => {
+    const board = [{ name: 'Ada', score: 90 }, { name: 'Bo', score: 40 }, { name: 'Cy', score: 12 }];
+    expect(nextTarget(0, 30, board)).toEqual({ name: null, score: 30 });
+    expect(nextTarget(30, 30, board)).toEqual({ name: null, score: 30 });
+    expect(nextTarget(31, 30, board)).toMatchObject({ name: 'Bo' });
+    expect(nextTarget(0, null, board)).toMatchObject({ name: 'Cy' });
+    expect(nextTarget(91, 30, board)).toBeNull();
+    expect(nextTarget(0, null, [])).toBeNull();
   });
 });
 
 describe('Rampage step words', () => {
   it('facts line and best', () => {
-    expect(rampageFacts('Scrapyard', 2435.8)).toBe('Scrapyard · 2436 m · 127 CPU karts to wreck');
+    expect(rampageFacts()).toBe('30 s · wrecks add time · last 10 s count double');
     expect(pointsText(null)).toBe('no run yet');
     expect(pointsText(1)).toBe('1 point');
     expect(pointsText(31)).toBe('31 points');
@@ -50,9 +63,9 @@ describe('Rampage step words', () => {
 describe('points pop', () => {
   it('a quick double is one "+3", and POINTS holds it back until it lands', () => {
     const pops: PointsPop[] = [];
-    addPop(pops, 1, 100, 400);
+    addPop(pops, 1, 1, 100, 400);
     pops[0]!.t = 0.1;
-    addPop(pops, 2, 300, 300);
+    addPop(pops, 2, 2, 300, 300);
     expect(pops).toHaveLength(1);
     expect(pops[0]!.points).toBe(3);
     expect(pops[0]!.chain).toBe(2);
@@ -63,11 +76,11 @@ describe('points pop', () => {
 
   it('a takedown after the last one has started flying gets its own pop', () => {
     const pops: PointsPop[] = [];
-    addPop(pops, 1, 100, 400);
+    addPop(pops, 1, 1, 100, 400);
     pops[0]!.t = POINTS_POP.rise + 0.05;
-    addPop(pops, 2, 100, 400);
-    expect(pops.map((p) => p.points)).toEqual([1, 2]);
-    expect(pendingPoints(pops)).toBe(3);
+    addPop(pops, 4, 2, 100, 400);
+    expect(pops.map((p) => p.points)).toEqual([1, 4]);
+    expect(pendingPoints(pops)).toBe(5);
   });
 
   it('stays where the hit was while it rises, then lands on POINTS', () => {

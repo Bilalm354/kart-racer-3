@@ -31,6 +31,7 @@
     <main id="app">
       <canvas id="scene" aria-label="Race view"></canvas>
       <div id="boost-vignette"></div>
+      <div id="frenzy-edge" aria-hidden="true"></div>
 
       <!-- In-race HUD -->
       <div id="hud" class="hidden" aria-live="polite">
@@ -38,6 +39,7 @@
           <div class="hud-lap"><span class="label">LAP</span> <span id="hud-lap">1</span><span class="of">/<span id="hud-laps">3</span></span></div>
           <div class="hud-timeleft-label" aria-hidden="true">TIME LEFT</div>
           <div class="hud-time" id="hud-time">0:00.000</div>
+          <div class="hud-bonus" id="hud-bonus" aria-hidden="true"></div>
           <div class="hud-split hidden" id="hud-split" role="status"></div>
         </div>
         <div class="hud-top-right">
@@ -45,7 +47,7 @@
             <button class="icon-btn" id="pause-btn" aria-label="Pause"><i></i><i></i></button>
           </div>
           <div class="hud-pos" id="hud-pos-wrap"><span id="hud-pos">1</span><sup id="hud-pos-suffix">st</sup><span class="of">/<span id="hud-count">4</span></span></div>
-          <div class="hud-takedowns" id="hud-takedowns" role="status"><b id="hud-score">0</b><span class="label">POINTS</span><span class="chain-pill hidden" id="hud-chain"></span></div>
+          <div class="hud-takedowns" id="hud-takedowns" role="status"><b id="hud-score">0</b><span class="label" id="hud-points-label">POINTS</span><span class="hud-extra"><span class="hud-target hidden" id="hud-target"></span><span class="chain-pill off" id="hud-chain">x2 CHAIN</span></span></div>
           <div class="hud-gaps" id="hud-gaps"><div class="gap ahead"></div><div class="gap behind"></div></div>
           <div class="finish-gap hidden" id="finish-gap"></div>
           <div class="hud-best" id="hud-best-wrap"><span id="hud-best-label">PB</span> <span id="hud-best">--:--.---</span></div>
@@ -131,7 +133,7 @@
             <div class="mode-cards">
               <button class="mode-card primary daily-card" data-action="daily"><span id="title-daily-map" class="daily-map"></span><b>Daily track</b><span id="title-daily-note">A new track every day. Set the fastest lap.</span><em class="start-here hidden">Start here</em></button>
               <button class="mode-card" data-action="quick"><b>Quick race</b><span>Race 7 CPU karts on any track.</span></button>
-              <button class="mode-card rampage-card" data-action="rampage"><b>Rampage</b><span>Wreck as many karts as you can in 90&nbsp;s.</span></button>
+              <button class="mode-card rampage-card" data-action="rampage"><b>Rampage</b><span>30&nbsp;s on the clock. Wrecks add time.</span></button>
               <button class="mode-card" data-action="live-open"><b>Play a friend</b><span>Race friends live with a link.</span></button>
               <button class="mode-card" data-action="trial"><b>Time Trial</b><span>Just you and the clock. Beat the board.</span></button>
             </div>
@@ -358,6 +360,7 @@
           <ol id="results-standings" class="standings hidden"></ol>
           <div class="result-total" id="results-total">0:00.000</div>
           <div id="results-badge" class="badge hidden">New personal best!</div>
+          <p id="results-medal" class="medal hidden"><i aria-hidden="true"></i><b id="results-medal-name"></b><span id="results-medal-next"></span></p>
           <ol id="results-laps" class="laps"></ol>
           <section id="results-gp" class="gp hidden" aria-labelledby="results-gp-title">
             <h3 id="results-gp-title">Grand Prix</h3>
@@ -384,7 +387,7 @@
             <button class="btn hidden" data-action="tt-challenge" id="results-challenge">Share</button>
             <button class="btn hidden" data-action="ch-share" id="results-share">Share</button>
             <button class="btn hidden" data-action="daily-share" id="results-daily-share">Share</button>
-            <button class="btn primary hidden" data-action="rampage-share" id="results-rampage-share">Share</button>
+            <button class="btn hidden" data-action="rampage-share" id="results-rampage-share">Share</button>
             <button class="btn primary hidden" data-action="cr-challenge" id="results-creator">Challenge</button>
             <button class="btn primary" data-action="again" id="results-again">Race again</button>
             <button class="btn hidden" data-action="live-lobby" id="results-live-lobby">Change track</button>

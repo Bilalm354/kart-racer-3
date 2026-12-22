@@ -21,7 +21,7 @@ describe('share messages dare a friend to beat the time', () => {
 
 describe('Rampage share message', () => {
   it('counts the karts wrecked', () => {
-    expect(rampageShareText(23, 'Scrapyard')).toBe('I wrecked 23 karts in 90 s at the Scrapyard. Think you can beat it? 🏁');
-    expect(rampageShareText(1, 'Scrapyard')).toBe('I wrecked 1 kart in 90 s at the Scrapyard. Think you can beat it? 🏁');
+    expect(rampageShareText(23, 47, 'Scrapyard')).toBe('I wrecked 23 karts in 47 s at the Scrapyard. Think you can beat it? 🏁');
+    expect(rampageShareText(1, 31, 'Scrapyard')).toBe('I wrecked 1 kart in 31 s at the Scrapyard. Think you can beat it? 🏁');
   });
 });

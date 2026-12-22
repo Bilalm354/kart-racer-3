@@ -143,3 +143,17 @@ The board restarted (new ruleset).
 - **HUD:** takedowns big where the place sits, x3 chain pill under it, time left top left. On its side: top right under pause.
 - **Callouts:** purple.
 - **Results title:** "Time!".
+
+## Shorter, urgent, one more go (22 Dec 2026, built)
+
+Agreed with the owner, replacing the fixed 90 s:
+
+- **Clock:** 30 s at GO. Takedowns 1-5 add 2 s each, 6-15 1 s, 16-25 0.5 s, the rest 0.2 s. A flat +1 s would never end for an expert (0.9 takedowns a second).
+- **Double points** from 10 s left to the end, even if the clock climbs back over 10 s. Red pulsing edge, ticks, faster music.
+- **Overtime:** at 0 a live chain plays on. No more time; the window for the next takedown shrinks 0.3 s each time (3, 2.7, 2.4...).
+- **Chain window** 3 s (was 5). **CPU karts** speed up 0.2% a second, at most 12%.
+- **Next score to beat** in the HUD: your best, then the next name up the board.
+- **Medals** at 10 / 40 / 100 points. **Race again** first on the results, 2 s countdown, results after 1.1 s.
+- New ruleset, so the board and bests start fresh; the 90 s scores stay in the database, not shown.
+
+`rampage-lab` (4 runs each): casual 3-26 points in 34-47 s, good 44-86 in 46-60 s, expert (the hunter) 144-202 in 59-66 s with up to 8 s of overtime.

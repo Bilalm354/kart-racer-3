@@ -54,21 +54,51 @@ export function takedownText(chain: number, how: TakedownKind): string {
   return how === 'wall' ? 'WALL TAKEDOWN!' : 'TAKEDOWN!';
 }
 
-/** "1:30", "0:47", "0:09": time left from steps run, rounded up so 0:00 shows only at the end. */
-export function clockText(stepsRun: number, totalSteps: number, dt: number): string {
-  const left = Math.max(0, Math.ceil((totalSteps - stepsRun) * dt - 1e-9));
+/** "1:05", "0:30", then tenths under 10 s ("9.4"): seconds left, rounded up so zero shows only at the end. */
+export function clockText(seconds: number): string {
+  const tenths = Math.max(0, Math.ceil(seconds * 10 - 1e-6));
+  if (tenths < 100) return `${Math.floor(tenths / 10)}.${tenths % 10}`;
+  const left = Math.ceil(tenths / 10);
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
 }
 
-/** Seconds left in which another takedown would chain (0 when it can't). */
-export function chainLeft(chain: number, lastAt: number, now: number): number {
-  if (chain < 1) return 0;
-  return Math.max(0, RAMPAGE.chainWindow - (now - lastAt));
+/** What a takedown put on the clock: "+2 s", "+0.5 s" ('' for nothing, in overtime). */
+export function bonusText(seconds: number): string {
+  return seconds > 0 ? `+${seconds} s` : '';
 }
 
-/** The Rampage step's facts line: "Scrapyard · 2436 m · 127 CPU karts to wreck". */
-export function rampageFacts(name: string, length: number): string {
-  return `${name} · ${Math.round(length)} m · ${RAMPAGE.rivals} CPU karts to wreck`;
+/** The Rampage step's rules line: "30 s · wrecks add time · last 10 s count double". */
+export function rampageFacts(): string {
+  return `${RAMPAGE.seconds} s · wrecks add time · last ${RAMPAGE.frenzyAt} s count double`;
+}
+
+export type Medal = 'bronze' | 'silver' | 'gold';
+/** Points for each medal: a first run can get bronze, gold takes practice (scripts/rampage-lab.ts: casual, good, hunt). */
+export const MEDALS: readonly { medal: Medal; points: number }[] = [
+  { medal: 'bronze', points: 10 },
+  { medal: 'silver', points: 40 },
+  { medal: 'gold', points: 100 },
+];
+
+/** The medal a score earns (null under bronze), and the next one up with the points still missing (null after gold). */
+export function medalFor(score: number): { medal: Medal | null; next: { medal: Medal; need: number } | null } {
+  const won = MEDALS.filter((m) => score >= m.points).at(-1);
+  const next = MEDALS.find((m) => score < m.points);
+  return { medal: won?.medal ?? null, next: next ? { medal: next.medal, need: next.points - score } : null };
+}
+
+/** A score to chase during a run: your best (`name` null) or someone on the board. */
+export interface Target {
+  name: string | null;
+  score: number;
+}
+
+/** The next score to beat: your own best first, then the next one up the board; null once there's nobody left. */
+export function nextTarget(score: number, best: number | null, board: readonly { name: string; score: number }[]): Target | null {
+  if (best !== null && score <= best) return { name: null, score: best };
+  let next: Target | null = null;
+  for (const r of board) if (r.score >= score && (!next || r.score < next.score)) next = r;
+  return next;
 }
 
 /** "31 points", "1 point", or "no run yet". */
@@ -77,7 +107,7 @@ export function pointsText(best: number | null): string {
 }
 
 /** The first-run tip over the kart, for the first seconds after GO. */
-export const RAMPAGE_TIP = { text: 'Ram karts into the walls', seconds: 5 } as const;
+export const RAMPAGE_TIP = { text: 'Wreck karts for more time', seconds: 5 } as const;
 
 /**
  * A takedown's points pop: "+N" rises from where the hit was on screen, then flies into POINTS.
@@ -109,15 +139,15 @@ export const popLands = POINTS_POP.rise + POINTS_POP.fly;
 /**
  * A takedown's pop: one still rising takes the new points too (one "+3" for a quick double, not "+1" and "+2"), else a new one at (x, y).
  */
-export function addPop(pops: PointsPop[], chain: number, x: number, y: number): PointsPop {
+export function addPop(pops: PointsPop[], points: number, chain: number, x: number, y: number): PointsPop {
   const open = pops.find((p) => p.t < POINTS_POP.rise);
   if (open) {
-    open.points += chain;
+    open.points += points;
     open.chain = Math.max(open.chain, chain);
     open.t = Math.min(open.t, 0.1);
     return open;
   }
-  const p = { points: chain, chain, t: 0, x, y };
+  const p = { points, chain, t: 0, x, y };
   pops.push(p);
   return p;
 }

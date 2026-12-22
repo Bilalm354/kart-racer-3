@@ -104,6 +104,8 @@ export class Music {
   private nextTime = 0;
   private timer = 0;
   private playing = false;
+  /** 1 = the song's own tempo (a Rampage's last seconds play faster) */
+  tempo = 1;
 
   constructor(
     private readonly ctx: AudioContext,
@@ -135,7 +137,7 @@ export class Music {
       this.nextTime = this.ctx.currentTime + 0.1;
       return;
     }
-    const stepLen = 60 / this.song.bpm / 4;
+    const stepLen = 60 / (this.song.bpm * this.tempo) / 4;
     // don't try to catch up after a long stall
     if (this.nextTime < this.ctx.currentTime) this.nextTime = this.ctx.currentTime + 0.05;
     while (this.nextTime < this.ctx.currentTime + 0.2) {
