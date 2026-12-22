@@ -43,7 +43,7 @@ export function schoolDriver(kind: 'quick' | 'learner', seed: number) {
     },
     press: (sim: RaceSim, run: DrillRun) => {
       pressAt[run.round] ??= (rand() - 0.5) * spread;
-      if (!sim.player!.start.pressed && (run.drill.rounds || (run.drill.measure === 'time' && kind === 'quick')) && sim.sinceGo >= pressAt[run.round]!) sim.pressStart(sim.player!);
+      if (!sim.player!.start.pressed && run.drill.rounds && sim.sinceGo >= pressAt[run.round]!) sim.pressStart(sim.player!);
     },
   };
 }

@@ -9,8 +9,8 @@ import { SCHOOL_PARTS } from '../track/school';
 import type { TrackPath } from '../track/trackPath';
 import type { WallSegment } from '../track/walls';
 import { coachText, startText } from './coach';
-import { armDrill, demoInput, demoPress, drillOptions, runDrill } from './demo';
-import { better, drillById, DrillRun, DRILLS, starsFor, type Cue, type Drill, type DrillOutcome } from './drills';
+import { armDrill, demoInput, demoPress, drillOptions, giveStart, runDrill } from './demo';
+import { better, drillById, DrillRun, DRILLS, freeStart, starsFor, type Cue, type Drill, type DrillOutcome } from './drills';
 
 export interface SchoolHost {
   scene(): Scene;
@@ -123,6 +123,16 @@ export class SchoolGlue {
     this.ownBest = null;
     this.glow = 0;
     this.host.showInput(null);
+  }
+
+  /** BOOST on the grid does nothing: the drill gives the rocket start, or the example driver presses it. */
+  get startTaken(): boolean {
+    return this.demo || freeStart(this.drill);
+  }
+
+  /** Before each sim step: a timed drill's rocket start. */
+  launch() {
+    if (this.run) giveStart(this.host.sim(), this.run);
   }
 
   /** The example driver's input this step (rocket start included). */

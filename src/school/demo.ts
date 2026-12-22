@@ -5,7 +5,7 @@ import { RaceSim, RACE_CHECKPOINTS, type DriverHabits, type SimEvent } from '../
 import { SCHOOL_PARTS as P } from '../track/school';
 import type { TrackPath } from '../track/trackPath';
 import type { WallSegment } from '../track/walls';
-import { drillBoxes, DrillRun, type Drill, type DrillOutcome } from './drills';
+import { drillBoxes, DrillRun, freeStart, type Drill, type DrillOutcome } from './drills';
 
 /**
  * The example driver: does every drill about as well as it can be done. Its
@@ -98,9 +98,18 @@ export function demoInput(sim: RaceSim, run: DrillRun): KartInput {
   return quantizeInput({ ...input, item: fire && !p.itemHeld });
 }
 
-/** Presses the rocket start on GO: in every timed drill it saves half a second. */
+const pressOnGo = (sim: RaceSim) => {
+  if (!sim.player!.start.pressed && sim.sinceGo >= -0.02 && sim.sinceGo < 0.1) sim.pressStart(sim.player!);
+};
+
+/** The rocket start a timed drill gives to whoever drives. Call before every sim step. */
+export function giveStart(sim: RaceSim, run: DrillRun) {
+  if (freeStart(run.drill)) pressOnGo(sim);
+}
+
+/** The example driver's own press on GO, in the Rocket start drill. */
 export function demoPress(sim: RaceSim, run: DrillRun) {
-  if ((run.drill.rounds || run.drill.measure === 'time') && !sim.player!.start.pressed && sim.sinceGo >= -0.02 && sim.sinceGo < 0.1) sim.pressStart(sim.player!);
+  if (run.drill.rounds) pressOnGo(sim);
 }
 
 export interface DemoRun {
@@ -115,6 +124,7 @@ export function runDrill(path: TrackPath, walls: WallSegment[], d: Drill, drive 
   const rec = new GhostRecorder();
   let ghost: GhostLap | null = null;
   for (let i = 0; i < 60 * 120 && !run.outcome; i++) {
+    giveStart(sim, run);
     press(sim, run);
     const events = sim.step(STEP, drive(sim, run));
     run.step(sim, events, STEP);
