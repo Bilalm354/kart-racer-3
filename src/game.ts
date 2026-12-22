@@ -397,8 +397,7 @@ export class Game {
       school: this.school,
       startSchool: (id, demo) => this.startSchool(id, demo),
       pressStart: () => {
-        // the example driver starts the demo itself
-        if (!(this.gameMode === 'school' && this.school.demo) && this.screen === 'race' && !this.paused && this.sim.player) {
+        if (!(this.gameMode === 'school' && this.school.startTaken) && this.screen === 'race' && !this.paused && this.sim.player) {
           this.replay?.pressStart();
           this.sim.pressStart(this.sim.player);
         }
@@ -977,6 +976,7 @@ export class Game {
     const glue = this.liveGlue;
     if (glue.race) glue.feedRival(glue.race);
     if (glue.practice) glue.feedPractice(glue.practice);
+    if (schooled) this.school.launch();
     const events = this.sim.step(dt, playerInput);
     if (glue.race) {
       glue.sendPose(glue.race);

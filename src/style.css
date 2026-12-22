@@ -1536,8 +1536,7 @@ body.reduce-motion #td-callout.pop { animation: callout-fade 1s linear forwards 
 .drill b { font-weight: 900; font-style: italic; font-size: 1rem; line-height: 1.1; }
 .drill span { display: flex; gap: 1px; }
 .drill[aria-checked='true'] { background: var(--sun); box-shadow: 0 0 0 3px var(--ink), 0 5px 0 #d69e00; }
-.drill[aria-checked='true'] .star.on { fill: #fff; }
-.drill[aria-checked='true'] .star:not(.on) { fill: #d69e00; }
+.drill[aria-checked='true'] span { background: #fff; border-radius: 99px; box-shadow: 0 0 0 3px #fff; }
 .drill:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 .drill-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; text-align: left; }
 .drill-info .btn { flex: none; }

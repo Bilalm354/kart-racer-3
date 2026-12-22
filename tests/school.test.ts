@@ -45,6 +45,18 @@ describe('drills', () => {
     }
   });
 
+  it('gives everyone the rocket start in a timed drill, and nobody in Rocket start', () => {
+    const grade = (id: string) => {
+      let g = '';
+      runDrill(path, walls, drillById(id), demoInput, () => {}, (_s, _r, events) => {
+        for (const e of events) if (e.kind === 'start') g ||= e.e.grade;
+      });
+      return g;
+    };
+    for (const d of DRILLS.filter((x) => x.measure === 'time')) expect(grade(d.id), d.id).toBe('perfect');
+    expect(grade('rocket')).toBe('none');
+  });
+
   it('counts stars from the score, both ways round', () => {
     const time = drillById('hairpin');
     expect(starsFor(time, null)).toBe(0);

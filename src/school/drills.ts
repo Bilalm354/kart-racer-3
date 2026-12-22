@@ -61,11 +61,11 @@ export const DRILLS: readonly Drill[] = [
   },
   {
     id: 's-bends', name: 'S\u2011bends', goal: 'Four bends, four drifts, as fast as you can.',
-    measure: 'time', limits: [12, 7.6, 6.6], from: e1[0] - 62, to: P.esses[3][1] + 20, countdown: COUNTDOWN,
+    measure: 'time', limits: [12, 7.6, 6.8], from: e1[0] - 62, to: P.esses[3][1] + 20, countdown: COUNTDOWN,
   },
   {
     id: 'rocket', name: 'Rocket start', goal: 'Three starts. Hit BOOST right on GO!',
-    measure: 'gap', limits: [0.4, 0.12, 0.03], from: P.straight[0] + 10, to: P.straight[1], rounds: 3, countdown: 3,
+    measure: 'gap', limits: [0.4, 0.12, 0.05], from: P.straight[0] + 10, to: P.straight[1], rounds: 3, countdown: 3,
   },
   {
     id: 'combo', name: 'X2, then X3', goal: 'Fire an X2, grab three boxes, fire an X3.',
@@ -75,7 +75,7 @@ export const DRILLS: readonly Drill[] = [
   },
   {
     id: 'box-run', name: 'Box run', goal: 'Grab three boxes, then fire an X3 on the long straight.',
-    measure: 'time', limits: [22, 15, 13], from: e1[0] - 40, to: P.straight[1], countdown: COUNTDOWN,
+    measure: 'time', limits: [22, 15, 13.2], from: e1[0] - 40, to: P.straight[1], countdown: COUNTDOWN,
     // a pair after each bend: enough for a miss
     boxes: [e1[1] + 4, e2[1] + 4, e3[1] + 4, P.sweep[0] - 14].flatMap((s) => [[s, -2], [s, 2.5]] as const),
   },
@@ -85,6 +85,9 @@ export const DRILLS: readonly Drill[] = [
     boxes: [[P.wide[0] - 25, 3], [P.wide[1] + 25, 4], [P.tight[0] - 22, -4], [P.tight[1] + 35, -3], [P.tight[1] + 65, 3], [P.sweep[0] - 12, -3], [P.straight[0] + 90, -4], [P.straight[0] + 105, 0], [P.straight[0] + 120, 4]],
   },
 ];
+
+/** A timed drill gives everyone a perfect rocket start, so its stars are only about its own skill. */
+export const freeStart = (d: Drill) => d.measure === 'time';
 
 export const MAX_STARS = DRILLS.length * 3;
 

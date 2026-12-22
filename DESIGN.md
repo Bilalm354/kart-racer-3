@@ -30,7 +30,7 @@ Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything o
 
 - **Buttons (`.btn`)**: full width in a panel's stack (see Feel), white, radius 16, weight 900, a solid offset shadow (`0 5px 0 #c9cfdb`) so they look pressable. Hover lifts 2 px, active presses down 4 px and drops the shadow. **Primary** is `--sun` with a `#d69e00` shadow; one primary per screen.
 - **Mode cards**: big white cards (Daily yellow, Rampage rust orange), italic name plus one plain line saying what it is.
-- **Stars (`.star`)**: the Driving school's only currency: sun yellow with an ink rim, pale grey until earned. Small on a drill's card, big on its result.
+- **Stars (`.star`)**: the Driving school's only currency: sun yellow with an ink rim, pale grey until earned, the same on a picked (yellow) card, where they sit on a white pill. Small on a drill's card, big on its result.
 - **Chips (`.chip`)**: pill, translucent ink with a white border; selected = sun fill with ink text and a filled dot.
 - **Icon buttons**: 44 px square, radius 14, translucent ink, white stroked SVG (2.6 px, round caps).
 - **Panels (`.panel`)**: paper, ink text, radius 24, centered, italic 2 rem heading. Modals blur what's behind (`.modal`).
