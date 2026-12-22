@@ -41,7 +41,7 @@ class CrowdKart implements KartView {
   readonly spin = [0, 0];
   private readonly pose = new BodyPose();
 
-  constructor(readonly paint: number, private readonly parts: KartParts) {
+  constructor(readonly paint: number, private readonly parts: KartParts, readonly colors: KartColors) {
     this.root.add(this.body);
   }
 
@@ -192,7 +192,7 @@ export class CrowdKarts {
       this.parts ??= bakeParts(model);
       model.dispose();
     }
-    const k = new CrowdKart(paint, this.parts!);
+    const k = new CrowdKart(paint, this.parts!, colors);
     this.karts.push(k);
     return k;
   }

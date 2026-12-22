@@ -1042,6 +1042,14 @@ body.reduce-motion #callout.pop { animation: callout-fade 0.9s linear forwards !
 #live .live-modes .mode-card[aria-checked='true'] span { color: var(--ink); }
 #live [data-view='home'] .setup-buttons { margin-top: auto; padding-top: 16px; }
 #live [data-view='home'] #live-status { margin: 16px auto 0; }
+/* a phone held upright: the title on one line and tighter gaps, so all three cards show above the buttons */
+@media (orientation: portrait) and (max-width: 480px) {
+  #live #live-title { font-size: min(1.75rem, 7.2vw); white-space: nowrap; }
+  #live .live-sub { display: none; }
+  #live .live-field { margin-top: 12px; }
+  #live .live-modes { gap: 12px; margin-top: 16px; }
+  #live .live-modes [data-live-mode] { padding-top: 10px; padding-bottom: 10px; }
+}
 .live-code { display: inline-block; padding: 2px 0.2em 2px 0.45em; border-radius: 14px; background: rgba(31, 42, 68, 0.07); font-size: 2.2rem; letter-spacing: 0.25em; font-weight: 900; user-select: all; -webkit-user-select: all; }
 .live-track {
   display: flex; align-items: center; gap: 12px; width: 100%; max-width: 380px; margin: 0 auto;
@@ -1441,3 +1449,9 @@ body.rampage .hud-takedowns { display: flex; flex-direction: column; align-items
   #td-callout { top: 36%; }
 }
 body.reduce-motion #td-callout.pop { animation: callout-fade 1s linear forwards !important; }
+/* a takedown's "+N" (rampage/takedownPop.ts): rises where the hit was, flies into POINTS */
+.points-pop {
+  position: absolute; left: 0; top: 0; pointer-events: none; z-index: 13; will-change: transform;
+  font-size: 44px; font-weight: 900; font-style: italic; line-height: 1;
+  color: var(--pop, var(--sun)); -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink);
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RAMPAGE, rampageSteps } from '../src/sim/rampage';
-import { chainLeft, clockText, pointsText, RAMPAGE_VIEW, rampageFacts, takedownText, tumble } from '../src/rampage/rampageView';
+import { addPop, chainLeft, clockText, pendingPoints, pointsText, popFrame, popLands, POINTS_POP, type PointsPop, RAMPAGE_VIEW, rampageFacts, takedownText, tumble } from '../src/rampage/rampageView';
 
 describe('Rampage look (render side only)', () => {
   it('a wreck flies high, rolls over and lands on its side before it respawns', () => {
@@ -44,5 +44,41 @@ describe('Rampage step words', () => {
     expect(pointsText(null)).toBe('no run yet');
     expect(pointsText(1)).toBe('1 point');
     expect(pointsText(31)).toBe('31 points');
+  });
+});
+
+describe('points pop', () => {
+  it('a quick double is one "+3", and POINTS holds it back until it lands', () => {
+    const pops: PointsPop[] = [];
+    addPop(pops, 1, 100, 400);
+    pops[0]!.t = 0.1;
+    addPop(pops, 2, 300, 300);
+    expect(pops).toHaveLength(1);
+    expect(pops[0]!.points).toBe(3);
+    expect(pops[0]!.chain).toBe(2);
+    expect(pendingPoints(pops)).toBe(3);
+    pops[0]!.t = popLands;
+    expect(pendingPoints(pops)).toBe(0);
+  });
+
+  it('a takedown after the last one has started flying gets its own pop', () => {
+    const pops: PointsPop[] = [];
+    addPop(pops, 1, 100, 400);
+    pops[0]!.t = POINTS_POP.rise + 0.05;
+    addPop(pops, 2, 100, 400);
+    expect(pops.map((p) => p.points)).toEqual([1, 2]);
+    expect(pendingPoints(pops)).toBe(3);
+  });
+
+  it('stays where the hit was while it rises, then lands on POINTS', () => {
+    const p: PointsPop = { points: 1, chain: 1, t: 0, x: 200, y: 500 };
+    const target = { x: 190, y: 60 };
+    p.t = POINTS_POP.rise;
+    const top = popFrame(p, target);
+    expect(top.x).toBe(200);
+    expect(top.y).toBeCloseTo(500 - POINTS_POP.lift);
+    p.t = popLands;
+    const end = popFrame(p, target);
+    expect(end).toMatchObject({ x: 190, y: 60, visible: false });
   });
 });
