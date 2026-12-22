@@ -151,6 +151,22 @@ export class Input {
     if (!on) this.touchBrake = false;
   }
 
+  /** Put someone else's hands on the on-screen controls (the driving school's demo); null takes them off. Looks only. */
+  showHands(h: { steer: number; drift: boolean; boost: boolean } | null) {
+    const root = this.root;
+    if (!root) return;
+    root.classList.toggle('demo', !!h);
+    root.querySelector('[data-touch="drift"]')?.classList.toggle('pressed', !!h?.drift);
+    root.querySelector('[data-touch="item"]')?.classList.toggle('pressed', !!h?.boost);
+    if (!h) {
+      root.querySelector('.stick')?.dispatchEvent(new Event('reset'));
+      return;
+    }
+    root.querySelector('.stick')?.classList.add('active');
+    const knob = root.querySelector<HTMLElement>('.stick-knob');
+    if (knob) knob.style.transform = `translate(calc(-50% + ${(h.steer * this.range).toFixed(1)}px), -50%)`;
+  }
+
   configureTouch(mode: SteerMode) {
     this.steerMode = mode;
     if (this.root) this.root.dataset.steer = mode;

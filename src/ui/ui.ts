@@ -773,7 +773,9 @@ export class UI {
     $('#results-daily-share').classList.remove('primary');
     $('#results-rampage-share').classList.add('hidden');
     $('#results-medal').classList.add('hidden');
-    $('#results').classList.remove('rampage-run');
+    $('#results').classList.remove('rampage-run', 'school-run');
+    for (const id of ['#school-watch', '#school-next', '#school-list']) $(id).classList.add('hidden');
+    $('#school-list').classList.remove('primary');
     $('#results-push').classList.add('hidden');
     $('#push-note').classList.add('hidden');
     const cr = $('#results-creator');
@@ -966,6 +968,16 @@ export class UI {
     el.classList.toggle('hidden', !text);
     $('[data-touch="drift"]').classList.toggle('drift-cue', on === 'drift');
     $('[data-touch="brake"]').classList.toggle('drift-cue', on === 'brake');
+  }
+
+  private lastKeys = '';
+  /** Light the key guide's keys (the driving school's demo on a keyboard); null puts them out. */
+  showKeys(h: { steer: number; drift: boolean; boost: boolean } | null) {
+    const on = h ? [h.steer < -0.25 && '←', h.steer > 0.25 && '→', h.drift && 'Space', h.boost && 'Shift'].filter(Boolean) : [];
+    const key = on.join();
+    if (key === this.lastKeys) return;
+    this.lastKeys = key;
+    for (const k of this.hint.querySelectorAll('.keys kbd')) k.classList.toggle('lit', on.includes(k.textContent!));
   }
 
   /** Pulse the BOOST button during the countdown: press it on GO. */

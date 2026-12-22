@@ -61,6 +61,12 @@ Decided:
 - **Stars only at first:** stars and bests saved on the device. No board, no sharing yet.
 - **A sixth title card.** The title is a locked look: the owner agreed to the card, but **show a phone mockup of the six cards and get an OK before building** (also a phone on its side and an iPhone SE).
 
+**Owner's answers (22 Dec 2026):** title layout A (slim row at the bottom with the star count); rename "Play a friend" to **Play online**; all nine drills; all open from the start; teach with short prompts as you drive, on the first tries only. Then, while it was being built: "show ghosts / examples too", so every drill has an example ghost beside you and a Watch button.
+
+**Built (22 Dec 2026).** How it works: AGENTS.md, "Driving school". Changes from the draft: First drift is timed and needs one drift over 70% of the bend; Big charge is graded on speed at a line after the bend; Flick on the gap between the two drifts; Rocket start on the average miss over three starts. Not built: a board, sharing.
+
+Mockups (22 Dec 2026, A approved): `docs/mockups/school-title.jpg` (A strip under the 2x2, recommended; B Quick race wide; C three small cards) and `school-drills.jpg`, made by `scripts/mockups/school/`. A sixth card pushes the logo under the corner buttons on an upright iPhone 13 in the browser, so every option also tightens the cards on screens up to 760 px tall.
+
 Draft drills (agent's proposal, to confirm with the mockup):
 
 1. First drift: slide round one wide bend

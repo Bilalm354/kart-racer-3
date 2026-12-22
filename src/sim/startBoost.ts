@@ -55,6 +55,11 @@ export class StartTimer {
     if (this.pressAt === null && !this.done) this.pressAt = t;
   }
 
+  /** when they pressed, seconds relative to GO (null = not yet) */
+  get pressedAt(): number | null {
+    return this.pressAt;
+  }
+
   get pressed(): boolean {
     return this.pressAt !== null;
   }
