@@ -33,7 +33,7 @@ export function cleanName(raw: string): string {
 export type ScoreMode = 'tt' | 'bots' | 'online' | 'rampage';
 /** the modes that post a 3-lap time */
 export const SCORE_MODES: readonly ScoreMode[] = ['tt', 'bots', 'online'];
-export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
+export const BOT_LEVELS = ['easy', 'medium', 'hard', 'expert'] as const;
 export type BotLevel = (typeof BOT_LEVELS)[number];
 
 /** Laps in a race of this mode on a track with this rule. */

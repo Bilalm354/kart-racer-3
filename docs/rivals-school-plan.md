@@ -13,7 +13,9 @@ Two releases: **A. racing** (levels, habits, 8 karts, all at once so levels are 
 - The lab "expert" wins everything on Medium, and finishes 2nd by 0-1 s on Hard. The owner beats Hard, so they are quicker than the lab expert: don't tune Expert to that bot alone.
 - The lab "novice" wins every Easy race. That bot is steadier than a real casual, so it doesn't prove Easy is easy enough.
 
-## A. Racing release
+## A. Racing release (built)
+
+Built 22 Dec 2026. How it works: AGENTS.md, "CPU races". Lab results (`race-lab.ts`): the `casual` bot wins 96% on Easy, by about 2 s; the careful `expert` bot wins ~94% on Medium and next to nothing on Hard; the `owner` bot (tuned to the owner's best board times) wins ~78% on Hard and ~25% on Expert. Rivals: Rosa drifter, Bolt late braker, Juno wide, Moss inside blocker, Tank bumper, Fizz boost hoarder, Pip rocket. No database change was needed (the level isn't stored). To retune: `LEVELS` and each rival's `speed` in `sim/rivals.ts`, then regenerate `trackRules.ts`.
 
 Decided:
 

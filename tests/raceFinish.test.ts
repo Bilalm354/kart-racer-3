@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RaceFinish } from '../src/sim/raceFinish';
-import { RACE_CHECKPOINTS, RaceSim, type RacerSpec } from '../src/sim/raceSim';
+import { RACE_CHECKPOINTS, RaceSim } from '../src/sim/raceSim';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder } from '../src/sim/replay';
-import { rivalSpecs, type Difficulty } from '../src/sim/rivals';
+import { cpuRace, type Difficulty } from '../src/sim/rivals';
 import { placePads } from '../src/track/pads';
 import { TrackPath } from '../src/track/trackPath';
 import { TRACKS } from '../src/track/tracks';
@@ -13,13 +13,12 @@ const meadow = TRACKS.find((t) => t.id === 'meadow-loop')!;
 /** A race against the CPU as game.ts plays it: the player records a replay, then everyone is watched home. */
 function playRace(level: Difficulty, laps: number) {
   const path = new TrackPath(meadow);
-  const specs: RacerSpec[] = [{ name: 'me', color: 0, ai: null }, ...rivalSpecs(level, [1, 2, 3])];
+  const { specs, rules } = cpuRace({ name: 'me', color: 0, ai: null }, level);
   const sim = new RaceSim(path, computeWalls(path), placePads(path), specs, {
     laps,
     checkpoints: RACE_CHECKPOINTS,
     countdown: RACE_COUNTDOWN_S,
-    rubberBand: level === 'easy',
-    easy: level === 'easy',
+    ...rules,
   });
   const you = sim.racers[0]!;
   const rec = new ReplayRecorder(meadow.id, 'test');
@@ -37,7 +36,7 @@ function playRace(level: Difficulty, laps: number) {
 
 describe('RaceFinish: CPU times the moment you cross the line', () => {
   it('gives every kart exactly the time the watched race ends with', () => {
-    for (const level of ['easy', 'hard'] as const) {
+    for (const level of ['easy', 'expert'] as const) {
       const race = playRace(level, 3);
       // some CPU karts were still out there when the player finished
       expect(race.atFinish.some((t) => t === null)).toBe(true);

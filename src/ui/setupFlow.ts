@@ -1,3 +1,4 @@
+import { RIVAL_COUNT } from '../sim/rivals';
 import type { TrackDef } from '../track/tracks';
 import { dailyArchive, dailyDate, dailyId, dailyLabel, todayUtc } from '../track/daily';
 import { UI, syncRovingTabindex, wireRadioGroup, miniMap } from './ui';
@@ -34,7 +35,7 @@ export interface SetupHost {
 
 const TEXT: Record<SetupMode, { trackNote: string; all: string; allNote: string; boardNotes: Record<SetupKind, string> }> = {
   race: {
-    trackNote: 'You vs 3 CPU karts, 3 laps.',
+    trackNote: `You vs ${RIVAL_COUNT} CPU karts, 3 laps.`,
     all: 'Grand Prix',
     allNote: 'Every track, most points',
     boardNotes: { single: '', all: '' },
@@ -271,7 +272,7 @@ export class SetupFlow {
       note = t.trackNote;
     } else if (step === 'difficulty') {
       title = 'How fast?';
-      note = all ? 'Grand Prix · every track vs 3 CPU karts.' : `${here} · you vs 3 CPU karts, 3 laps.`;
+      note = all ? `Grand Prix · every track vs ${RIVAL_COUNT} CPU karts.` : `${here} · you vs ${RIVAL_COUNT} CPU karts, 3 laps.`;
     } else {
       title = here;
       note = t.boardNotes[all ? 'all' : 'single'];

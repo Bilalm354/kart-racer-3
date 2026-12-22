@@ -104,7 +104,7 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}${name}-countdown.png` });
   const karts = await page.evaluate(() => window.__game.racers.length);
-  if (karts !== (mode === 'race' ? 4 : 1)) errors.push(`${name}: expected ${mode === 'race' ? 4 : 1} karts, got ${karts}`);
+  if (karts !== (mode === 'race' ? 8 : 1)) errors.push(`${name}: expected ${mode === 'race' ? 8 : 1} karts, got ${karts}`);
   await page.waitForTimeout(6000);
   await page.screenshot({ path: `${out}${name}-racing.png` });
   // on touch screens the speedo must stay clear of the touch buttons (upright phones put it up top)
@@ -689,6 +689,21 @@ async function landscapeMenus() {
   await sp.waitForTimeout(250);
   const over = await sp.evaluate(() => { const p = document.querySelector('#settings .panel'); return p.scrollHeight - p.clientHeight; });
   if (over > 2) errors.push(`landscape: Settings scrolls ${over}px on an iPhone SE on its side`);
+  // ...and so do all four levels, clear of the Kart chip
+  await sp.keyboard.press('Escape');
+  await sp.waitForTimeout(250);
+  await openSetupTracks(sp, 'race', true);
+  await sp.tap(NEXT);
+  await sp.waitForTimeout(250);
+  const levels = await sp.evaluate(() => {
+    const box = (q) => document.querySelector(q).getBoundingClientRect();
+    const p = document.querySelector('#setup .panel');
+    const chip = box('#setup .setup-garage');
+    const play = box('#setup [data-step="difficulty"] [data-action="go"]');
+    const cards = [...document.querySelectorAll('[data-difficulty]')].map((c) => c.getBoundingClientRect());
+    return { n: cards.length, over: p.scrollHeight - p.clientHeight, clash: cards.some((c) => c.bottom > play.top || (c.right > chip.left && c.top < chip.bottom)) };
+  });
+  if (levels.n !== 4 || levels.over > 2 || levels.clash) errors.push(`landscape: the levels do not fit an iPhone SE on its side ${JSON.stringify(levels)}`);
   await browser.close();
 }
 
@@ -1179,7 +1194,7 @@ async function randomAndGrandPrix() {
   }
   if (seen.join() !== tracks.join()) errors.push(`gp: tracks out of order ${seen.join()}`);
   const total = await page.evaluate(() => window.__game.gp.standings().reduce((a, r) => a + r.points, 0));
-  if (total !== tracks.length * 25) errors.push(`gp: points total ${total}`);
+  if (total !== tracks.length * 58) errors.push(`gp: points total ${total}`);
   console.log('grand prix', { random: `${before.track} -> ${after.track}`, tracks: seen, total });
   await browser.close();
 }
@@ -1364,7 +1379,7 @@ async function dailyTrackRun() {
   await page.screenshot({ path: `${out}daily-row.png` });
   await setupToPlay(page, true);
   const cpu = await page.evaluate(() => ({ track: window.__game.world.def.id, mode: window.__game.gameMode, laps: window.__game.race.config.laps, karts: window.__game.sim.racers.length }));
-  if (JSON.stringify(cpu) !== JSON.stringify({ track: 'daily-2026-12-18', mode: 'race', laps: 3, karts: 4 })) fail(`Quick race daily ${JSON.stringify(cpu)}`);
+  if (JSON.stringify(cpu) !== JSON.stringify({ track: 'daily-2026-12-18', mode: 'race', laps: 3, karts: 8 })) fail(`Quick race daily ${JSON.stringify(cpu)}`);
   await browser.close();
 }
 
