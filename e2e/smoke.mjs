@@ -939,6 +939,27 @@ async function liveRace() {
     await axeScan(ada, 'live lobby');
     if (await ada.isVisible('#live-invite-creator')) fail('the Invite creator button is back');
 
+    // Play Bilal on the online home: a new room, and one ping with its code
+    {
+      const { page: ed, ctx: edCtx } = await open('ed', { ...devices['iPhone 13'] }, '');
+      await ed.tap('#title [data-action="live-open"]');
+      await ed.tap('#live [data-live-mode="creator"]');
+      await ed.waitForTimeout(300);
+      await ed.screenshot({ path: `${out}play-bilal.png` });
+      const covered = await ed.evaluate(() => document.querySelector('[data-live-mode="creator"]').getBoundingClientRect().bottom - document.querySelector('#live .live-home-buttons').getBoundingClientRect().top);
+      if (covered > 0) fail(`the Play Bilal card is ${Math.round(covered)}px under the buttons on a phone`);
+      if (invites.length) fail('picking the Play Bilal card already pinged');
+      await ed.tap('#live-go');
+      await ed.waitForFunction(() => /Bilal got a ping/.test(document.querySelector('#live-status').textContent), null, { timeout: 15000 })
+        .catch(async () => fail(`Play Bilal: "${await ed.textContent('#live-status')}"`));
+      const room = (await ed.textContent('#live-meta .live-code')).trim();
+      if (invites.length !== 1 || invites[0].liveCode !== room || invites[0].name !== 'Ed') fail(`Play Bilal sent ${JSON.stringify(invites.map((i) => [i.liveCode, i.name]))} from room ${room}`);
+      if (!/Waiting for Bilal/.test(await ed.textContent('#live-players .open'))) fail(`Play Bilal: the empty seat says "${await ed.textContent('#live-players .open')}"`);
+      if (await ed.isDisabled('#live-ready')) fail('Play Bilal: Ready is off, but the track comes picked');
+      await ed.screenshot({ path: `${out}play-bilal-lobby.png` });
+      await edCtx.close();
+    }
+
     // a live code typed in the Challenge dialog's code box still joins the race
     {
       const { page: cy, ctx: cyCtx } = await open('cy', { viewport: { width: 1280, height: 720 } }, '');
