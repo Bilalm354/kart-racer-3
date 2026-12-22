@@ -61,6 +61,8 @@ Decided:
 - **Stars only at first:** stars and bests saved on the device. No board, no sharing yet.
 - **A sixth title card.** The title is a locked look: the owner agreed to the card, but **show a phone mockup of the six cards and get an OK before building** (also a phone on its side and an iPhone SE).
 
+Mockups (22 Dec 2026, **waiting for the owner's OK**): `docs/mockups/school-title.jpg` (A strip under the 2x2, recommended; B Quick race wide; C three small cards) and `school-drills.jpg`, made by `scripts/mockups/school/`. A sixth card pushes the logo under the corner buttons on an upright iPhone 13 in the browser, so every option also tightens the cards on screens up to 760 px tall.
+
 Draft drills (agent's proposal, to confirm with the mockup):
 
 1. First drift: slide round one wide bend
