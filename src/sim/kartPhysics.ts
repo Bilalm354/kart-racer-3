@@ -60,6 +60,12 @@ export interface KartState {
   driftHeld: boolean;
   /** seconds the drift button has been held (picks the drift's side after `driftDecide`) */
   driftHoldTime: number;
+  /** drift chain: links so far (0 = none), up to `driftChainMax` */
+  driftChain: number;
+  /** seconds out of a drift since one last paid out (stops counting during the next drift) */
+  driftGap: number;
+  /** chain links behind the boost burning now (bigger flames; looks only) */
+  boostChain: number;
 }
 
 export interface StepEnv {
@@ -74,7 +80,7 @@ export type KartEvent =
   | { type: 'drift-start'; dir: -1 | 1 }
   | { type: 'drift-level'; level: DriftLevel }
   | { type: 'drift-end'; level: DriftLevel }
-  | { type: 'boost'; source: 'drift' | 'pad' | 'item'; duration: number };
+  | { type: 'boost'; source: 'drift' | 'pad' | 'item'; duration: number; /** drift chain links (drift boosts) */ chain?: number };
 
 export const TUNING = {
   maxSpeed: 37.5,
@@ -120,14 +126,28 @@ export const TUNING = {
    */
   driftScrubDecel: 14,
   driftScrubFloor: 22,
-  driftChargeThresholds: [0.7, 1.55, 2.5] as const,
+  /**
+   * Level 1 charges slowly and pays gently on purpose: make it quicker or
+   * stronger and zigzagging down a straight beats driving straight
+   * (tests/kartPhysics.test.ts, "snaking"). Levels 2 and 3 are the reward.
+   */
+  driftChargeThresholds: [0.7, 1.1, 1.75] as const,
   driftBoostDurations: [0, 0.55, 0.95, 1.45] as const,
   /**
-   * Drift boosts give this share of the full boost speed: enough to reward a
-   * clean drift, gentle enough that the kart stays controllable on the exit.
-   * Pads, stored boosts and rocket starts are full strength.
+   * Drift boosts give this share of the full boost speed, by level: gentle at
+   * level 1, nearly a pad at level 3. Pads, stored boosts and rocket starts
+   * are full strength.
    */
-  driftBoostStrength: 0.6,
+  driftBoostStrengths: [0, 0.6, 0.8, 0.95] as const,
+  /**
+   * Drift chain: start the next drift within `driftChainWindow` s of one that
+   * paid out and, if it reaches level 2, its boost is `driftChainBonus`
+   * stronger per link. Capped under 1.1, where flames turn X2 pink.
+   */
+  driftChainWindow: 1.5,
+  driftChainBonus: 0.1,
+  driftChainMax: 2,
+  driftChainCap: 1.08,
   padBoostDuration: 1.25,
   hopDuration: 0.28,
   /**
@@ -161,6 +181,9 @@ export function createKartState(x = 0, z = 0, yaw = 0): KartState {
     grounded: true,
     driftHeld: false,
     driftHoldTime: 0,
+    driftChain: 0,
+    driftGap: 1e9,
+    boostChain: 0,
   };
 }
 
@@ -184,7 +207,8 @@ export function driftRadius(into: number): number {
  * running) at `strength` (0..1 of the full boost speed). A stronger boost
  * landing on a weaker one upgrades it.
  */
-export function addBoost(s: KartState, duration: number, strength = 1) {
+export function addBoost(s: KartState, duration: number, strength = 1, chain = 0) {
+  s.boostChain = chain;
   s.boostStrength = s.boostTime > 0 ? Math.max(s.boostStrength, strength) : strength;
   s.boostTime = Math.max(s.boostTime, duration);
 }
@@ -233,6 +257,7 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
   s.hopTime = Math.max(0, s.hopTime - dt);
 
   if (s.driftDir === 0) {
+    s.driftGap += dt;
     // A drift starts while the button is held (past the hop's decision
     // window), you're steering and fast enough.
     if (input.drift && s.driftHoldTime >= T.driftDecide - 1e-9 && vF0 > T.driftMinSpeed && Math.abs(targetSteer) > 0.3) {
@@ -247,8 +272,14 @@ export function stepKart(s: KartState, input: KartInput, env: StepEnv, dt: numbe
     // Only a clean release pays out; stalling the drift gives nothing.
     if (level > 0 && !input.drift) {
       const duration = T.driftBoostDurations[level];
-      addBoost(s, duration, T.driftBoostStrength);
-      events.push({ type: 'boost', source: 'drift', duration });
+      // out of a drift for longer than the window: the chain is broken
+      if (s.driftGap > T.driftChainWindow) s.driftChain = 0;
+      else if (level >= 2) s.driftChain = Math.min(T.driftChainMax, s.driftChain + 1);
+      s.driftGap = 0;
+      const chain = level >= 2 ? s.driftChain : 0;
+      const strength = T.driftBoostStrengths[level];
+      addBoost(s, duration, chain > 0 ? Math.min(T.driftChainCap, strength + T.driftChainBonus * chain) : strength, chain);
+      events.push({ type: 'boost', source: 'drift', duration, chain });
     }
     s.driftDir = 0;
     s.driftCharge = 0;

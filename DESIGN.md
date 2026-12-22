@@ -69,6 +69,7 @@ Once the owner agrees to a change, update the expected values (`npx vitest run t
 - Quick and bouncy: presses 80 ms, cards 120 ms, pops and callouts under a second.
 - A Rampage takedown pays out where it happened: scrap in the wreck's colours and a "+N" (yellow, then the chain's pink / purple) that rises over the hit and flies into POINTS, which counts up as it lands. Under a second, one number per burst.
 - Rampage urgency: only under 10 s left and in overtime, a red pulse round the screen edge (1 s, 0.6 s in overtime; steady with reduced motion), a red clock in tenths and ticks. Time won is a green "+2 s" beside the clock. Medals are a flat coin (bronze, silver, sun yellow) with an ink rim.
+- A drift chain shows only in the exhaust: flames grow by a third per link, in their usual colours (pink and purple stay the boost combos'). No words.
 - Race callouts (GO!, LAP 2, DOUBLE / TRIPLE BOOST!) are sized by the smaller of screen width and height and always stay on one line, so a phone on its side never loses the road under them.
 - Everything decorative turns off under `body.reduce-motion` (and the camera's `reduceMotion`). A pulsing state gets a static outline instead.
 

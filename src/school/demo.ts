@@ -43,7 +43,7 @@ function driftHere(sim: RaceSim, run: DrillRun): -1 | 0 | 1 | null {
     case 'first-drift':
       return at > P.wide[0] - 14 && at < P.wide[1] - 1 ? -1 : 0;
     case 'big-charge':
-      return at > P.tight[0] - 11 && at < P.tight[1] + 16 && k.driftLevel < 3 && !(k.boostTime > 0) ? -1 : 0;
+      return at > P.tight[0] - 11 && at < P.tight[1] + 16 && (k.driftLevel < 3 || at < P.tight[1] - 4) && !(k.boostTime > 0) ? -1 : 0;
     case 'flick':
       if (at < e1[0] - 6) return 0;
       if (at < e1[1] - 5) return -1;

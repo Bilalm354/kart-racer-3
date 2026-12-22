@@ -126,7 +126,7 @@ describe('kart handling', () => {
     expect(forwardSpeed(s)).toBeGreaterThan(TUNING.maxSpeed * 1.2);
   });
 
-  it('drift boosts are gentler than pads, so the kart stays controllable on a corner exit', () => {
+  it('drift boosts grow with the level: gentle at first, never more than a pad, so corner exits stay controllable', () => {
     const peak = (give: (s: ReturnType<typeof createKartState>) => void) => {
       const s = createKartState();
       run(6, input({ throttle: 1 }), road, s);
@@ -138,10 +138,86 @@ describe('kart handling', () => {
       }
       return best;
     };
-    const drift = peak((s) => addBoost(s, 1, TUNING.driftBoostStrength));
+    const [l1, l2, l3] = [1, 2, 3].map((n) => peak((s) => addBoost(s, 1, TUNING.driftBoostStrengths[n])));
     const full = peak((s) => addBoost(s, 1));
-    expect(drift).toBeGreaterThan(TUNING.maxSpeed * 1.15);
-    expect(drift).toBeLessThan(full - 4);
+    expect(l1).toBeGreaterThan(TUNING.maxSpeed * 1.15);
+    expect(l1).toBeLessThan(full - 4);
+    expect(l2).toBeGreaterThan(l1! + 1);
+    expect(l3).toBeGreaterThan(l2! + 1);
+    expect(l3).toBeLessThan(full);
+  });
+
+  describe('drift chains', () => {
+    /** Drift one way to a level, let go, coast `gap` s; returns the boost event. */
+    const drift = (s: ReturnType<typeof createKartState>, dir: 1 | -1, level: number, gap: number) => {
+      for (let i = 0; i < 400 && s.driftLevel < level; i++) run(DT, input({ throttle: 1, steer: dir, drift: true }), road, s);
+      const { events } = run(DT, input({ throttle: 1 }), road, s);
+      const e = events.find((x) => x.type === 'boost');
+      const strength = s.boostStrength;
+      run(gap, input({ throttle: 1 }), road, s);
+      return { chain: e?.type === 'boost' ? e.chain : undefined, strength };
+    };
+    const rolling = () => run(3, input({ throttle: 1 })).s;
+
+    it('a drift linked to the last one boosts harder, up to x3, and stays under the X2 pink', () => {
+      const s = rolling();
+      const links = [drift(s, 1, 2, 0.3), drift(s, -1, 2, 0.3), drift(s, 1, 2, 0.3), drift(s, -1, 3, 0.3)];
+      expect(links.map((l) => l.chain)).toEqual([0, 1, 2, 2]);
+      expect(links[1]!.strength).toBeGreaterThan(links[0]!.strength);
+      expect(links[2]!.strength).toBeGreaterThan(links[1]!.strength);
+      for (const l of links) expect(l.strength).toBeLessThan(1.1);
+    });
+
+    it('breaks after a pause, and level 1 drifts add nothing to it', () => {
+      const s = rolling();
+      drift(s, 1, 2, TUNING.driftChainWindow + 0.2);
+      expect(drift(s, -1, 2, 1.3).chain).toBe(0);
+      const small = drift(s, 1, 1, 0.3);
+      expect(small.chain).toBe(0);
+      expect(small.strength).toBeCloseTo(TUNING.driftBoostStrengths[1]);
+    });
+
+    it('any other boost puts the big flames out', () => {
+      const s = rolling();
+      drift(s, 1, 2, 0.1);
+      drift(s, -1, 2, 0.1);
+      expect(s.boostChain).toBe(1);
+      addBoost(s, 1);
+      expect(s.boostChain).toBe(0);
+    });
+  });
+
+  it('snaking: zigzag drifts down a straight never beat driving straight on most of the road', () => {
+    const N = 60 * 14;
+    let best = 0;
+    for (let hold = -1; hold <= 1; hold += 0.125) {
+      for (const level of [1, 2, 3]) for (const turned of [-0.2, 0, 0.2, 0.4, 0.6]) {
+        const s = createKartState();
+        s.vz = TUNING.maxSpeed;
+        let dir = 1;
+        const xs: number[] = [];
+        let from = 0;
+        for (let i = 0; i < N; i++) {
+          if (i === 240) from = s.z;
+          const go = s.driftDir === 0;
+          const off = !go && s.driftLevel >= level && -s.yaw * s.driftDir > turned;
+          if (off) dir = -s.driftDir;
+          const nudge = Math.max(-0.25, Math.min(0.25, s.x * 0.03 + s.yaw * 0.25));
+          const steer = go ? dir * Math.max(0.35, Math.abs(dir * 0.7 + nudge)) : off ? dir * 0.7 + nudge : s.driftDir * hold + nudge;
+          stepKart(s, input({ throttle: 1, steer: Math.max(-1, Math.min(1, steer)), drift: !off }), road, DT);
+          s.x += s.vx * DT;
+          s.z += s.vz * DT;
+          if (i >= 240) xs.push(s.x);
+        }
+        // a steady creep to one side is easy to steer out, so only the zigzag's own width counts
+        const n = xs.length;
+        const slope = (xs.slice(n / 2).reduce((a, b) => a + b, 0) - xs.slice(0, n / 2).reduce((a, b) => a + b, 0)) / (n / 2) / (n / 2);
+        const flat = xs.map((x, i) => x - slope * i);
+        const width = (Math.max(...flat) - Math.min(...flat)) / 2;
+        if (width < 7) best = Math.max(best, (s.z - from) / ((N - 240) * DT));
+      }
+    }
+    expect(best).toBeLessThan(TUNING.maxSpeed * 1.02);
   });
 
   it('eases off the line instead of jolting, but is still quick', () => {
