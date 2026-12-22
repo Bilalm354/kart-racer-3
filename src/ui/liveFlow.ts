@@ -95,6 +95,8 @@ export class LiveFlow {
   private creatorName: string | null = null;
   /** the lobby's status line while they haven't joined yet */
   private creatorNote = '';
+  /** the lobby's empty seat while it's meant for them (the note can be below the fold on a phone) */
+  private creatorSeat = '';
   /** "Play Bilal": ping the creator with this room's link once the room exists */
   private pingCreator = false;
   private readonly creatorClient = new CreatorClient();
@@ -326,6 +328,7 @@ export class LiveFlow {
   waitForCreator(code: string, trackId: string, creatorName: string) {
     this.creatorName = creatorName;
     this.creatorNote = `Waiting for ${creatorName} to join live (up to 10 minutes). Your challenge is saved either way.`;
+    this.creatorSeat = `Waiting for ${creatorName}…`;
     this.pingCreator = false;
     this.creating = 0;
     this.onMissing = null;
@@ -366,7 +369,7 @@ export class LiveFlow {
   private async sendCreatorPing(v: RoomView) {
     const client = this.client;
     this.creatorName = 'Bilal';
-    this.creatorNote = 'Pinging Bilal…';
+    this.creatorNote = this.creatorSeat = 'Pinging Bilal…';
     let ping: PingResult = 'failed';
     try {
       const r = await this.creatorClient.invite(v.trackId, v.code, v.slots[v.you]?.name ?? this.host.name());
@@ -381,6 +384,7 @@ export class LiveFlow {
     this.creatorNote = ping === 'sent' ? `${who} got a ping on their phone! Stay here up to 10 minutes. Practice while you wait?`
       : ping === 'limited' ? `${who} was pinged not long ago. Stay here in case they join, or invite a friend.`
         : `Couldn't ping ${who} right now. Invite a friend with the link instead.`;
+    this.creatorSeat = ping === 'sent' ? `Pinged! Waiting for ${who}…` : ping === 'limited' ? `Waiting for ${who}…` : `Couldn't ping ${who}`;
     if (this.view && !$('#live').classList.contains('hidden')) this.renderLobby(this.view);
   }
 
@@ -666,7 +670,7 @@ export class LiveFlow {
         // one line asks for a friend; the other free seats stay quiet
         if (!firstEmpty) return;
         firstEmpty = false;
-        n.textContent = seated === 1 ? 'Waiting for a friend…' : `Room for ${LIVE_PLAYERS - seated} more`;
+        n.textContent = seated === 1 ? (this.creatorName ? this.creatorSeat : 'Waiting for a friend…') : `Room for ${LIVE_PLAYERS - seated} more`;
         n.className = 'n';
         li.className = 'open';
         st.textContent = '';
