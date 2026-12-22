@@ -28,7 +28,66 @@ export interface AiProfile extends AutopilotOptions {
   wander: number;
   /** 0..1: how well it goes for boost boxes and times their use (default 0) */
   itemSkill?: number;
+  /** alongside you: how hard it leans on you (0..1), or below 0 gives you room */
+  lean?: number;
+  /** you close behind: how much of the way it moves across to cover your side, 0..1 */
+  block?: number;
+  /** saves three boosts and fires them as one X3, late in the lap */
+  hoard?: boolean;
+  /** quicker than its `speed` by this share at the start of the race, slower by it at the end */
+  fade?: number;
+  /** pulls out to pass a slower kart instead of sitting on its bumper */
+  pass?: boolean;
+  /** contact with you: + = you give way more, - = it does (-1..1) */
+  shove?: number;
 }
+
+/** The part of a driver that decides an input: what `driveLike` reads. */
+export type DriverHabits = Partial<Omit<AiProfile, 'speed' | 'rocketStart' | 'fade' | 'shove'>>;
+
+/** How the CPU's habits play out on the road (metres, seconds). */
+export const HABITS = {
+  /** leaning / giving room: this close along the track, and across it */
+  alongside: 4.5,
+  leanReach: 6.5,
+  /** aims this far past you when leaning, so it presses rather than just sits there */
+  press: 2.5,
+  /** a polite one leaves you this much room, from this far behind you, and lifts rather than run into you */
+  room: 4,
+  politeFrom: 14,
+  politeLift: 7,
+  /** covers your side while you're this far behind */
+  blockFrom: 3,
+  blockTo: 20,
+  /** pulls out for a kart this far ahead that it's catching, if it's this much in the way; passes this wide */
+  passFrom: 2,
+  passTo: 15,
+  passWidth: 2.6,
+  passBy: 3.2,
+  /** a hoarder waits for this share of the lap */
+  hoardFrom: 0.5,
+} as const;
+
+/** Easy only: rivals wait for you, so a casual is always in the race and usually wins it. */
+export const EASY_PACK = {
+  /** ahead of you by more than `slack` m, a rival eases off, up to `ease` of its speed, over `easeOver` m... */
+  slack: 25,
+  /** ...and by the end of the race it settles in behind you instead */
+  slackEnd: -70,
+  /** (from this share of the race on) */
+  behindBy: 0.85,
+  /** each rival waits this much further up the road than the one before it, so they don't crowd round you */
+  spread: 12,
+  easeOver: 45,
+  ease: 0.35,
+  /** behind you it gets a small push */
+  push: 0.06,
+  pushOver: 40,
+  /** from this share of the race on, one ahead of you slips up now and then: off the throttle, off its line */
+  slipFrom: 0.72,
+  slipThrottle: 0.35,
+  slipWide: 4,
+} as const;
 
 export interface RacerSpec {
   name: string;
@@ -146,17 +205,22 @@ export interface RaceSimOptions {
   countdown: number;
   /** distance behind the start line of the front row, metres */
   gridBack?: number;
-  /** nudge the AI's speed toward the player's position (Easy) */
+  /** the CPU waits for the player and slips up near the end (Easy) */
   rubberBand?: boolean;
   /** karts on the grid, when not every one is in this sim (live races, their replays) */
   gridSize?: number;
   /** an Easy race (sim/easy.ts): every kart slower, softer barriers, the player's steering nudged off them */
   easy?: boolean;
+  /** seconds a taken boost box takes to come back, when it isn't ITEM_RULES.respawn (a full CPU grid needs them sooner) */
+  boxRespawn?: number;
   /** what the ground is under a kart, instead of road within the road's width (the Paddock's open plaza) */
   surfaceAt?: (x: number, z: number) => Surface;
   /** a Rampage run (sim/rampage.ts): rivals spread round the track, takedowns, respawns, ends after RAMPAGE.seconds */
   rampage?: boolean;
 }
+
+/** How much of a hit `a` (you) takes on top of its half, when `b` is a CPU kart that shoves. */
+const shoveOn = (a: Racer, b: Racer): number => (a.spec.ai || a.spec.remote ? 0 : b.spec.ai?.shove ?? 0);
 
 /**
  * Every kart in a race, stepped together at a fixed rate: handling, walls,
@@ -396,7 +460,7 @@ export class RaceSim {
     }
 
     this.updatePlaces();
-    if (this.opts.rubberBand) this.rubberBand();
+    this.paceRivals();
     if (this.rampage) this.keepPairs();
     if (this.rampage) this.rampageClock(dt, events);
     return events;
@@ -609,7 +673,7 @@ export class RaceSim {
         // Rampage: the boxes are the player's ammo
         if (this.rampage && r.spec.ai) continue;
         r.items++;
-        b.respawn = ITEM_RULES.respawn;
+        b.respawn = this.opts.boxRespawn ?? ITEM_RULES.respawn;
         events.push({ racer: r.index, kind: 'item', e: 'pickup', box: i });
         break;
       }
@@ -631,7 +695,11 @@ export class RaceSim {
     const full = r.items >= ITEM_RULES.maxItems;
     // full and boxes just ahead (always on a gentle stretch): fire now and refill
     if (full && this.boxes.some((b) => b.respawn === 0 && this.path.wrap(b.s - r.proj.s) < 30)) return true;
-    const maxCurv = 1 / (full ? 35 : 25 + 75 * skill);
+    return this.clearRun(r, reach, 1 / (full ? 35 : 25 + 75 * skill));
+  }
+
+  /** No bend tighter than `maxCurv` for the next `reach` metres. */
+  private clearRun(r: Racer, reach: number, maxCurv: number): boolean {
     const n = this.path.samples.length;
     const step = this.path.length / n;
     for (let d = 0; d <= reach; d += step * 2) {
@@ -680,7 +748,9 @@ export class RaceSim {
         const nx = dx / d;
         const nz = dz / d;
         const push = contact - d;
-        const pa = heavy === 1 ? 0 : heavy === 2 ? push : push / 2;
+        // CPU races: harder rivals make you give way, Easy ones move over themselves
+        const tilt = heavy ? 0 : shoveOn(rs[i]!, rs[j]!) - shoveOn(rs[j]!, rs[i]!);
+        const pa = heavy === 1 ? 0 : heavy === 2 ? push : (push / 2) * (1 + tilt);
         const pb = push - pa;
         a.x -= nx * pa;
         a.z -= nz * pa;
@@ -693,8 +763,8 @@ export class RaceSim {
         if (closing > 0) {
           const jImpulse = (closing * (1 + (heavy ? RAMPAGE.grindBounce : 0.3))) / 2;
           // Rampage: CPU karts are light, so the rival takes all of the shove and you lose no speed
-          const ja = jImpulse * (heavy === 1 ? 0 : heavy === 2 ? 2 : 1);
-          const jb = jImpulse * (heavy === 1 ? 2 : heavy === 2 ? 0 : 1);
+          const ja = jImpulse * (heavy === 1 ? 0 : heavy === 2 ? 2 : 1 + tilt);
+          const jb = jImpulse * (heavy === 1 ? 2 : heavy === 2 ? 0 : 1 - tilt);
           a.vx -= ja * nx;
           a.vz -= ja * nz;
           b.vx += jb * nx;
@@ -778,21 +848,38 @@ export class RaceSim {
     return [...this.racers].sort((a, b) => a.place - b.place);
   }
 
-  /**
-   * Easy only: AI ahead of the player ease off a little, AI far behind get a
-   * small push, so a new player is always in a race. Never faster than a
-   * normal kart.
-   */
-  private rubberBand() {
-    const p = this.player;
-    if (!p) return;
-    const mine = this.progress(p);
+  /** CPU top speeds that change during a race: a fast starter fades, and on Easy the pack waits for you. */
+  private paceRivals() {
+    const p = this.opts.rubberBand ? this.player : undefined;
+    const mine = p ? this.progress(p) : 0;
+    const total = this.opts.laps * this.path.length;
     for (const r of this.racers) {
-      if (!r.spec.ai) continue;
-      const gap = this.progress(r) - mine; // + = AI ahead
-      const adj = Math.max(-0.08, Math.min(0.06, -gap / 600));
-      r.speedScale = Math.min(0.98, r.spec.ai.speed + adj) * this.classSpeed;
+      const ai = r.spec.ai;
+      if (!ai || (!p && !ai.fade)) continue;
+      const at = this.progress(r);
+      let speed = ai.speed;
+      if (ai.fade) speed *= 1 + ai.fade * (1 - 2 * Math.max(0, Math.min(1, at / total)));
+      if (p) {
+        // never faster than your kart, and never shown as an assist
+        const E = EASY_PACK;
+        const done = Math.max(0, Math.min(1, mine / (total * E.behindBy)));
+        const slot = (r.index - this.racers.length / 2) * E.spread;
+        const gap = at - mine - slot - (E.slack + (E.slackEnd - E.slack) * done); // + = further ahead than it should be
+        const adj = gap > 0
+          ? -Math.min(E.ease, gap * (E.ease / E.easeOver))
+          : Math.min(E.push, -gap * (E.push / E.pushOver));
+        speed = Math.min(0.98, speed + adj);
+      }
+      r.speedScale = speed * this.classSpeed;
     }
+  }
+
+  /** Easy, near the end, ahead of you: is this rival in the middle of a slip-up? */
+  private slipping(r: Racer): boolean {
+    const p = this.opts.rubberBand && r.spec.ai ? this.player : undefined;
+    if (!p || r.place > p.place || p.finishTime !== null || r.race.phase !== 'racing') return false;
+    if (this.progress(r) < EASY_PACK.slipFrom * this.opts.laps * this.path.length) return false;
+    return sin(this.time * 0.8 + r.seed * 2.3) > 0.4;
   }
 
   private aiInput(r: Racer): KartInput {
@@ -806,20 +893,90 @@ export class RaceSim {
    * up with boost boxes if it's good enough, and fire stored boosts.
    * Public so tests and the lab scripts can drive the player the same way.
    */
-  driveLike(r: Racer, ai: AutopilotOptions & { itemSkill?: number; wander?: number }): KartInput {
+  driveLike(r: Racer, ai: DriverHabits): KartInput {
     const skill = ai.itemSkill ?? 0;
     // skilled drivers chain stored boosts into a combo while the window is open
-    const chain = skill >= 0.7 && r.comboTimer > 0 && r.items > 0 && r.race.phase === 'racing';
-    const item = (chain || this.wantsItem(r, skill)) && !r.itemHeld;
+    const chain = (skill >= 0.7 || !!ai.hoard) && r.comboTimer > 0 && r.items > 0 && r.race.phase === 'racing';
+    const item = (chain || (ai.hoard ? this.hoarded(r) : this.wantsItem(r, skill))) && !r.itemHeld;
     const wander = sin(this.time * 0.23 + r.seed * 2.1) * (ai.wander ?? 0);
     let lateralBias = (ai.lateralBias ?? 0) + wander;
-    const box = skill >= 0.5 ? this.boxTarget(r) : null;
-    if (box !== null) {
+    let bendBias = ai.bendBias;
+    // somewhere particular to be across the road: beside or in front of you first, else a boost box
+    const spot = this.dodgeOrPress(r, ai) ?? (ai.pass ? this.passing(r) : null) ?? (skill >= 0.5 ? this.boxTarget(r) : null);
+    if (spot !== null) {
       const cut = ai.cornerCut ?? 0.9;
       const aimS = r.proj.s + 6 + Math.max(0, r.kart.vz * cos(r.kart.yaw) + r.kart.vx * sin(r.kart.yaw)) * 0.4;
-      lateralBias = box - lineLateralAt(this.path, racingLine(this.path), aimS) * cut;
+      lateralBias = spot - lineLateralAt(this.path, racingLine(this.path), aimS) * cut;
+      bendBias = 0;
     }
-    return { ...autopilot(r.kart, this.path, r.proj.s, { ...ai, lateralBias }), item };
+    if (this.slipping(r)) {
+      const wide = lateralBias + (r.index % 2 ? 1 : -1) * EASY_PACK.slipWide;
+      return { ...autopilot(r.kart, this.path, r.proj.s, { ...ai, lateralBias: wide, throttle: EASY_PACK.slipThrottle }), item: false };
+    }
+    const input = { ...autopilot(r.kart, this.path, r.proj.s, { ...ai, lateralBias, bendBias }), item };
+    return (ai.lean ?? 0) < 0 && this.onYourBumper(r) ? { ...input, throttle: 0, item: false } : input;
+  }
+
+  /** A polite rival right behind you, faster than you and not yet clear to one side. */
+  private onYourBumper(r: Racer): boolean {
+    const p = this.player;
+    if (!p || p === r || p.finishTime !== null || r.race.phase !== 'racing') return false;
+    const ahead = this.aheadBy(p.proj.s, r.proj.s);
+    return ahead > 0 && ahead < HABITS.politeLift && Math.abs(p.proj.lateral - r.proj.lateral) < HABITS.passWidth
+      && hypot(r.kart.vx, r.kart.vz) > hypot(p.kart.vx, p.kart.vz);
+  }
+
+  /** A hoarder's moment: all three boosts, late in the lap, and a clear road. */
+  private hoarded(r: Racer): boolean {
+    if (r.items < ITEM_RULES.maxItems || r.race.phase !== 'racing' || r.kart.boostTime > 0.15) return false;
+    if (this.path.wrap(r.proj.s - this.startS) < HABITS.hoardFrom * this.path.length) return false;
+    return this.clearRun(r, 55, 1 / 60);
+  }
+
+  /** Catching a kart in the same lane: which side to go by on (null = the road is clear). */
+  private passing(r: Racer): number | null {
+    if (r.race.phase !== 'racing' || r.finishTime !== null) return null;
+    const H = HABITS;
+    const v = hypot(r.kart.vx, r.kart.vz);
+    let near: number = H.passTo;
+    let block: Racer | null = null;
+    for (const o of this.racers) {
+      if (o === r || o.ghostly || Math.abs(o.proj.lateral - r.proj.lateral) > H.passWidth) continue;
+      const ahead = this.aheadBy(o.proj.s, r.proj.s);
+      if (ahead < H.passFrom || ahead >= near || hypot(o.kart.vx, o.kart.vz) > v - 0.5) continue;
+      near = ahead;
+      block = o;
+    }
+    if (!block) return null;
+    const at = block.proj.lateral;
+    // the side it's already on, unless that's off the road
+    const room = this.path.def.width / 2 - 2.5;
+    let side = r.proj.lateral >= at ? 1 : -1;
+    if (Math.abs(at + side * H.passBy) > room) side = -side;
+    return at + side * H.passBy;
+  }
+
+  /** Racing you wheel to wheel: where across the road a CPU kart wants to be because of you (null = not bothered). */
+  private dodgeOrPress(r: Racer, ai: DriverHabits): number | null {
+    if (!ai.lean && !ai.block) return null;
+    const p = this.player;
+    if (!p || p === r || p.finishTime !== null || r.race.phase !== 'racing') return null;
+    const H = HABITS;
+    const ahead = this.aheadBy(p.proj.s, r.proj.s); // + = you're ahead
+    const across = p.proj.lateral - r.proj.lateral;
+    const side = across >= 0 ? 1 : -1;
+    const lean = ai.lean ?? 0;
+    if (lean > 0 && Math.abs(ahead) < H.alongside && Math.abs(across) < H.leanReach) {
+      return r.proj.lateral + (across + side * H.press) * lean;
+    }
+    if (lean < 0 && ahead > -H.alongside && ahead < H.politeFrom && Math.abs(across) < H.room) {
+      // the side it's on, unless there's no road left there
+      const edge = this.path.def.width / 2 - 2.5;
+      const go = Math.abs(p.proj.lateral - side * H.room) > edge ? -side : side;
+      return p.proj.lateral - go * H.room;
+    }
+    if (ai.block && ahead < -H.blockFrom && ahead > -H.blockTo) return r.proj.lateral + across * ai.block;
+    return null;
   }
 
   /** AI rocket starts: good drivers usually nail them. */

@@ -39,7 +39,7 @@ describe('server-side replay verification', () => {
   });
 
   it('accepts a genuine race against the bots at every difficulty (bots re-run too), quickly', () => {
-    for (const level of ['easy', 'medium', 'hard'] as const) {
+    for (const level of ['easy', 'medium', 'hard', 'expert'] as const) {
       const r = recordTimeTrial(meadow, meadow.laps, 1, level);
       const t0 = performance.now();
       const verdict = verifyReplay(meadow.id, r.lapTimes, JSON.parse(JSON.stringify(r.replay)), { rivals: level });

@@ -1,5 +1,5 @@
-/** Points per finishing place in a Grand Prix race (4 karts). */
-const GP_POINTS = [10, 7, 5, 3] as const;
+/** Points per finishing place in a Grand Prix race (8 karts). */
+const GP_POINTS = [15, 12, 10, 8, 6, 4, 2, 1] as const;
 
 export interface GpRow {
   key: string;

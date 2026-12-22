@@ -16,7 +16,7 @@ import {
 } from './sim/kartPhysics';
 import type { RaceEvent } from './sim/race';
 import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSim';
-import { rivalSpecs } from './sim/rivals';
+import { cpuRace, rivalSpecs } from './sim/rivals';
 import { RaceFinish } from './sim/raceFinish';
 import { GrandPrix } from './sim/grandPrix';
 import type { StartResult } from './sim/startBoost';
@@ -68,7 +68,7 @@ import { RAMPAGE_RULES } from './shared/trackRules';
 const STEP = 1 / 60;
 const MAX_STEPS = 5;
 /** background re-run steps per frame after a CPU race (~0.1 s of work in all, spread so phones keep 60 fps; done before the results show) */
-const RACE_FINISH_STEPS = 120;
+const RACE_FINISH_STEPS = 60;
 
 type Screen = 'title' | 'race' | 'finished';
 /**
@@ -510,7 +510,7 @@ export class Game {
   }
 
   /** `looks`: live rivals' livery, number and plate, by racer (the player's own comes from Settings) */
-  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; easy?: boolean; gridSize?: number; rampage?: boolean }, looks: (KartLook | null)[] = []) {
+  private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; easy?: boolean; boxRespawn?: number; gridSize?: number; rampage?: boolean }, looks: (KartLook | null)[] = []) {
     const w = this.world;
     const surfaceAt = this.paddock.active ? this.paddock.surfaceAt : undefined;
     this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, surfaceAt, ...opts });
@@ -522,8 +522,8 @@ export class Game {
       this.scene.remove(this.crowd.group);
       this.crowd.dispose();
     }
-    // 127 full models would be thousands of draw calls: a Rampage's CPU karts are instanced
-    this.crowd = opts.rampage ? new CrowdKarts() : null;
+    // a full model is ~40 draw calls: the CPU karts of a Rampage (127) or a race (7) are instanced
+    this.crowd = opts.rampage || (this.screen === 'race' && specs.some((s) => s.ai)) ? new CrowdKarts() : null;
     if (this.crowd) this.scene.add(this.crowd.group);
     this.models = specs.map((s, i) => {
       if (this.crowd && s.ai) return this.crowd.add(KART_COLORS[s.color] ?? KART_COLORS[0]!);
@@ -548,7 +548,7 @@ export class Game {
   /** Title screen: everyone (including "you") driven by the AI, round and round. */
   private setupAttract() {
     const colors = this.colorOrder();
-    const rivals = rivalSpecs('hard', colors.slice(1));
+    const rivals = rivalSpecs('hard', colors.slice(1)).slice(-3);
     this.newSim(
       [{ name: 'You', color: colors[0]!, ai: ATTRACT_DRIVER }, ...rivals],
       { laps: 999, countdown: 0.01 },
@@ -724,7 +724,8 @@ export class Game {
     const you: RacerSpec = { name: this.settings.name || 'You', color: colors[0]!, ai: null };
     const difficulty = this.settings.difficulty;
     const rampage = mode === 'rampage';
-    let specs = mode === 'race' ? [you, ...rivalSpecs(difficulty, colors.slice(1))] : rampage ? [you, ...rampageRivals(colors.slice(1))] : [you];
+    const cpu = mode === 'race' ? cpuRace(you, difficulty, colors.slice(1)) : null;
+    let specs = cpu ? cpu.specs : rampage ? [you, ...rampageRivals(colors.slice(1))] : [you];
     let looks: (KartLook | null)[] = [];
     if (liveStart) {
       // racer 0 is always this phone; the grid slots match the room's seats on every phone
@@ -757,8 +758,8 @@ export class Game {
     this.newSim(specs, {
       laps,
       countdown: practice ? 0.01 : RACE_COUNTDOWN_S,
-      rubberBand: mode === 'race' && difficulty === 'easy',
-      easy: (mode === 'race' && difficulty === 'easy') || !!liveStart?.easy,
+      ...cpu?.rules,
+      easy: cpu?.rules.easy || !!liveStart?.easy,
       gridSize: liveStart?.gridSize ?? (practice ? LIVE_PLAYERS : undefined),
       rampage,
     }, looks);
