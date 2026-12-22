@@ -13,7 +13,7 @@ export interface TakedownPopHost {
   score(): HTMLElement | null;
 }
 
-const SCRAP = 48;
+const SCRAP = 64;
 const GRAVITY = 22;
 const GREY = 0x8a8f96;
 const RUST = 0xb5602a;
@@ -45,32 +45,33 @@ export class TakedownPop {
   /** A takedown of yours: scrap and a "+chain". */
   takedown(k: KartState, colors: KartColors, chain: number) {
     if (this.host.reducedMotion()) return;
-    const palette = [colors.body, colors.accent, GREY, RUST, GREY];
-    const n = 18 + chain * 6;
+    const palette = [colors.body, colors.accent, colors.body, RUST, GREY];
+    const n = 22 + chain * 8;
     for (let i = 0; i < n; i++) {
       const b = this.bits[this.next]!;
       this.next = (this.next + 1) % SCRAP;
-      const s = 0.15 + Math.random() * 0.35;
+      const s = 0.3 + Math.random() * 0.45;
       const a = Math.random() * Math.PI * 2;
       const sp = 3 + Math.random() * 7;
       b.mesh.scale.setScalar(s);
       b.mesh.position.set(k.x, 0.7, k.z);
       (b.mesh.material as MeshStandardMaterial).color.setHex(palette[i % palette.length]!);
       b.mesh.visible = true;
-      b.vx = Math.cos(a) * sp + k.vx * 0.4;
+      // most of the wreck's speed: the scrap flies on with it, so a hit behind you still reaches the screen
+      b.vx = Math.cos(a) * sp + k.vx * 0.85;
       b.vy = 5 + Math.random() * 8;
-      b.vz = Math.sin(a) * sp + k.vz * 0.4;
+      b.vz = Math.sin(a) * sp + k.vz * 0.85;
       b.sx = Math.random() * 25;
       b.sy = Math.random() * 25;
       b.sz = Math.random() * 25;
-      b.life = 1.6 + Math.random() * 0.6;
+      b.life = 1.8 + Math.random() * 0.6;
     }
-    // pinned where the hit was on screen; off screen or behind the camera, just over your kart
-    const p = this.v.set(k.x, 1.5, k.z).project(this.host.camera());
+    // pinned over the hit on screen, high enough to leave the scrap in view; off screen or behind the camera, just over your kart
+    const p = this.v.set(k.x, 4.5, k.z).project(this.host.camera());
     const on = p.z < 1 && Math.abs(p.x) < 0.85 && Math.abs(p.y) < 0.85;
     const w = this.host.layer.clientWidth;
     const h = this.host.layer.clientHeight;
-    const pop = addPop(this.pops.map((q) => q.pop), chain, on ? (p.x * 0.5 + 0.5) * w : w / 2, on ? (-p.y * 0.5 + 0.5) * h : h * 0.55);
+    const pop = addPop(this.pops.map((q) => q.pop), chain, on ? (p.x * 0.5 + 0.5) * w : w / 2, on ? (-p.y * 0.5 + 0.5) * h : h * 0.45);
     let entry = this.pops.find((q) => q.pop === pop);
     if (!entry) {
       const el = document.createElement('div');

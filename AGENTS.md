@@ -37,7 +37,7 @@ npx tsx scripts/dev-api.ts     # /api/scores (seeded with one real run, "Rival b
 cd party && npm ci && npm run dev   # live race rooms (the real worker, wrangler dev) on :8790, where the game looks on localhost
 node scripts/live-smoke.mjs [ws://127.0.0.1:8790]   # two fake players race through a live room server
 node scripts/og-image.mjs [track] [ms]   # re-render public/og.png from a running preview (default Alpine Pass, 8.6 s: two karts drifting)
-node scripts/rampage-clip.mjs <name> 21 6.5 scripts/out/clips   # phone clip of a ?bot Rampage's takedowns (seconds 0: list takedown times)
+node scripts/rampage-clip.mjs <name> 21 6.5 scripts/out/clips   # phone clip of a ?bot Rampage's takedowns (seconds 0: list takedown times; pick the start from them)
 node scripts/promo-video.mjs [track] [race-s]   # phone promo clip from a running preview -> scripts/out/promo/promo.mp4 (fake clock, 2x frames; ~4 min)
 node scripts/pwa-icons.mjs     # app icons + favicon in public/ from scripts/icon/frame.png
 DRIFT=1 node scripts/icon-frame.mjs [track] [moment] [angle]   # re-capture that frame from a real AI race (needs npx vite --port 5199)

@@ -1,6 +1,6 @@
 // Films a phone-sized clip of a Rampage ?bot run on Playwright's fake clock (CSS animations stepped with it), for checking takedown looks.
 // Needs `npx vite preview --port 4173`. node scripts/rampage-clip.mjs <name> <startSec> <seconds> <outDir>
-// seconds 0: print when the bot's takedowns happen instead (21-27 s holds a single, double and triple). Writes <outDir>/<name>.mp4 (needs ffmpeg).
+// seconds 0: print when the bot's takedowns happen instead (pick a window from those times). Writes <outDir>/<name>.mp4 (needs ffmpeg).
 import { chromium, devices } from 'playwright';
 import { mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
