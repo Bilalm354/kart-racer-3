@@ -15,18 +15,21 @@ const LAYOUT: TrackPiece[] = [
   { turn: -170, r: 18 }, // the hairpin
   { straight: 45 },
   { turn: 165, r: 20 }, // the long tight one
-  { straight: 96.35 },
-  { turn: 70, r: 29 }, // S-bends
-  { straight: 8 },
-  { turn: -70, r: 29 },
-  { straight: 8 },
-  { turn: 70, r: 29 },
-  { straight: 8 },
-  { turn: -70, r: 29 },
-  { straight: 30 },
-  { turn: 160, r: 40 },
+  { straight: 125 },
+  // S-bends: tight and long enough that nobody can straighten them out and skip
+  // the drifts (at 70 degrees and 29 m, not drifting was as fast)
+  { turn: 100, r: 22 },
+  { straight: 16 },
+  { turn: -100, r: 22 },
+  { straight: 16 },
+  { turn: 100, r: 22 },
+  { straight: 16 },
+  { turn: -100, r: 22 },
+  { straight: 60 },
+  { turn: 160, r: 36 },
   { straight: 239.8 }, // the long straight
-  { turn: 90, r: 45 },
+  { turn: 90, r: 62.79 },
+  { straight: 26.65 },
 ];
 
 /** From / to of each piece of the layout, metres from its first point. */

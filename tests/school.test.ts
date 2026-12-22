@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { coachText, startText } from '../src/school/coach';
+import { coachText, startSummary, startText } from '../src/school/coach';
 import { demoInput, runDrill } from '../src/school/demo';
 import { better, DRILLS, drillById, MAX_STARS, nextStarText, starsFor } from '../src/school/drills';
+import { quantizeInput } from '../src/sim/replay';
 import { SCHOOL } from '../src/track/school';
 import { TrackPath } from '../src/track/trackPath';
 import { computeWalls } from '../src/track/walls';
@@ -70,7 +71,59 @@ describe('drills', () => {
   });
 });
 
+describe('S-bends', () => {
+  const d = drillById('s-bends');
+
+  it('drifting pays: the quickest line without a drift is well behind the example', () => {
+    const example = go('s-bends') as { passed: true; score: number };
+    let quickest = Infinity;
+    for (const pace of [1.05, 1.15, 1.28, 1.4]) {
+      for (const cornerCut of [0.75, 0.9, 1]) {
+        let t = 0;
+        const { ghost } = runDrill(path, walls, d, (sim) => {
+          t = sim.player!.race.raceTime;
+          return quantizeInput({ ...sim.driveLike(sim.player!, { drift: false, pace, cornerCut, itemSkill: 0 }), item: false });
+        });
+        expect(ghost).toBeTruthy();
+        quickest = Math.min(quickest, t);
+      }
+    }
+    expect(quickest).toBeGreaterThan(example.score * 1.08);
+    // and never three stars, even if it counted
+    expect(quickest).toBeGreaterThan(d.limits[2]);
+  });
+
+  it('counts a quick, tidy drift in every bend, but not a tap', () => {
+    // hold DRIFT only until each drift is `keep` steps old
+    const shortDrifts = (keep: number) => {
+      let age = 0;
+      let bend = 0;
+      let count = 0;
+      const { outcome } = runDrill(path, walls, d, (sim, run) => {
+        const i = demoInput(sim, run);
+        const dir = sim.player!.kart.driftDir;
+        age = dir ? age + 1 : 0;
+        if (age > keep) bend = dir;
+        // once this bend's drift is let go, no more until the next bend goes the other way
+        if (dir === 0 && i.drift && bend && Math.sign(i.steer) !== bend) bend = 0;
+        return bend ? { ...i, drift: false } : i;
+      }, undefined, (_sim, run) => (count = run.drifts));
+      return { outcome, count };
+    };
+    expect(shortDrifts(12).count).toBe(4);
+    expect(shortDrifts(3).count).toBe(0);
+  });
+});
+
 describe('coach', () => {
+  it('Rocket start: says how each press was and which way to adjust', () => {
+    expect(startSummary([-0.12, -0.04, 0.02])).toEqual(['Start 1: 0.12 s early', 'Start 2: 0.04 s early', 'Start 3: 0.02 s late', 'Press a touch later.']);
+    expect(startSummary([0.08, null, 0]).slice(1)).toEqual(['Start 2: Too late', 'Start 3: Right on GO!', 'Press a touch earlier.']);
+    expect(startSummary([0.05, -0.05, 0])).toHaveLength(3);
+    expect(startSummary([])).toEqual([]);
+  });
+
+
   it('calls the next bend as soon as the last drift is let go', () => {
     // the example driver, a beat slow to press again
     let off = 0;
@@ -94,6 +147,6 @@ describe('coach', () => {
     expect(coachText(null, 'final', true)).toBeNull();
     expect(startText(-0.12)).toBe('0.12 s early');
     expect(startText(0.05)).toBe('0.05 s late');
-    expect(startText(null)).toBe('No press that time');
+    expect(startText(null)).toBe('Too late');
   });
 });

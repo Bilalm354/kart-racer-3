@@ -1580,6 +1580,8 @@ async function schoolRun() {
     if ((await page.textContent('#results-title')) !== 'Three stars!') fail(`${id}: "${await page.textContent('#results-title')}"`);
     await page.screenshot({ path: `${out}school-${id}.png` });
   }
+  const starts = await page.$$eval('#results-laps li', (l) => l.map((e) => e.textContent));
+  if (starts.filter((t) => /^Start \d: (Right on GO!|Too late|[\d.]+ s (early|late))$/.test(t)).length !== 3) fail(`Rocket start should list its three presses: ${starts.join(' | ')}`);
   await page.goto(`${base}?test`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 60000 });
   if ((await page.textContent('#title-school-stars')).trim() !== '6/27') fail('the title does not count the stars');

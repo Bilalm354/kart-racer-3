@@ -8,7 +8,7 @@ import { buildGate } from '../track/buildTrack';
 import { SCHOOL_PARTS } from '../track/school';
 import type { TrackPath } from '../track/trackPath';
 import type { WallSegment } from '../track/walls';
-import { coachText, startText } from './coach';
+import { coachText, startSummary, startText } from './coach';
 import { armDrill, demoInput, demoPress, drillOptions, giveStart, runDrill } from './demo';
 import { better, drillById, DrillRun, DRILLS, freeStart, starsFor, type Cue, type Drill, type DrillOutcome } from './drills';
 
@@ -42,17 +42,22 @@ export interface SchoolResult {
   stars: 0 | 1 | 2 | 3;
   best: number | null;
   newBest: boolean;
+  /** Rocket start: how each press was, and which way to adjust */
+  notes: string[];
 }
 
-/** best score per drill id; the stars follow from it, so moving a limit moves the stars */
+/** best score per drill (`scoreKey`); the stars follow from it, so moving a limit moves the stars */
 export type SchoolBests = Record<string, number>;
 const BESTS_KEY = 'school:v1';
-const ghostKey = (d: Drill) => `schoolrun:${d.id}`;
+const scoreKey = (d: Drill) => (d.rev ? `${d.id}:${d.rev}` : d.id);
+/** X2, then X3 kept its scores when the track moved under it, but its old ghost is off the road */
+const ghostKey = (d: Drill) => `schoolrun:${d.id === 'combo' ? 'combo:2' : scoreKey(d)}`;
 /** a boost press lasts a frame: light the button this long (s) */
 const PRESS_GLOW = 0.18;
 
 export const loadSchoolBests = (): SchoolBests => load<SchoolBests>(BESTS_KEY, {});
-export const schoolStars = (bests: SchoolBests, d: Drill) => starsFor(d, bests[d.id] ?? null);
+export const schoolBest = (bests: SchoolBests, d: Drill): number | null => bests[scoreKey(d)] ?? null;
+export const schoolStars = (bests: SchoolBests, d: Drill) => starsFor(d, schoolBest(bests, d));
 export const totalStars = (bests: SchoolBests) => DRILLS.reduce((n, d) => n + schoolStars(bests, d), 0);
 /** The drill to pick first: the next without a star, else the first short of three. */
 export const suggestedDrill = (bests: SchoolBests): Drill =>
@@ -191,14 +196,14 @@ export class SchoolGlue {
     const d = this.drill;
     const outcome = this.run!.outcome!;
     const bests = loadSchoolBests();
-    const old = bests[d.id] ?? null;
+    const old = schoolBest(bests, d);
     const newBest = outcome.passed && (old === null || better(d, outcome.score, old));
     if (outcome.passed && newBest) {
-      bests[d.id] = outcome.score;
+      bests[scoreKey(d)] = outcome.score;
       save(BESTS_KEY, bests);
       if (!d.rounds) save(ghostKey(d), this.host.recordedRun());
     }
-    return { drill: d, number: DRILLS.indexOf(d) + 1, outcome, stars: outcome.passed ? starsFor(d, outcome.score) : 0, best: old, newBest };
+    return { drill: d, number: DRILLS.indexOf(d) + 1, outcome, stars: outcome.passed ? starsFor(d, outcome.score) : 0, best: old, newBest, notes: startSummary(this.run!.presses) };
   }
 
   /** The drill after this one, or null after the last. */

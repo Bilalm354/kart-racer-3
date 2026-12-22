@@ -1,5 +1,5 @@
 import { better, DRILLS, MAX_STARS, nextStarText, scoreText, type Drill } from '../school/drills';
-import { schoolStars, totalStars, type SchoolBests, type SchoolResult } from '../school/schoolGlue';
+import { schoolBest, schoolStars, totalStars, type SchoolBests, type SchoolResult } from '../school/schoolGlue';
 import { $, syncRovingTabindex, type UI } from './ui';
 
 /** The driving school's screens: the star count on the title, the drill grid and a drill's result. */
@@ -43,9 +43,9 @@ export function renderDrills(bests: SchoolBests, picked: Drill) {
   syncRovingTabindex(grid);
   $('#school-goal-name').textContent = picked.name;
   $('#school-goal').textContent = picked.goal;
-  const best = bests[picked.id];
+  const best = schoolBest(bests, picked);
   const top = `Three stars: ${scoreText(picked.measure, picked.limits[2])}`;
-  $('#school-best').textContent = best === undefined ? top : `Your best: ${scoreText(picked.measure, best)}${schoolStars(bests, picked) < 3 ? ` · ${top}` : ''}`;
+  $('#school-best').textContent = best === null ? top : `Your best: ${scoreText(picked.measure, best)}${schoolStars(bests, picked) < 3 ? ` · ${top}` : ''}`;
 }
 
 /** The HUD while a drill runs: its name, how it's going and what three stars takes. */
@@ -86,7 +86,7 @@ export function showSchoolResult(ui: UI, r: SchoolResult, next: Drill | null) {
   $('#results-laps').innerHTML = '';
   const more = outcome.passed ? nextStarText(drill, outcome.score) : outcome.why;
   const own = outcome.passed && r.best !== null && better(drill, r.best, outcome.score) ? `Your best: ${scoreText(drill.measure, r.best)}` : '';
-  for (const t of [more, own].filter(Boolean)) {
+  for (const t of [...r.notes, more, own].filter(Boolean)) {
     const li = document.createElement('li');
     li.textContent = t;
     $('#results-laps').appendChild(li);

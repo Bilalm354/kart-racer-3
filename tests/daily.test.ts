@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { autopilot } from '../src/sim/autopilot';
 import { hashString } from '../src/sim/items';
+import { RACE_CHECKPOINTS, RaceSim } from '../src/sim/raceSim';
 import {
-  DAILY_LAUNCH, dailyArchive, dailyDate, dailyDef, dailyId, dailyLabel, dailyProblem, dailyTrack, fromSaved, generateDaily, isOpenDaily, pacingProblem, savedOf, todayUtc,
+  DAILY_LAUNCH, dailyArchive, dailyDate, dailyDef, dailyId, dailyLabel, dailyProblem, dailyTrack, fromSaved, generateDaily, isOpenDaily, pacingProblem, roomAfter, savedOf, TIGHTEST, todayUtc,
 } from '../src/track/daily';
 import { SAVED_DAILIES } from '../src/track/dailySaved';
 import { layoutPoints, TrackPath } from '../src/track/trackPath';
+import type { TrackDef } from '../src/track/tracks';
+import { computeWalls } from '../src/track/walls';
 
 const day = (n: number) => new Date(Date.parse(`${DAILY_LAUNCH}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -39,7 +43,7 @@ describe('daily track generator', () => {
     }
   });
 
-  it('the generator keeps every rule for a year of dates, quickly: short, no long straights, room after hairpins', () => {
+  it('the generator keeps every rule for a year of dates, quickly: short, no long straights, no tight bends, room after every corner', () => {
     let slowest = 0;
     const themes = new Set<string>();
     for (let n = 2; n < 367; n++) {
@@ -54,6 +58,14 @@ describe('daily track generator', () => {
       expect(layoutPoints(def.layout!).gap, date).toBeLessThan(1);
       expect(dailyProblem(def, path), date).toBeNull();
       expect(pacingProblem(def.layout!), date).toBeNull();
+      // no turn too tight for a first-timer, and every corner opens onto road for its boost
+      def.layout!.forEach((p, i, all) => {
+        if ('straight' in p) return;
+        expect(p.r, date).toBeGreaterThanOrEqual(TIGHTEST);
+        const next = all[(i + 1) % all.length]!;
+        if ('turn' in next) expect(next.turn * p.turn, date).toBeGreaterThan(0);
+        else expect(next.straight, date).toBeGreaterThanOrEqual(roomAfter(p) - 1e-6);
+      });
       expect(path.length).toBeGreaterThan(820);
       expect(path.length).toBeLessThan(1180);
       expect(t.corners.length).toBeGreaterThanOrEqual(5);
@@ -73,16 +85,41 @@ describe('daily track generator', () => {
     expect(slowest).toBeLessThan(400);
   }, 60_000);
 
-  it('pacing: a straight after every hairpin, at most two tight corners in a row', () => {
-    // 17 Dec 2026 (the old generator): a hairpin, 13 m, then a chicane
-    expect(pacingProblem(dailyTrack('2026-12-17').def.layout!)).toBe('no straight after a hairpin');
-    const ok = [{ straight: 60 }, { turn: 180, r: 17.5 }, { straight: 30 }, { turn: -55, r: 28 }, { straight: 5 }, { turn: 55, r: 28 }, { straight: 30 }, { turn: 180, r: 45 }];
+  it('pacing: nothing tighter than 30 m, and room for the boost after every corner', () => {
+    // 17 Dec 2026 (the old generator): 17.5 m hairpins
+    expect(pacingProblem(dailyTrack('2026-12-17').def.layout!)).toBe('too tight');
+    const ok = [{ straight: 60 }, { turn: 180, r: 30 }, { straight: 44 }, { turn: -75, r: 35 }, { straight: 36 }, { turn: 75, r: 35 }, { straight: 36 }, { turn: 180, r: 45 }];
     expect(pacingProblem(ok)).toBeNull();
-    // a third tight corner straight after the chicane
-    const three = [...ok.slice(0, 6), { straight: 10 }, { turn: 90, r: 36 }, { straight: 30 }, { turn: 90, r: 45 }];
-    expect(pacingProblem(three)).toBe('too many tight corners in a row');
-    // the run is counted round the loop, past the start straight too
-    expect(pacingProblem([{ straight: 20 }, { turn: 90, r: 30 }, { straight: 5 }, { turn: 90, r: 30 }, { straight: 40 }, { turn: 180, r: 35 }])).toBe('too many tight corners in a row');
+    const swap = (i: number, piece: (typeof ok)[number]) => ok.map((p, k) => (k === i ? piece : p));
+    // a hairpin needs more than a corner, a corner more than nothing
+    expect(pacingProblem(swap(2, { straight: 36 }))).toBe('no room for the boost');
+    expect(pacingProblem(swap(4, { straight: 8 }))).toBe('no room for the boost');
+    // straight from one bend into one the other way
+    expect(pacingProblem([{ straight: 60 }, { turn: 60, r: 55 }, { turn: -60, r: 55 }])).toBe('no room for the boost');
+    // the same way is one corner
+    expect(pacingProblem([{ straight: 60 }, { turn: 60, r: 55 }, { turn: 60, r: 75 }])).toBeNull();
+  });
+
+  it('the tightest daily bend: a player who never drifts or brakes gets round without a barrier, and drifting is quicker', () => {
+    const def: TrackDef = {
+      ...dailyTrack(day(0)).def,
+      boostPads: [],
+      layout: [{ straight: 120 }, { turn: 180, r: TIGHTEST }, { straight: 120 }, { turn: 180, r: TIGHTEST }],
+    };
+    const path = new TrackPath(def);
+    const lap = (drift: boolean) => {
+      const sim = new RaceSim(path, computeWalls(path), [], [{ name: 'You', color: 0, ai: null }], { laps: 1, checkpoints: RACE_CHECKPOINTS, countdown: 1 });
+      const you = sim.racers[0]!;
+      let hits = 0;
+      for (let i = 0; i < 60 * 60 && you.finishTime === null; i++) {
+        const a = autopilot(you.kart, path, you.proj.s, { drift, cornerCut: drift ? 0.9 : 0.4 });
+        for (const e of sim.step(1 / 60, drift ? a : { ...a, throttle: 1, brake: 0 })) if (e.kind === 'bump') hits++;
+      }
+      return { time: you.finishTime ?? Infinity, hits };
+    };
+    const never = lap(false);
+    expect(never.hits).toBe(0);
+    expect(lap(true).time).toBeLessThan(never.time * 0.97);
   });
 
   it('daily ids: real dates from launch to today, never ahead', () => {
