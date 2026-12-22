@@ -217,6 +217,10 @@ export interface RaceSimOptions {
   boxRespawn?: number;
   /** what the ground is under a kart, instead of road within the road's width (the Paddock's open plaza) */
   surfaceAt?: (x: number, z: number) => Surface;
+  /** the start line, metres along the lap, when it isn't the track's own (a driving school drill) */
+  startAt?: number;
+  /** boost boxes, instead of the track's own layout (a driving school drill) */
+  boxes?: ItemBox[];
   /** a Rampage run (sim/rampage.ts): rivals spread round the track, takedowns, respawns, a clock takedowns add to */
   rampage?: boolean;
 }
@@ -246,9 +250,9 @@ export class RaceSim {
     specs: RacerSpec[],
     readonly opts: RaceSimOptions,
   ) {
-    this.startS = path.def.startAt * path.length;
+    this.startS = opts.startAt ?? path.def.startAt * path.length;
     const world = new PhysicsWorld(walls);
-    this.boxes = placeItemBoxes(path, pads.map((p) => p.s));
+    this.boxes = opts.boxes ?? placeItemBoxes(path, pads.map((p) => p.s));
     this.racers = specs.map((spec, index) => ({
       index,
       spec,

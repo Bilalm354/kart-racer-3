@@ -23,9 +23,11 @@ import { $, miniMap, type UI, wireRadioGroup } from './ui';
 import { rampageBestKey } from '../rampage/rampageGlue';
 import { medalFor, pointsText, rampageFacts } from '../rampage/rampageView';
 import { SCRAPYARD } from '../track/scrapyard';
+import { loadSchoolBests, suggestedDrill, type SchoolGlue } from '../school/schoolGlue';
+import { buildDrillGrid, renderDrills } from './schoolView';
 
 /** What the player is doing in a race (GameMode in game.ts). */
-export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice' | 'rampage';
+export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice' | 'rampage' | 'school';
 
 export interface MenuHost {
   tracks: TrackDef[];
@@ -56,6 +58,9 @@ export interface MenuHost {
   toTitle(keepRoom?: boolean): void;
   setPaused(p: boolean): void;
   startPractice(map: string): void;
+  /** the driving school's drills: which is picked, start one, or watch it done */
+  school: SchoolGlue;
+  startSchool(id: string, demo: boolean): void;
   /** BOOST / Shift on the grid: the rocket start */
   pressStart(): void;
   setupAttract(): void;
@@ -145,6 +150,8 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
       void board.showRampageBoard();
     },
     startRampage: () => host.startRace('rampage'),
+    showSchool: () => renderDrills(loadSchoolBests(), host.school.drill),
+    startSchool: () => host.startSchool(host.school.drill.id, false),
     start: (mode, kind) => {
       if (kind === 'all') {
         if (mode === 'race') host.startGrandPrix();
@@ -160,6 +167,26 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-action="trial"]', () => f.setup.openTrial());
   on('[data-action="daily"]', () => f.setup.openDaily(todayUtc()));
   on('[data-action="rampage"]', () => f.setup.openRampage());
+  buildDrillGrid((id) => {
+    sound.click();
+    host.school.pick(id, false);
+    renderDrills(loadSchoolBests(), host.school.drill);
+  });
+  on('[data-action="school"]', () => {
+    host.school.pick(suggestedDrill(loadSchoolBests()).id, false);
+    f.setup.openSchool();
+  });
+  on('[data-action="school-demo"]', () => {
+    f.setup.close();
+    host.startSchool(host.school.drill.id, true);
+  });
+  on('[data-action="school-watch"]', () => host.startSchool(host.school.drill.id, true));
+  on('[data-action="school-skip"]', () => host.startSchool(host.school.drill.id, false));
+  on('[data-action="school-next"]', () => host.startSchool((host.school.next ?? host.school.drill).id, false));
+  on('[data-action="school-list"]', () => {
+    host.toTitle();
+    f.setup.openSchool();
+  });
   on('#setup [data-action="go"]', () => f.setup.go());
   on('#setup [data-action="next"]', () => f.setup.next());
   on('#setup [data-action="back"]', () => f.setup.back());
@@ -204,7 +231,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-action="restart"]', () => host.restart());
   // practice laps end back in the room's lobby, not on the title
   // (a free drive from Settings has no room: back to the title)
-  on('[data-action="quit"]', () => (host.gameMode() === 'practice' && host.screen() === 'race' && f.live.inRoom ? f.live.endPractice() : host.toTitle()));
+  on('[data-action="quit"]', () => (host.gameMode() === 'school' ? (host.toTitle(), f.setup.openSchool()) : host.gameMode() === 'practice' && host.screen() === 'race' && f.live.inRoom ? f.live.endPractice() : host.toTitle()));
   on('[data-action="again"]', () => {
     const gp = host.gp();
     const series = host.series();

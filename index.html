@@ -37,6 +37,7 @@
       <div id="hud" class="hidden" aria-live="polite">
         <div class="hud-top-left">
           <div class="hud-lap"><span class="label">LAP</span> <span id="hud-lap">1</span><span class="of">/<span id="hud-laps">3</span></span></div>
+          <div class="hud-drill" id="hud-drill"></div>
           <div class="hud-timeleft-label" aria-hidden="true">TIME LEFT</div>
           <div class="hud-time" id="hud-time">0:00.000</div>
           <div class="hud-bonus" id="hud-bonus" aria-hidden="true"></div>
@@ -48,6 +49,7 @@
           </div>
           <div class="hud-pos" id="hud-pos-wrap"><span id="hud-pos">1</span><sup id="hud-pos-suffix">st</sup><span class="of">/<span id="hud-count">4</span></span></div>
           <div class="hud-takedowns" id="hud-takedowns" role="status"><b id="hud-score">0</b><span class="label" id="hud-points-label">POINTS</span><span class="hud-extra"><span class="hud-target hidden" id="hud-target"></span><span class="chain-pill off" id="hud-chain">x2 CHAIN</span></span></div>
+          <div class="hud-school" id="hud-school"><b id="school-status"></b><span id="school-target"></span><button class="btn small primary" data-action="school-skip" id="school-skip">My turn</button></div>
           <div class="hud-gaps" id="hud-gaps"><div class="gap ahead"></div><div class="gap behind"></div></div>
           <div class="finish-gap hidden" id="finish-gap"></div>
           <div class="hud-best" id="hud-best-wrap"><span id="hud-best-label">PB</span> <span id="hud-best">--:--.---</span></div>
@@ -134,8 +136,9 @@
               <button class="mode-card primary daily-card" data-action="daily"><span id="title-daily-map" class="daily-map"></span><b>Daily track</b><span id="title-daily-note">A new track every day. Set the fastest lap.</span><em class="start-here hidden">Start here</em></button>
               <button class="mode-card" data-action="quick"><b>Quick race</b><span>Race 7 CPU karts on any track.</span></button>
               <button class="mode-card rampage-card" data-action="rampage"><b>Rampage</b><span>30&nbsp;s on the clock. Wrecks add time.</span></button>
-              <button class="mode-card" data-action="live-open"><b>Play a friend</b><span>Race friends live with a link.</span></button>
+              <button class="mode-card" data-action="live-open"><b>Play online</b><span>Race friends live with a link.</span></button>
               <button class="mode-card" data-action="trial"><b>Time Trial</b><span>Just you and the clock. Beat the board.</span></button>
+              <button class="mode-card wide school-card" data-action="school"><b>Driving school</b><span>Learn to drift and boost.</span><i id="title-school-stars" class="stars">0/27</i></button>
             </div>
             <div class="title-links">
               <button class="link-btn" data-action="code">Got a code?</button>
@@ -168,8 +171,8 @@
           <p>Hairpins are too tight to take flat out: lift, brake, or drift round them. Hit the orange pads for a free boost.</p>
           <h3>Boost boxes</h3>
           <p>Drive through the spinning boxes to store boosts (up to three, grab as many as you can reach). Fire one whenever you like with <b class="touch-only-inline">BOOST</b><b class="desktop-only-inline"><kbd>Shift</kbd></b>. Tap again quickly for a faster <b>X2</b>, then <b>X3</b>.</p>
-          <p><b>Quick Race</b> three rivals, or go for a <b>Time Trial</b> against the ghost of your best run. Every race is 3 laps, and your total goes on the leaderboard by itself.</p>
-          <p><b>Challenge</b> your friends after a Time Trial (or from Play a friend online): send them a link or a 4-letter code. Everyone races 3 laps against the leader's ghost, as often as they like. Best total wins after 7 days.</p>
+          <p>New here? <b>Driving school</b> teaches drifts and boosts. Then <b>Quick race</b> seven CPU karts, or go for a <b>Time Trial</b> against the ghost of your best run. Every race is 3 laps, and your total goes on the leaderboard by itself.</p>
+          <p><b>Challenge</b> your friends after a Time Trial (or from Play online): send them a link or a 4-letter code. Everyone races 3 laps against the leader's ghost, as often as they like. Best total wins after 7 days.</p>
           <p class="setting-note made-by">Made by Bilal Minhas · <a href="https://docs.google.com/document/d/1FHzaHQE2R8jK0bv6rl2TZqD8Hq2swN-KYv-3TuFMG74/edit" target="_blank" rel="noopener">CV</a> · <a href="https://github.com/Bilalm354/kart-racer-3" target="_blank" rel="noopener">Source</a></p>
           <div class="menu setup-buttons">
             <button class="btn primary" data-action="close">Got it</button>
@@ -321,6 +324,20 @@
               <button class="btn primary" data-action="go">Play</button>
             </div>
           </div>
+          <div class="setup-step" data-step="school">
+            <div id="school-drills" class="drills" role="radiogroup" aria-label="Drills"></div>
+            <div class="drill-info">
+              <div>
+                <p class="drill-goal"><b id="school-goal-name"></b> <span id="school-goal"></span></p>
+                <p class="drill-best" id="school-best"></p>
+              </div>
+              <button class="btn small" data-action="school-demo"><i aria-hidden="true">▶</i> Watch</button>
+            </div>
+            <div class="menu row setup-buttons">
+              <button class="btn" data-action="back">Back</button>
+              <button class="btn primary" data-action="go">Play</button>
+            </div>
+          </div>
           <div class="setup-step" data-step="board">
             <section class="setup-board" aria-labelledby="setup-lb-title">
               <div id="daily-extras" class="daily-extras hidden">
@@ -358,6 +375,7 @@
           </div>
           <div id="results-podium" class="podium hidden" aria-hidden="true"></div>
           <ol id="results-standings" class="standings hidden"></ol>
+          <div id="results-stars" class="big-stars" role="img"></div>
           <div class="result-total" id="results-total">0:00.000</div>
           <div id="results-badge" class="badge hidden">New personal best!</div>
           <p id="results-medal" class="medal hidden"><i aria-hidden="true"></i><b id="results-medal-name"></b><span id="results-medal-next"></span></p>
@@ -391,6 +409,9 @@
             <button class="btn primary hidden" data-action="cr-challenge" id="results-creator">Challenge</button>
             <button class="btn primary" data-action="again" id="results-again">Race again</button>
             <button class="btn hidden" data-action="live-lobby" id="results-live-lobby">Change track</button>
+            <button class="btn hidden" data-action="school-watch" id="school-watch">Watch how</button>
+            <button class="btn hidden" data-action="school-next" id="school-next">Next drill</button>
+            <button class="btn hidden" data-action="school-list" id="school-list">All drills</button>
             <button class="btn" data-action="menu">Menu</button>
           </div>
           <button class="link-btn results-garage" data-action="garage">Garage</button>
@@ -437,9 +458,9 @@
               <button class="btn" data-action="cr-race" id="cr-race">Race the creator</button>
             </div>
             <p class="setting-note">Race the creator: 3 laps against the best run of the person who made this game. Then challenge them to beat yours.</p>
-            <h3>Play a friend online</h3>
+            <h3>Play online</h3>
             <div class="menu row">
-              <button class="btn" data-action="live-open">Play a friend online</button>
+              <button class="btn" data-action="live-open">Play online</button>
             </div>
             <h3><label for="ch-code">Join with a code</label></h3>
             <form id="ch-join" class="submit">
@@ -468,7 +489,7 @@
 
       <div id="live" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="live-title">
         <div class="panel challenge-panel">
-          <h2 id="live-title">Play a friend online</h2>
+          <h2 id="live-title">Play online</h2>
           <section class="live-view" data-view="home" aria-label="Start or join an online race with a friend">
             <p class="setting-note live-sub">Race up to 3 friends live.</p>
             <label class="live-field"><span>Your name</span><input id="live-name" maxlength="16" placeholder="Your name" autocomplete="nickname" /></label>

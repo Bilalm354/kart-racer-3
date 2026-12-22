@@ -654,6 +654,7 @@ async function landscapeMenus() {
   await page.tap('#title [data-action="garage"]'); await fits('Garage', '#garage'); await close();
   await page.tap('#title [data-action="live-open"]'); await fits('online home', '#live'); await close();
   await page.tap('#title [data-action="rampage"]'); await fits('Rampage board', '#setup'); await close();
+  await page.tap('#title [data-action="school"]'); await fits('driving school', '#setup'); await close();
   await page.waitForTimeout(250);
   await openSetupTracks(page, 'trial', true);
   await fits('track step (Time Trial)', '#setup');
@@ -1523,7 +1524,69 @@ async function rampageRun() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily, paddock, rampage, landscape, controls or phone) runs just that part;
+/** Driving school (docs/rivals-school-plan.md, B): the title card, the drills, Watch then your turn, the coach, a drill to three stars (?bot: the example driver). ~1 min. */
+async function schoolRun() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const page = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+  const fail = (m) => errors.push(`school: ${m}`);
+  page.on('pageerror', (e) => fail(e.message));
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 60000 });
+  if ((await page.textContent('#title-school-stars')).trim() !== '0/27') fail('a new player should have 0/27 stars');
+  // six cards: the logo keeps clear of the corner buttons and nothing runs off, down to the smallest phones
+  for (const [width, height] of [[390, 664], [375, 553], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(200);
+    const t = await page.evaluate(() => {
+      const r = (q) => document.querySelector(`#title ${q}`).getBoundingClientRect();
+      return { clash: r('.logo').top < r('.title-corner .gear').bottom, over: Math.max(r('.title-main').bottom - innerHeight, r('.logo').right - innerWidth) };
+    });
+    if (t.clash || t.over > 0) fail(`the title does not fit ${width}x${height} ${JSON.stringify(t)}`);
+    await page.tap('#title [data-action="school"]');
+    const over = await page.evaluate(() => [...document.querySelectorAll('.drill')].map((d) => {
+      d.click();
+      const p = document.querySelector('#setup .panel');
+      return p.scrollHeight - p.clientHeight;
+    }));
+    if (over.length !== 9 || over.some((n) => n > 2)) fail(`the drills scroll on ${width}x${height}: ${over}`);
+    await page.tap('#setup [data-step="school"] [data-action="back"]');
+  }
+  await page.setViewportSize(devices['iPhone 13'].viewport);
+  await page.tap('#title [data-action="school"]');
+  await page.waitForTimeout(300);
+  await axeScan(page, 'driving school');
+  await page.screenshot({ path: `${out}school-drills.png` });
+  // Watch: the example driver drives your kart, with its hands on the buttons, then it's your turn
+  await page.tap('[data-drill="first-drift"]');
+  await page.tap('#setup [data-action="school-demo"]');
+  await page.waitForFunction(() => window.__game.player.kart.driftDir !== 0 && document.querySelector('[data-touch="drift"].pressed'), null, { timeout: 40000, polling: 30 })
+    .catch(() => fail('the demo never showed DRIFT held'));
+  if (!(await page.isVisible('#drift-tip'))) fail('the coach says nothing in the demo');
+  await page.screenshot({ path: `${out}school-demo.png` });
+  await page.waitForFunction(() => !window.__game.school.demo && window.__game.race?.phase === 'racing', null, { timeout: 60000 }).catch(() => fail('no "your turn" after the demo'));
+  if (await page.evaluate(() => !!document.querySelector('#touch.demo, #touch .pressed'))) fail('the demo left its hands on the buttons');
+  await page.waitForSelector('#ghost-tag:not(.hidden)', { timeout: 15000 }).catch(() => fail('no example ghost beside you'));
+  // hands off: straight on into the barrier, no star, and a way to see how
+  await page.waitForSelector('#results:not(.hidden)', { timeout: 60000 }).catch(() => fail('a failed drill never ended'));
+  if (!(await page.isVisible('#school-watch')) || (await page.evaluate(() => localStorage.getItem('kart-racer:school:v1')))) fail('a failed drill should offer Watch how and save nothing');
+  await axeScan(page, 'drill result');
+  await page.tap('#school-list');
+  await page.waitForSelector('#setup [data-step="school"]:not(.hidden)', { timeout: 5000 }).catch(() => fail('All drills did not open the drills'));
+  if (await page.evaluate(() => document.body.classList.contains('school') || window.__game.world.def.id === 'school')) fail('the title kept the school world or HUD');
+  // the example driver earns three; the rocket start goes three rounds
+  for (const id of ['hairpin', 'rocket']) {
+    await page.goto(`${base}?test&bot&school=${id}`);
+    await page.waitForSelector('#results:not(.hidden)', { timeout: 90000 }).catch(() => fail(`${id} never reached its result`));
+    if ((await page.textContent('#results-title')) !== 'Three stars!') fail(`${id}: "${await page.textContent('#results-title')}"`);
+    await page.screenshot({ path: `${out}school-${id}.png` });
+  }
+  await page.goto(`${base}?test`);
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 60000 });
+  if ((await page.textContent('#title-school-stars')).trim() !== '6/27') fail('the title does not count the stars');
+  await browser.close();
+}
+
+// ONLY=live (or challenge, gp, daily, paddock, rampage, school, landscape, controls or phone) runs just that part;
 // ONLY=menus (keyboard, axe, naming, PWA) and ONLY=drive (the desktop and phone races) are the rest of core, so parts can run side by side;
 // ONLY=core runs everything but the challenge and live parts
 const only = process.env.ONLY;
@@ -1543,6 +1606,7 @@ if (core) {
   await landscapeMenus();
   await paddockFreeDrive();
   await rampageRun();
+  await schoolRun();
 }
 if (core || only === 'drive') {
   await keyboardDrift();
@@ -1558,6 +1622,7 @@ if (only === 'controls') await phoneControls();
 if (only === 'phone') await phoneDrive();
 if (only === 'paddock') await paddockFreeDrive();
 if (only === 'rampage') await rampageRun();
+if (only === 'school') await schoolRun();
 if (only === 'gp') {
   await randomAndGrandPrix();
   await allTracksTrial();

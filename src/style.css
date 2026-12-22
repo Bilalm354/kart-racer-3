@@ -1499,3 +1499,109 @@ body.reduce-motion #td-callout.pop { animation: callout-fade 1s linear forwards 
   font-size: 44px; font-weight: 900; font-style: italic; line-height: 1;
   color: var(--pop, var(--sun)); -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink);
 }
+
+/* ---------- Driving school (docs/rivals-school-plan.md, B) ---------- */
+.star { width: 18px; height: 18px; fill: #e3e6ee; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.star.on { fill: var(--sun); }
+/* the title's slim card along the bottom, with your stars */
+.mode-card.wide { grid-column: 1 / -1; }
+.mode-card.wide.school-card { padding-right: 96px; }
+.mode-card .stars { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; font-style: normal; font-weight: 900; font-size: 1.05rem; }
+.mode-card .stars .star { width: 20px; height: 20px; }
+/* six cards on an upright phone: everything a touch tighter so the logo keeps clear of the corner buttons */
+@media (orientation: portrait) and (max-height: 760px) {
+  #title { padding-top: calc(66px + var(--safe-top)); }
+  .title-card { gap: 12px; }
+  .title-main { padding: 14px 16px; gap: 10px; }
+  .mode-cards { gap: 10px; }
+  .mode-card.daily-card { min-height: 84px; }
+  .mode-card .daily-map { width: 70px; height: 70px; }
+  #title .mode-card:not(.daily-card) { padding-top: 9px; padding-bottom: 9px; padding-left: 14px; }
+  #title .mode-card:not(.daily-card) b { font-size: 1.15rem; }
+  #title .mode-card:not(.daily-card) span { font-size: 0.8rem; }
+}
+@media (orientation: portrait) and (max-width: 380px) {
+  .title-main { padding: 12px 10px; }
+  .mode-cards { width: min(340px, calc(100vw - 48px)); }
+  #title .logo { font-size: 42px; white-space: nowrap; }
+}
+@media (orientation: portrait) and (max-height: 620px) {
+  #title .mode-card:not(.daily-card):not(.wide) > span { display: none; }
+}
+
+/* the nine drills: name and stars, 3 x 3 (5 to a row on a phone on its side) */
+#setup:has([data-step='school']:not(.hidden)) .panel h2 { padding: 0; }
+.drills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; margin-top: 6px; }
+.drill { border: 0; border-radius: 16px; background: #fff; color: var(--ink); font: inherit; padding: 10px 4px 8px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; min-height: 84px; box-shadow: 0 4px 0 #c9cfdb; }
+.drill b { font-weight: 900; font-style: italic; font-size: 1rem; line-height: 1.1; }
+.drill span { display: flex; gap: 1px; }
+.drill[aria-checked='true'] { background: var(--sun); box-shadow: 0 0 0 3px var(--ink), 0 5px 0 #d69e00; }
+.drill[aria-checked='true'] .star.on { fill: #fff; }
+.drill[aria-checked='true'] .star:not(.on) { fill: #d69e00; }
+.drill:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.drill-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; text-align: left; }
+.drill-info .btn { flex: none; }
+.drill-info .btn i { font-style: normal; font-size: 0.8em; }
+.drill-goal { margin: 0; font-weight: 700; line-height: 1.3; }
+.drill-goal b { display: block; font-weight: 900; font-style: italic; font-size: 1.25rem; }
+.drill-best { margin: 6px 0 0; font-weight: 800; font-size: 0.9rem; color: var(--ink-2); }
+
+/* the race HUD in a drill: its name where the lap sits, how it's going where the place sits */
+.hud-drill, .hud-school, #school-skip { display: none; }
+body.school .hud-lap, body.school #hud-pos-wrap, body.school #hud-gaps, body.school #hud-best-wrap { display: none; }
+body.school .hud-drill { display: block; font-size: 1.35rem; font-weight: 900; font-style: italic; line-height: 1.15; white-space: nowrap; }
+body.school .hud-school { display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1.1; }
+.hud-school b { font-weight: 900; font-size: 1.15rem; white-space: pre; }
+.hud-school b:empty { display: none; }
+.hud-school span { display: flex; align-items: center; gap: 2px; font-weight: 900; font-size: 0.95rem; white-space: nowrap; }
+.hud-school .star { width: 15px; height: 15px; }
+.hud-school .star:last-of-type { margin-right: 4px; }
+body.school-demo #school-target { display: none; }
+body.school-demo #school-skip { display: block; pointer-events: auto; text-shadow: none; }
+body.school #start-hint { white-space: normal; width: max-content; max-width: min(420px, calc(100vw - 32px)); text-align: center; border-radius: 18px; }
+/* the coach: under the callouts and the boost pips, over the kart */
+body.school #drift-tip.high { top: 42%; }
+/* the demo's hands: pressed buttons stand out more than under a thumb, and nothing else takes a tap */
+#touch.demo { pointer-events: none; }
+#touch.demo .touch-btn, #touch.demo .steer-zone { pointer-events: none; }
+#touch.demo .touch-btn.pressed { outline: 5px solid #fff; filter: brightness(1.1); opacity: 1; }
+#hint kbd.lit { background: var(--sun); color: var(--ink); }
+@media (orientation: portrait) {
+  #hud .hud-school { grid-area: 2 / 1 / 3 / 4; justify-self: center; }
+}
+
+/* a drill's result: three big stars, then the score */
+.big-stars { display: none; }
+#results.school-run .big-stars { display: flex; justify-content: center; gap: 8px; margin: 10px 0; }
+.big-stars .star { width: 64px; height: 64px; }
+#results.school-run .result-total:empty, #results.school-run [data-action='menu'], #results.school-run .results-garage { display: none; }
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .drills { grid-template-columns: repeat(5, 1fr); gap: 9px; margin-top: 4px; }
+  .drill { min-height: 0; padding: 5px 4px; gap: 2px; }
+  .drill b { font-size: 0.9rem; }
+  .drill-info { margin-top: 8px; }
+  .drill-goal b { display: inline; font-size: 1rem; }
+  .drill-best { margin-top: 2px; }
+  body.school .hud-drill { font-size: 1.1rem; }
+  body.school #drift-tip.high { top: 36%; }
+  #results.school-run .big-stars { margin: 2px 0; }
+  .big-stars .star { width: 40px; height: 40px; }
+}
+@media (max-height: 760px) and (orientation: portrait) {
+  .drill { min-height: 74px; padding: 8px 4px 7px; gap: 4px; }
+}
+/* small upright phones: the picked card is the name, so the goal goes without it, and everything a little tighter */
+@media (max-height: 620px) and (orientation: portrait) {
+  .drills { gap: 8px; margin-top: 0; }
+  .drill { min-height: 54px; padding: 5px 2px; gap: 2px; }
+  .drill b { font-size: 0.85rem; }
+  .drill .star { width: 16px; height: 16px; }
+  .drill-info { margin-top: 10px; }
+  .drill-goal { font-size: 0.88rem; line-height: 1.2; }
+  .drill-goal b, .drill-best { display: none; }
+  #setup [data-step='school'] .setup-buttons { gap: 8px; padding-top: 10px; }
+  #setup [data-step='school'] .setup-buttons .btn { padding-top: 0.5em; padding-bottom: 0.5em; }
+  #results.school-run .big-stars { margin: 4px 0; }
+  .big-stars .star { width: 54px; height: 54px; }
+}

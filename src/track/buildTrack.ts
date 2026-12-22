@@ -175,6 +175,45 @@ function chevronTexture(): CanvasTexture {
   return t;
 }
 
+/** A chequered line across the road with a gantry over it, `s` metres along the lap. */
+export function buildGate(path: TrackPath, s: number): Group {
+  const def = path.def;
+  const half = def.width / 2;
+  const gate = new Group();
+  const sf = path.frameAt(s);
+  const startYaw = Math.atan2(sf.tx, sf.tz);
+  const line = new Mesh(
+    new PlaneGeometry(def.width, 2),
+    new MeshBasicMaterial({ map: checkerTexture() }),
+  );
+  // lay flat, then turn so the plane's width spans the road
+  line.rotation.order = 'YXZ';
+  line.rotation.set(-Math.PI / 2, startYaw, 0);
+  line.position.set(sf.x, 0.04, sf.z);
+  gate.add(line);
+
+  const gantry = new Group();
+  const postMat = new MeshStandardMaterial({ color: 0x2b2f3a, flatShading: true });
+  for (const side of [-1, 1]) {
+    const post = new Mesh(new CylinderGeometry(0.35, 0.45, 7, 6), postMat);
+    post.position.set(side * (half + 1.5), 3.5, 0);
+    post.castShadow = true;
+    gantry.add(post);
+  }
+  const banner = new Mesh(
+    new BoxGeometry(def.width + 4, 1.6, 0.4),
+    new MeshStandardMaterial({ map: checkerTexture(), flatShading: true }),
+  );
+  banner.position.y = 6.6;
+  banner.castShadow = true;
+  gantry.add(banner);
+  gantry.position.set(sf.x, 0, sf.z);
+  // posts are laid out along local X, which this rotation lines up across the road
+  gantry.rotation.y = startYaw;
+  gate.add(gantry);
+  return gate;
+}
+
 export function buildTrack(path: TrackPath): BuiltTrack {
   const def = path.def;
   const group = new Group();
@@ -262,39 +301,7 @@ export function buildTrack(path: TrackPath): BuiltTrack {
     group.add(wallMesh);
   }
 
-  // --- Start/finish line and gantry
-  const startS = def.startAt * path.length;
-  const sf = path.frameAt(startS);
-  const startYaw = Math.atan2(sf.tx, sf.tz);
-  const line = new Mesh(
-    new PlaneGeometry(def.width, 2),
-    new MeshBasicMaterial({ map: checkerTexture() }),
-  );
-  // lay flat, then turn so the plane's width spans the road
-  line.rotation.order = 'YXZ';
-  line.rotation.set(-Math.PI / 2, startYaw, 0);
-  line.position.set(sf.x, 0.04, sf.z);
-  group.add(line);
-
-  const gantry = new Group();
-  const postMat = new MeshStandardMaterial({ color: 0x2b2f3a, flatShading: true });
-  for (const side of [-1, 1]) {
-    const post = new Mesh(new CylinderGeometry(0.35, 0.45, 7, 6), postMat);
-    post.position.set(side * (half + 1.5), 3.5, 0);
-    post.castShadow = true;
-    gantry.add(post);
-  }
-  const banner = new Mesh(
-    new BoxGeometry(def.width + 4, 1.6, 0.4),
-    new MeshStandardMaterial({ map: checkerTexture(), flatShading: true }),
-  );
-  banner.position.y = 6.6;
-  banner.castShadow = true;
-  gantry.add(banner);
-  gantry.position.set(sf.x, 0, sf.z);
-  // posts are laid out along local X, which this rotation lines up across the road
-  gantry.rotation.y = startYaw;
-  group.add(gantry);
+  group.add(buildGate(path, def.startAt * path.length));
 
   // --- Boost pads
   const chevron = chevronTexture();

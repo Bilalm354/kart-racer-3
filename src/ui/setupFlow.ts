@@ -9,8 +9,8 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 export type SetupMode = 'race' | 'timetrial';
 /** Quick race: one race or a Grand Prix. Time Trial: one track or all of them back to back. */
 export type SetupKind = 'single' | 'all';
-/** track: the 2x2 grid and tiles; difficulty: Quick race's last step; board: Time Trial's last step; rampage: the Rampage card's only step. */
-export type SetupStep = 'track' | 'difficulty' | 'board' | 'rampage';
+/** track: the 2x2 grid and tiles; difficulty: Quick race's last step; board: Time Trial's last step; rampage, school: those cards' only step. */
+export type SetupStep = 'track' | 'difficulty' | 'board' | 'rampage' | 'school';
 /** What's selected on the track step: the highlighted track, Grand Prix / All tracks, a track drawn later, or a day's daily. */
 export type SetupChoice = 'track' | 'all' | 'random' | 'daily';
 
@@ -30,6 +30,9 @@ export interface SetupHost {
   showRampage(): void;
   start(mode: SetupMode, kind: SetupKind): void;
   startRampage(): void;
+  /** fill the driving school's step (the nine drills) */
+  showSchool(): void;
+  startSchool(): void;
   click(): void;
 }
 
@@ -70,6 +73,8 @@ export class SetupFlow {
   private dailyOnly = false;
   /** opened from the title's Rampage card (or ?rampage): its board is the only step */
   private rampageOnly = false;
+  /** opened from the title's Driving school card (or ?school): the drills are the only step */
+  private schoolOnly = false;
 
   constructor(private readonly ui: UI, private readonly host: SetupHost) {
     const grid = $('#setup .setup-tracks');
@@ -116,6 +121,7 @@ export class SetupFlow {
     this.mode = mode;
     this.dailyOnly = false;
     this.rampageOnly = false;
+    this.schoolOnly = false;
     this.day = todayUtc();
     // a daily is never remembered: back to the last fixed track
     if (dailyDate(this.host.currentTrackId()) !== null) this.host.selectTrack(this.host.savedTrackId());
@@ -157,7 +163,7 @@ export class SetupFlow {
 
   /** Back one step; from the first, close. */
   back() {
-    if (this.step === 'track' || this.dailyOnly || this.rampageOnly) this.close();
+    if (this.step === 'track' || this.dailyOnly || this.rampageOnly || this.schoolOnly) this.close();
     else this.show('track');
   }
 
@@ -166,6 +172,7 @@ export class SetupFlow {
     this.mode = 'timetrial';
     this.dailyOnly = true;
     this.rampageOnly = false;
+    this.schoolOnly = false;
     this.host.selectTrack(dailyId(date));
     this.choice = 'daily';
     this.host.setKind('timetrial', 'single');
@@ -178,7 +185,18 @@ export class SetupFlow {
   openRampage() {
     this.dailyOnly = false;
     this.rampageOnly = true;
+    this.schoolOnly = false;
     this.show('rampage');
+    this.ui.overlay('setup', true);
+    this.focusStep();
+  }
+
+  /** The title's Driving school card, a ?school link or All drills: the nine drills, Watch and Play. */
+  openSchool() {
+    this.dailyOnly = false;
+    this.rampageOnly = false;
+    this.schoolOnly = true;
+    this.show('school');
     this.ui.overlay('setup', true);
     this.focusStep();
   }
@@ -231,7 +249,8 @@ export class SetupFlow {
   /** The last step's Play. */
   go() {
     this.close();
-    if (this.rampageOnly) this.host.startRampage();
+    if (this.schoolOnly) this.host.startSchool();
+    else if (this.rampageOnly) this.host.startRampage();
     else this.host.start(this.mode, this.kind);
   }
 
@@ -249,8 +268,9 @@ export class SetupFlow {
     $('#setup-all-note').textContent = t.allNote;
     this.syncTrack(this.host.currentTrackId());
     // the Garage chip: on the last step only, never a step of its own
-    $('#setup .setup-garage').classList.toggle('hidden', step === 'track');
+    $('#setup .setup-garage').classList.toggle('hidden', step === 'track' || step === 'school');
     if (step === 'rampage') this.host.showRampage();
+    if (step === 'school') this.host.showSchool();
     if (step === 'board') this.host.showBoard();
     else $('#setup').classList.remove('day-swipe');
     if (this.isOpen) this.focusStep();
@@ -267,6 +287,9 @@ export class SetupFlow {
     if (step === 'rampage') {
       title = 'Rampage';
       note = 'Wreck as many karts as you can.';
+    } else if (step === 'school') {
+      title = 'Driving school';
+      note = '';
     } else if (step === 'track') {
       title = 'Pick a track';
       note = t.trackNote;

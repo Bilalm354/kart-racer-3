@@ -183,9 +183,13 @@ Each try is a replay the server re-simulates (`POST /api/challenges/attempt`), a
 - Pings (`POST /api/creator/challenge`, `src/shared/creatorApi.ts`) need a finished, verified run against the owner's ghost, are limited to one per visitor an hour and 20 a day in total, and stop with `CREATOR_PINGS=off`. The message carries only the name the player typed.
 - Server env: `CREATOR_KEY` (a long random string) and where pings go: `NTFY_TOPIC` (an [ntfy.sh](https://ntfy.sh) topic: a free push app, no account) and/or `DISCORD_WEBHOOK_URL`. Optional `CREATOR_NAME` (default Bilal) and `CREATOR_PINGS`. `POST /api/creator/test` with the key sends a test ping.
 
+## Driving school
+
+Nine short drills that teach drifting and boosting: first drift, a hairpin, a big charge, a flick, linked S-bends, rocket starts, X2 and X3 combos, a box run and a final lap. Each gives one to three stars. **Watch** has the example driver do it in your kart with its hands on the buttons, and its ghost drives beside you when it's your turn. A coach talks you through until your first star.
+
 ## Live races
 
-**Play a friend online** (on the title screen; online multiplayer) races up to 3 friends at the same time: two to four phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link. The track pick goes round the room (the creator first), everyone presses Ready, a 5 s "Race starting" banner counts down and every phone is pulled to the grid together. While waiting you can drive practice laps (the Paddock playground or any track, friends on the same map show up) or restyle your kart in the Garage; finish early and you watch the others until everyone is home.
+**Play online** (on the title screen) races up to 3 friends at the same time: two to four phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link. The track pick goes round the room (the creator first), everyone presses Ready, a 5 s "Race starting" banner counts down and every phone is pulled to the grid together. While waiting you can drive practice laps (the Paddock playground or any track, friends on the same map show up) or restyle your kart in the Garage; finish early and you watch the others until everyone is home.
 
 **The Paddock** is a sunset playground to drive round while you wait (or any time: Settings, Free drive). A wide ring road round an open plaza: a ramp jump over a duck pond (you need a boost to clear it), kicker ramps, a donut pad, a pad that keeps your tyre marks in rainbow paint, bowling pins, a loop that isn't open yet, a drift chain meter, and three mini games you start by driving through their gate: cone slalom, drift zone and parking. Your bests show on signs.
 

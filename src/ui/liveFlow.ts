@@ -588,7 +588,7 @@ export class LiveFlow {
 
   private renderLobby(v: RoomView, setStatus = true) {
     this.showView(this.picking ? 'track' : this.choosingPractice ? 'practice' : 'lobby');
-    $('#live-title').textContent = this.picking ? 'Pick the race' : this.choosingPractice ? 'Practice' : v.picked && v.gp ? 'Online Grand Prix' : 'Play a friend online';
+    $('#live-title').textContent = this.picking ? 'Pick the race' : this.choosingPractice ? 'Practice' : v.picked && v.gp ? 'Online Grand Prix' : 'Play online';
     const next = this.nextTrack(v);
     const def = this.host.tracks.find((t) => t.id === next);
     const track = def?.name ?? next;
