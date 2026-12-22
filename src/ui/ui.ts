@@ -241,15 +241,6 @@ export class UI {
     }
   }
 
-  /** Drifts linked in a chain: a small "DRIFT x2" / "x3" by the kart (CSS hides it when the animation ends). */
-  driftPop(n: number) {
-    const el = $('#drift-pop');
-    el.textContent = `DRIFT x${n}`;
-    el.className = '';
-    void el.offsetWidth; // restart the animation
-    el.className = 'pop';
-  }
-
   private tdTimer = 0;
   /** Rampage's purple callouts (TAKEDOWN!, WALL TAKEDOWN!, DOUBLE / TRIPLE TAKEDOWN!), apart from the race ones. */
   takedownCallout(text: string, ms = 1000) {

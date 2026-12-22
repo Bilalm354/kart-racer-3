@@ -1147,9 +1147,7 @@ export class Game {
         break;
       case 'boost':
         this.sound.boost();
-        // one message at a time: a chain's pop goes where the toast would
-        if (e.source === 'drift' && e.chain) this.ui.driftPop(e.chain + 1);
-        else if (e.source === 'drift' && this.kart.boostTime > 1.2) this.ui.toast('Ultra boost!', 900);
+        if (e.source === 'drift' && this.kart.boostTime > 1.2) this.ui.toast('Ultra boost!', 900);
         break;
       default:
     }
