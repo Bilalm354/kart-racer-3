@@ -66,6 +66,7 @@ Once the owner agrees to a change, update the expected values (`npx vitest run t
 ## Motion
 
 - Quick and bouncy: presses 80 ms, cards 120 ms, pops and callouts under a second.
+- A Rampage takedown pays out where it happened: scrap in the wreck's colours and a "+N" (yellow, then the chain's pink / purple) that rises over the hit and flies into POINTS, which counts up as it lands. Under a second, one number per burst.
 - Race callouts (GO!, LAP 2, DOUBLE / TRIPLE BOOST!) are sized by the smaller of screen width and height and always stay on one line, so a phone on its side never loses the road under them.
 - Everything decorative turns off under `body.reduce-motion` (and the camera's `reduceMotion`). A pulsing state gets a static outline instead.
 

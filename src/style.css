@@ -1440,3 +1440,9 @@ body.rampage .hud-takedowns { display: flex; flex-direction: column; align-items
   #td-callout { top: 36%; }
 }
 body.reduce-motion #td-callout.pop { animation: callout-fade 1s linear forwards !important; }
+/* a takedown's "+N" (rampage/takedownPop.ts): rises where the hit was, flies into POINTS */
+.points-pop {
+  position: absolute; left: 0; top: 0; pointer-events: none; z-index: 13; will-change: transform;
+  font-size: 44px; font-weight: 900; font-style: italic; line-height: 1;
+  color: var(--pop, var(--sun)); -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink);
+}

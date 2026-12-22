@@ -192,6 +192,8 @@ export interface KartView {
   readonly exhausts: readonly { x: number; y: number; z: number }[];
   readonly rearWheels: readonly { x: number; z: number }[];
   readonly look: KartLook | null;
+  /** body and trim paint */
+  readonly colors: KartColors;
   /** offset of the visual drift angle, for effects that hang off the body */
   readonly driftAngle: number;
   update(s: KartState, dt: number, time: number): void;
@@ -246,7 +248,7 @@ export class KartModel implements KartView {
   private readonly flameMat: MeshBasicMaterial;
   private readonly pose = new BodyPose();
 
-  constructor(colors: KartColors, ghost = false, readonly look: KartLook | null = null) {
+  constructor(readonly colors: KartColors, ghost = false, readonly look: KartLook | null = null) {
     const mat = (color: number) =>
       new MeshStandardMaterial({
         color,

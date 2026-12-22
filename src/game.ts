@@ -57,6 +57,7 @@ import type { LiveFlow, LiveRaceStart } from './ui/liveFlow';
 import { LIVE_LAPS, LIVE_PLAYERS } from './shared/liveProtocol';
 import { PaddockGlue, SPLASH_COLORS } from './paddock/paddockGlue';
 import { RampageGlue, rampageBestKey } from './rampage/rampageGlue';
+import { TakedownPop } from './rampage/takedownPop';
 import { RAMPAGE_TIP } from './rampage/rampageView';
 import { rampageRivals } from './sim/rampage';
 import { huntInput } from './sim/rampageHunter';
@@ -293,7 +294,13 @@ export class Game {
         this.ui.setTimeLow(low);
         this.rampageClock = clock;
       },
-    }, () => rampageBestKey(this.world.def.id));
+    }, () => rampageBestKey(this.world.def.id), new TakedownPop({
+      scene: this.scene,
+      camera: () => this.chase.camera,
+      reducedMotion: () => this.reducedMotion,
+      layer: document.querySelector<HTMLElement>('#app') ?? document.body,
+      score: () => document.querySelector<HTMLElement>('#hud-score'),
+    }));
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
