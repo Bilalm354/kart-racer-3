@@ -786,22 +786,45 @@ export class RaceSim {
     return 0;
   }
 
-  /** Rampage: the player hit a rival. A boost ram wrecks it; a softer one leaves it sliding on your bumper, to be ground into a wall. */
+  /**
+   * Rampage: the player hit a rival. Flat out on a boost it's wrecked; slower,
+   * a side hit sends it sliding towards the wall and one from behind leaves it
+   * on your bumper, to be ground into one.
+   */
   private hitCredit(a: Racer, b: Racer, closing: number, events: SimEvent[]) {
     const p = this.player;
     if (!p || this.rampage!.ended) return;
     const victim = a === p ? b : b === p ? a : null;
     if (!victim?.spec.ai) return;
-    if (closing >= RAMPAGE.spinSpeed) {
+    const you = p.kart;
+    const v = victim.kart;
+    if (closing >= RAMPAGE.spinSpeed && you.boostTime > 0 && hypot(you.vx, you.vz) >= TUNING.maxSpeed * TUNING.boostSpeedFactor * RAMPAGE.ramShare) {
       this.takedown(victim, p.index, 'spin', events);
       return;
     }
     victim.hitBy = p.index;
     victim.hitAt = this.time;
-    victim.knocked = RAMPAGE.knocked;
+    // how much of the hit points across your kart: + = it's on your right
+    const rx = -cos(you.yaw);
+    const rz = sin(you.yaw);
+    const dx = v.x - you.x;
+    const dz = v.z - you.z;
+    const across = (dx * rx + dz * rz) / Math.max(1e-6, hypot(dx, dz));
+    const side = closing * Math.abs(across);
+    if (Math.abs(across) >= RAMPAGE.sideShare && side >= RAMPAGE.shoveMin) {
+      // sent sliding sideways, off your bumper; its speed along the road stays
+      const out = across > 0 ? 1 : -1;
+      const now = (v.vx - you.vx) * rx * out + (v.vz - you.vz) * rz * out;
+      const add = Math.max(0, Math.min(RAMPAGE.shoveMax, side * RAMPAGE.shoveGain) - now);
+      v.vx += rx * out * add;
+      v.vz += rz * out * add;
+      victim.knocked = Math.max(victim.knocked, RAMPAGE.shoveSlide);
+      return;
+    }
+    victim.knocked = Math.max(victim.knocked, RAMPAGE.knocked);
     // bumpers locked: it's dragged along with you
-    victim.kart.vx += (p.kart.vx - victim.kart.vx) * RAMPAGE.grindGrip;
-    victim.kart.vz += (p.kart.vz - victim.kart.vz) * RAMPAGE.grindGrip;
+    v.vx += (you.vx - v.vx) * RAMPAGE.grindGrip;
+    v.vz += (you.vz - v.vz) * RAMPAGE.grindGrip;
   }
 
   /** Distance covered in the race so far, for ordering. */

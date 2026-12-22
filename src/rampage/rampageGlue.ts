@@ -40,6 +40,7 @@ export interface RampageRun {
 
 const SPARKS = [0xffd23f, 0xff8a1f, 0xffffff].map((c) => new Color(c));
 const WRECK_SMOKE = new Color(0x3a3634);
+const SLIDE_SMOKE = new Color(0xd8d2c8);
 
 /**
  * The game's side of a Rampage (docs/rampage-plan.md): the sim keeps the
@@ -115,6 +116,18 @@ export class RampageGlue {
     }
   }
 
+  /** Tyre smoke off a kart you've knocked sideways, while it slides. */
+  private slideSmoke(sim: RaceSim, dt: number) {
+    const you = this.host.player();
+    for (const r of sim.racers) {
+      if (r.wreck > 0 || r.knocked <= 0 || r.hitBy !== you.index || Math.random() > dt * 40) continue;
+      const k = r.kart;
+      // only while it's going sideways, not while it's pushed along
+      if (Math.abs(k.vx * Math.cos(k.yaw) - k.vz * Math.sin(k.yaw)) < 3) continue;
+      this.host.smoke(k.x, 0.3, k.z, k.vx * 0.2, 0.8 + Math.random() * 0.6, k.vz * 0.2, SLIDE_SMOKE, 0.8 + Math.random() * 0.5, 0.5 + Math.random() * 0.3);
+    }
+  }
+
   /** Before a kart is drawn: a wreck hops and tumbles (the sim's kart stays flat). */
   adjustView(r: Racer, v: KartState) {
     if (!this.active || r.wreck <= 0) return;
@@ -130,7 +143,10 @@ export class RampageGlue {
     if (!this.active) return;
     const sim = this.host.sim();
     const models = this.host.models();
-    if (dt > 0) this.grindSparks(sim, dt);
+    if (dt > 0) {
+      this.grindSparks(sim, dt);
+      this.slideSmoke(sim, dt);
+    }
     for (const r of sim.racers) {
       const m = models[r.index];
       if (!m) continue;
