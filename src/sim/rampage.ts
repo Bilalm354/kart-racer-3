@@ -1,7 +1,9 @@
 import type { RacerSpec } from './raceSim.js';
 
 /**
- * Rampage (docs/rampage-plan.md): 90 s on the Scrapyard, score = takedowns.
+ * Rampage (docs/rampage-plan.md): 30 s on the clock at the Scrapyard, and
+ * every takedown buys more, less and less each time. From 10 s left points
+ * count double to the end; at 0 a live chain plays on (overtime).
  * Ram a CPU kart at full boost speed and it wrecks at once; any slower and you
  * need a wall: a side hit sends it sliding across the road, one from behind
  * sticks to your bumper to be ground along. It then respawns ahead of you. Pure
@@ -9,8 +11,27 @@ import type { RacerSpec } from './raceSim.js';
  * re-runs a replay to check a score.
  */
 export const RAMPAGE = {
-  /** length of a run, seconds of sim steps after GO */
-  seconds: 90,
+  /** on the clock at GO, seconds */
+  seconds: 30,
+  /** seconds a takedown adds to the clock: the first `upTo` takedowns of the run each earn `add`, the last row the rest */
+  timeBonus: [
+    { upTo: 5, add: 2 },
+    { upTo: 15, add: 1 },
+    { upTo: 25, add: 0.5 },
+    { upTo: Infinity, add: 0.2 },
+  ],
+  /** no run goes past this, overtime included (it also bounds what re-running one costs the server) */
+  maxSeconds: 100,
+  /** with this much left on the clock points start to count `frenzyPoints` times, to the end of the run */
+  frenzyAt: 10,
+  frenzyPoints: 2,
+  /** overtime: each takedown leaves this much less time for the next one, seconds */
+  overtimeShrink: 0.3,
+  /** countdown before GO, seconds: short, so another go starts fast */
+  countdown: 2,
+  /** the CPU karts drive this much faster per second of the run, at most `trafficMax` more */
+  trafficGain: 0.002,
+  trafficMax: 0.12,
   /** CPU karts on the track: with you, 128 karts in 64 pairs, one about every 38 m */
   rivals: 127,
   /** karts per pack at GO; the packs start spread evenly round the lap */
@@ -64,7 +85,7 @@ export const RAMPAGE = {
   /** ...at this share of its top speed */
   respawnSpeed: 0.7,
   /** a takedown this soon after the last one chains: x2, x3 */
-  chainWindow: 5,
+  chainWindow: 3,
   maxChain: 3,
 } as const;
 
@@ -72,7 +93,7 @@ export type TakedownKind = 'wall' | 'spin';
 
 /** The run's score and chain, kept by RaceSim. */
 export interface RampageState {
-  /** points: each takedown scores its chain level */
+  /** points: each takedown scores its chain level, doubled in the frenzy */
   score: number;
   /** karts wrecked */
   takedowns: number;
@@ -83,21 +104,44 @@ export interface RampageState {
   lastAt: number;
   /** steps since GO */
   steps: number;
+  /** steps the takedowns have added to the clock */
+  added: number;
+  /** the last seconds: points count double, to the end even if the clock climbs back */
+  frenzy: boolean;
+  /** the clock ran out with the chain alive: it goes on until the chain drops */
+  overtime: boolean;
+  /** seconds the current chain gives you for the next takedown (shrinks in overtime) */
+  window: number;
   ended: boolean;
 }
 
 export function newRampage(): RampageState {
-  return { score: 0, takedowns: 0, chain: 0, bestChain: 0, lastAt: -1e9, steps: 0, ended: false };
+  return { score: 0, takedowns: 0, chain: 0, bestChain: 0, lastAt: -1e9, steps: 0, added: 0, frenzy: false, overtime: false, window: RAMPAGE.chainWindow, ended: false };
 }
 
 /** Chain level for a takedown at `time`. */
 export function nextChain(st: RampageState, time: number): number {
-  return time - st.lastAt <= RAMPAGE.chainWindow ? Math.min(RAMPAGE.maxChain, st.chain + 1) : 1;
+  return time - st.lastAt <= st.window ? Math.min(RAMPAGE.maxChain, st.chain + 1) : 1;
 }
 
-/** Steps in a run at this step length. */
-export function rampageSteps(dt: number): number {
-  return Math.round(RAMPAGE.seconds / dt);
+/** Steps left on the clock at this step length (0 in overtime). */
+export function stepsLeft(st: RampageState, dt: number): number {
+  return Math.max(0, Math.round(RAMPAGE.seconds / dt) + st.added - st.steps);
+}
+
+/** Seconds the run's `n`th takedown (from 1) adds to the clock. */
+export function timeBonus(n: number): number {
+  return RAMPAGE.timeBonus.find((b) => n <= b.upTo)!.add;
+}
+
+/** How much faster the CPU karts drive by now. */
+export function trafficSpeed(st: RampageState, dt: number): number {
+  return 1 + Math.min(RAMPAGE.trafficMax, st.steps * dt * RAMPAGE.trafficGain);
+}
+
+/** Seconds left in which another takedown would chain (0 when it can't). */
+export function chainLeft(st: RampageState, now: number): number {
+  return st.chain < 1 ? 0 : Math.max(0, st.window - (now - st.lastAt));
 }
 
 /** Where each pair drives across the 30 m road (its middle, metres right of the centre), cycled so the next pair is never in line. */

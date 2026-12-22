@@ -57,10 +57,10 @@ export const verifyRampage: VerifyRampage = (boardId, score, replay) => {
   const def = track === SCRAPYARD.id ? SCRAPYARD : undefined;
   if (!def) return { ok: false, error: 'Unknown track' };
   // the countdown, the run and a second to spare: bounds the CPU one post can cost
-  const steps = (RACE_COUNTDOWN_S + RAMPAGE.seconds + 1) * REPLAY_HZ;
+  const steps = (RAMPAGE.countdown + RAMPAGE.maxSeconds + 1) * REPLAY_HZ;
   const problem = replayProblem(replay, def.id, steps);
   if (problem) return { ok: false, error: problem };
-  const result = runReplay(def, replay as Replay, RACE_COUNTDOWN_S, steps, { rampage: true });
+  const result = runReplay(def, replay as Replay, RAMPAGE.countdown, steps, { rampage: true });
   if (!result.finished) return { ok: false, error: 'Replay does not finish the run' };
   if (result.score !== score) return { ok: false, error: 'Replay does not reproduce this score' };
   return { ok: true };

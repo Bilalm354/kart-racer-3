@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { addBoost, createKartState, TUNING, type KartInput } from '../src/sim/kartPhysics';
 import { ITEM_RULES } from '../src/sim/items';
 import { RACE_CHECKPOINTS, RaceSim, type Racer, type SimEvent } from '../src/sim/raceSim';
-import { RAMPAGE, rampageRivals, rampageSteps } from '../src/sim/rampage';
+import { chainLeft, RAMPAGE, rampageRivals, stepsLeft, timeBonus, trafficSpeed } from '../src/sim/rampage';
 import { huntInput } from '../src/sim/rampageHunter';
-import { quantizeInput, RACE_COUNTDOWN_S, RAMPAGE_LAPS, ReplayRecorder, runReplay } from '../src/sim/replay';
+import { quantizeInput, RAMPAGE_LAPS, ReplayRecorder, runReplay } from '../src/sim/replay';
 import { placePads } from '../src/track/pads';
 import { SCRAPYARD } from '../src/track/scrapyard';
 import { TrackPath } from '../src/track/trackPath';
 import { computeWalls } from '../src/track/walls';
 
 const DT = 1 / 60;
-/** ms allowed for a whole 90 s run with 128 karts (a few seconds each, more on a busy CI machine) */
+/** ms allowed for a whole run with 128 karts (a few seconds each, more on a busy CI machine) */
 const SLOW = 60_000;
 const path = new TrackPath(SCRAPYARD);
 const walls = computeWalls(path);
@@ -110,6 +110,8 @@ describe('Scrapyard', () => {
   it('the CPU karts lap for 90 s without hitting the walls or getting stuck', () => {
     const sim = newSim();
     go(sim);
+    // a run this long, so the traffic reaches its top speed
+    sim.rampage!.added = 60 * 100;
     const travelled = sim.racers.map(() => 0);
     const ev: SimEvent[] = [];
     for (let i = 0; i < 90 * 60; i++) {
@@ -328,7 +330,7 @@ describe('Rampage rules', () => {
     expect(ahead).toBeLessThan(RAMPAGE.respawnAhead + RAMPAGE.respawnSpan + 50);
   });
 
-  it('chains takedowns within 5 s up to x3, scoring the chain level, and each fills a boost', () => {
+  it('chains takedowns within the window up to x3, scoring the chain level, and each fills a boost', () => {
     const sim = newSim(4);
     go(sim);
     const you = sim.racers[0]!;
@@ -353,19 +355,97 @@ describe('Rampage rules', () => {
     expect(takedowns(stepFor(sim, 0.4)).map((e) => e.chain)).toEqual([1]);
   });
 
-  it('ends after exactly 90 s of steps from GO', () => {
-    const sim = newSim(2, RACE_COUNTDOWN_S);
-    let ended = -1;
-    for (let i = 0; i < 60 * 100 && ended < 0; i++) {
-      for (const e of sim.step(DT, IDLE)) if (e.kind === 'rampageEnd') ended = sim.rampage!.steps;
+  it('ends after exactly 30 s of steps from GO without a takedown', () => {
+    const sim = newSim(2, RAMPAGE.countdown);
+    (sim.racers[0] as { ghostly: boolean }).ghostly = true;
+    const kinds: string[] = [];
+    while (!sim.rampage!.ended) {
+      for (const e of sim.step(DT, IDLE)) if (['frenzy', 'overtime', 'rampageEnd'].includes(e.kind)) kinds.push(`${e.kind}@${(sim.rampage!.steps * DT).toFixed(2)}`);
     }
-    expect(ended).toBe(rampageSteps(DT));
+    expect(kinds).toEqual(['frenzy@20.00', 'rampageEnd@30.00']);
     expect(sim.player!.race.raceTime).toBeCloseTo(RAMPAGE.seconds, 6);
+  });
+
+  /** wreck racer `i` straight away */
+  const wreck = (sim: RaceSim, i: number) => {
+    const s = i % 2 ? 150 : 250;
+    sim.racers[i]!.wreck = 0;
+    place(sim.racers[i]!, s, 0, 25);
+    placeBoosting(sim.racers[0]!, s - 5);
+    const ev = takedowns(stepFor(sim, 0.4));
+    expect(ev).toHaveLength(1);
+    return ev[0]!;
+  };
+
+  it('each takedown adds time, less and less', () => {
+    expect([1, 5, 6, 15, 16, 25, 26, 500].map(timeBonus)).toEqual([2, 2, 1, 1, 0.5, 0.5, 0.2, 0.2]);
+    const sim = newSim(1);
+    go(sim);
+    const before = stepsLeft(sim.rampage!, DT) + sim.rampage!.steps;
+    expect(wreck(sim, 1).bonus).toBe(2);
+    expect(stepsLeft(sim.rampage!, DT) + sim.rampage!.steps).toBe(before + 120);
+  });
+
+  it('points count double from 10 s left, and stay double when the clock climbs back', () => {
+    const sim = newSim(3);
+    go(sim);
+    expect(wreck(sim, 1).points).toBe(1);
+    sim.rampage!.steps = 60 * 22 - 5; // 10 s and a few steps left
+    stepFor(sim, 0.2);
+    expect(sim.rampage!.frenzy).toBe(true);
+    stepFor(sim, 3);
+    sim.rampage!.added += 60 * 20;
+    expect(wreck(sim, 2)).toMatchObject({ chain: 1, points: 2 });
+    expect(wreck(sim, 3)).toMatchObject({ chain: 2, points: 4 });
+    expect(stepsLeft(sim.rampage!, DT) * DT).toBeGreaterThan(RAMPAGE.frenzyAt);
+    expect(sim.rampage!.score).toBe(1 + 2 + 4);
+  });
+
+  it('at 0 a live chain plays on in overtime: no more time, a shorter window each takedown, then it ends', () => {
+    const sim = newSim(3);
+    go(sim);
+    wreck(sim, 1);
+    const st = sim.rampage!;
+    st.steps = 60 * 32 - 2;
+    const ev = stepFor(sim, 0.1);
+    expect(ev.some((e) => e.kind === 'overtime')).toBe(true);
+    expect(st.ended).toBe(false);
+    const added = st.added;
+    expect(wreck(sim, 2)).toMatchObject({ bonus: 0, chain: 2, points: 4 });
+    expect(st.window).toBeCloseTo(RAMPAGE.chainWindow - RAMPAGE.overtimeShrink);
+    expect(wreck(sim, 3)).toMatchObject({ bonus: 0, chain: 3, points: 6 });
+    expect(st.window).toBeCloseTo(RAMPAGE.chainWindow - 2 * RAMPAGE.overtimeShrink);
+    expect(st.added).toBe(added);
+    const left = chainLeft(st, sim.time);
+    place(sim.racers[0]!, 150, 0, 0);
+    stepFor(sim, left - 0.1);
+    expect(st.ended).toBe(false);
+    stepFor(sim, 0.2);
+    expect(st.ended).toBe(true);
+  });
+
+  it('never runs past the longest run, however much time is on the clock', () => {
+    const sim = newSim(1);
+    go(sim);
+    sim.rampage!.added = 60 * 1000;
+    sim.rampage!.steps = 60 * RAMPAGE.maxSeconds - 10;
+    stepFor(sim, 0.5);
     expect(sim.rampage!.ended).toBe(true);
   });
 
+  it('the CPU karts speed up through the run, up to a limit you can still ram them at', () => {
+    const sim = newSim(1);
+    expect(trafficSpeed(sim.rampage!, DT)).toBe(1);
+    sim.rampage!.steps = 60 * 30;
+    expect(trafficSpeed(sim.rampage!, DT)).toBeCloseTo(1.06);
+    sim.rampage!.steps = 60 * 95;
+    expect(trafficSpeed(sim.rampage!, DT)).toBeCloseTo(1 + RAMPAGE.trafficMax);
+    const fastest = Math.max(...rampageRivals([1, 2, 3]).map((r) => r.ai!.speed)) * (1 + RAMPAGE.trafficMax) * TUNING.maxSpeed;
+    expect(TUNING.maxSpeed * TUNING.boostSpeedFactor * RAMPAGE.ramShare - fastest).toBeGreaterThan(RAMPAGE.spinSpeed * 0.8);
+  });
+
   it('the hunter scores far more than an autopilot that just drives round', () => {
-    const hunt = newSim(RAMPAGE.rivals, RACE_COUNTDOWN_S);
+    const hunt = newSim(RAMPAGE.rivals, RAMPAGE.countdown);
     let empty = 0;
     let longest = 0;
     while (!hunt.rampage!.ended) {
@@ -376,21 +456,21 @@ describe('Rampage rules', () => {
       longest = Math.max(longest, empty);
     }
     expect(longest * DT).toBeLessThan(0.5);
-    const cruise = newSim(RAMPAGE.rivals, RACE_COUNTDOWN_S);
+    const cruise = newSim(RAMPAGE.rivals, RAMPAGE.countdown);
     while (!cruise.rampage!.ended) cruise.step(DT, { ...cruise.driveLike(cruise.player!, { itemSkill: 0 }), item: false });
     expect(hunt.rampage!.score).toBeGreaterThan(30);
     expect(hunt.rampage!.score).toBeGreaterThan(cruise.rampage!.score * 3);
   }, SLOW);
 
   it('re-simulating a recorded run reproduces its score exactly', () => {
-    const sim = newSim(RAMPAGE.rivals, RACE_COUNTDOWN_S);
+    const sim = newSim(RAMPAGE.rivals, RAMPAGE.countdown);
     const rec = new ReplayRecorder(SCRAPYARD.id, 'test');
     while (!sim.rampage!.ended) {
       const input = quantizeInput(huntInput(sim, sim.player!));
       sim.step(DT, input);
       rec.record(sim.player!.givenInput);
     }
-    const result = runReplay(SCRAPYARD, rec.finish(), RACE_COUNTDOWN_S, Infinity, { rampage: true });
+    const result = runReplay(SCRAPYARD, rec.finish(), RAMPAGE.countdown, Infinity, { rampage: true });
     expect(result.finished).toBe(true);
     expect(result.score).toBe(sim.rampage!.score);
     expect(result.score).toBeGreaterThan(0);

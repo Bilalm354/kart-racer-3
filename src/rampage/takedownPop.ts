@@ -42,8 +42,8 @@ export class TakedownPop {
     }
   }
 
-  /** A takedown of yours: scrap and a "+chain". */
-  takedown(k: KartState, colors: KartColors, chain: number) {
+  /** A takedown of yours: scrap and a "+points". */
+  takedown(k: KartState, colors: KartColors, chain: number, points: number) {
     if (this.host.reducedMotion()) return;
     const palette = [colors.body, colors.accent, colors.body, RUST, GREY];
     const n = 22 + chain * 8;
@@ -71,7 +71,7 @@ export class TakedownPop {
     const on = p.z < 1 && Math.abs(p.x) < 0.85 && Math.abs(p.y) < 0.85;
     const w = this.host.layer.clientWidth;
     const h = this.host.layer.clientHeight;
-    const pop = addPop(this.pops.map((q) => q.pop), chain, on ? (p.x * 0.5 + 0.5) * w : w / 2, on ? (-p.y * 0.5 + 0.5) * h : h * 0.45);
+    const pop = addPop(this.pops.map((q) => q.pop), points, chain, on ? (p.x * 0.5 + 0.5) * w : w / 2, on ? (-p.y * 0.5 + 0.5) * h : h * 0.45);
     let entry = this.pops.find((q) => q.pop === pop);
     if (!entry) {
       const el = document.createElement('div');

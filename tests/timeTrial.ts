@@ -1,7 +1,7 @@
 import { RaceSim, RACE_CHECKPOINTS, type RacerSpec } from '../src/sim/raceSim';
 import { rivalSpecs, type Difficulty } from '../src/sim/rivals';
 import { quantizeInput, RACE_COUNTDOWN_S, RAMPAGE_LAPS, ReplayRecorder, type Replay } from '../src/sim/replay';
-import { rampageRivals } from '../src/sim/rampage';
+import { RAMPAGE, rampageRivals } from '../src/sim/rampage';
 import { huntInput } from '../src/sim/rampageHunter';
 import { SCRAPYARD } from '../src/track/scrapyard';
 import { RAMPAGE_RULES } from '../src/shared/trackRules';
@@ -47,13 +47,13 @@ export function recordTimeTrial(
   return { replay: rec.finish(), lapTimes: [...you.race.lapTimes] };
 }
 
-/** A 90 s Rampage on the Scrapyard driven by the scripted hunter, recorded the way game.ts does. */
+/** A Rampage on the Scrapyard driven by the scripted hunter, recorded the way game.ts does. */
 export function recordRampage(): { replay: Replay; score: number } {
   const path = new TrackPath(SCRAPYARD);
   const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'me', color: 0, ai: null }, ...rampageRivals([1, 2, 3])], {
     laps: RAMPAGE_LAPS,
     checkpoints: RACE_CHECKPOINTS,
-    countdown: RACE_COUNTDOWN_S,
+    countdown: RAMPAGE.countdown,
     rampage: true,
   });
   const you = sim.racers[0]!;

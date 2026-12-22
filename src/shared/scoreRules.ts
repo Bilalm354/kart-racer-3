@@ -192,11 +192,11 @@ export function rampageTrack(boardId: string, rules: Record<string, { ruleset: s
   const t = boardId.startsWith('rampage:') ? boardId.slice('rampage:'.length) : '';
   return t && Object.hasOwn(rules, t) ? t : undefined;
 }
-/** Points in one 90 s run can't go past this */
+/** Points in one run can't go past this */
 export const MAX_RAMPAGE_SCORE = 999;
 /**
- * A Rampage row's time columns: the run's length, so the scores table's checks
- * hold; the board orders by `score`.
+ * A Rampage row's time columns: a fixed stand-in, so the scores table's checks
+ * hold (runs last as long as their takedowns buy); the board orders by `score`.
  */
 export const RAMPAGE_RUN_MS = 90_000;
 

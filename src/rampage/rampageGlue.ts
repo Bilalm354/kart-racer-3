@@ -2,11 +2,26 @@ import { Color } from 'three';
 import type { KartView } from '../render/kartModel';
 import { load, save } from '../services/storage';
 import type { KartState } from '../sim/kartPhysics';
-import { RAMPAGE, rampageSteps } from '../sim/rampage';
+import { chainLeft, RAMPAGE, stepsLeft } from '../sim/rampage';
 import { RAMPAGE_RULES } from '../shared/trackRules';
 import type { Racer, RaceSim, SimEvent } from '../sim/raceSim';
-import { chainLeft, clockText, RAMPAGE_VIEW, takedownText, tumble } from './rampageView';
+import { bonusText, clockText, nextTarget, RAMPAGE_VIEW, takedownText, type Target, tumble } from './rampageView';
 import type { TakedownPop } from './takedownPop';
+
+/** What the HUD shows each frame. */
+export interface RampageHud {
+  score: number;
+  chain: number;
+  chainLeft: number;
+  /** time left, or in overtime what the chain has left */
+  clock: string;
+  /** under 10 s, or overtime: red clock, pulsing screen edge */
+  low: boolean;
+  /** points count double */
+  frenzy: boolean;
+  overtime: boolean;
+  target: Target | null;
+}
 
 export interface RampageHost {
   sim(): RaceSim;
@@ -22,8 +37,17 @@ export interface RampageHost {
   smoke(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: Color, size: number, life: number): void;
   /** grey a kart's dot on the track map while it's wrecked */
   mapWrecked(i: number, on: boolean): void;
-  /** the HUD: points, chain level and how long it can still chain, the clock */
-  hud(score: number, chain: number, chainLeft: number, clock: string, low: boolean): void;
+  hud(h: RampageHud): void;
+  /** DOUBLE POINTS!, OVERTIME! */
+  announce(text: string): void;
+  /** "+2 s" by the clock */
+  bonus(text: string): void;
+  /** a second gone in the last ones; `overtime` ticks higher */
+  tick(overtime: boolean): void;
+  /** faster music from the frenzy on */
+  hurry(on: boolean): void;
+  /** you went past your best (null) or someone on the board */
+  passed(name: string | null): void;
 }
 
 /** Where this ruleset's local best lives (the Scrapyard is Rampage's only track). */
@@ -34,6 +58,8 @@ export interface RampageRun {
   score: number;
   takedowns: number;
   bestChain: number;
+  /** how long it lasted, seconds */
+  seconds: number;
   walls: number;
   best: number | null;
   newBest: boolean;
@@ -56,6 +82,11 @@ export class RampageGlue {
   /** racer index → time (this.clock) its respawn blink ends */
   private readonly blinks = new Map<number, number>();
   private clock = 0;
+  private lastTick = 0;
+  /** the board's scores to chase, once loaded, and the one being chased */
+  private board: readonly { name: string; score: number }[] = [];
+  private startBest: number | null = null;
+  private target: Target | null = null;
 
   constructor(private readonly host: RampageHost, private readonly bestKey: () => string, private readonly pop?: TakedownPop) {}
 
@@ -65,6 +96,19 @@ export class RampageGlue {
     this.walls = 0;
     this.blinks.clear();
     this.pop?.clear();
+    this.lastTick = 0;
+    this.board = [];
+    this.target = null;
+    this.startBest = on ? this.best : null;
+    this.host.hurry(false);
+    this.host.bonus('');
+  }
+
+  /** The board to climb during this run (it loads while you drive). */
+  setBoard(rows: readonly { name: string; score: number }[]) {
+    this.board = rows;
+    // someone already behind you when it loads wasn't passed just now
+    this.target = null;
   }
 
   /** Each sim event; true once the run's time is up. */
@@ -82,14 +126,23 @@ export class RampageGlue {
         this.host.mapWrecked(e.racer, true);
         this.burst(victim.kart, e.chain);
         const model = this.host.models()[e.racer];
-        if (model) this.pop?.takedown(victim.kart, model.colors, e.chain);
+        if (model) this.pop?.takedown(victim.kart, model.colors, e.chain, e.points);
+        this.host.bonus(bonusText(e.bonus));
         return false;
       }
       case 'respawn':
         this.host.mapWrecked(e.racer, false);
         this.blinks.set(e.racer, this.clock + RAMPAGE_VIEW.blink);
         return false;
+      case 'frenzy':
+        this.host.announce('DOUBLE POINTS!');
+        this.host.hurry(true);
+        return false;
+      case 'overtime':
+        this.host.announce('OVERTIME!');
+        return false;
       case 'rampageEnd':
+        this.host.hurry(false);
         return true;
       default:
         return false;
@@ -176,10 +229,24 @@ export class RampageGlue {
     this.pop?.update(dt);
     const st = sim.rampage;
     if (!st) return;
-    const total = rampageSteps(1 / 60);
-    const left = (total - st.steps) / 60;
+    const chain = st.ended ? 0 : chainLeft(st, sim.time);
+    const left = st.overtime ? chain : stepsLeft(st, 1 / 60) / 60;
+    const low = !st.ended && left <= RAMPAGE.frenzyAt;
+    // a tick each second near the end, two in overtime
+    const tick = low ? Math.ceil(left * (st.overtime ? 2 : 1)) : 0;
+    if (tick && tick !== this.lastTick && !st.ended) this.host.tick(st.overtime);
+    this.lastTick = tick;
     // the points count as their "+N" lands in POINTS
-    this.host.hud(st.score - (this.pop?.pending() ?? 0), st.chain, st.ended ? 0 : chainLeft(st.chain, st.lastAt, sim.time), clockText(st.steps, total, 1 / 60), left <= 10 && !st.ended);
+    const score = st.score - (this.pop?.pending() ?? 0);
+    this.host.hud({ score, chain: st.chain, chainLeft: chain, clock: clockText(left), low, frenzy: st.frenzy, overtime: st.overtime, target: this.chase(score) });
+  }
+
+  /** The score to beat next, saying so when you go past one. */
+  private chase(score: number): Target | null {
+    const next = nextTarget(score, this.startBest, this.board);
+    if (this.target && score > this.target.score) this.host.passed(this.target.name);
+    this.target = next;
+    return next;
   }
 
   /** The run is over: the local best, and what to show. */
@@ -189,7 +256,7 @@ export class RampageGlue {
     const best = load<number | null>(key, null);
     const newBest = st.score > 0 && (best === null || st.score > best);
     if (newBest) save(key, st.score);
-    return { score: st.score, takedowns: st.takedowns, bestChain: st.bestChain, walls: this.walls, best, newBest };
+    return { score: st.score, takedowns: st.takedowns, bestChain: st.bestChain, seconds: Math.round(st.steps / 60), walls: this.walls, best, newBest };
   }
 
   /** The local best score for this ruleset, or null. */

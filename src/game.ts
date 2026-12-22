@@ -58,11 +58,12 @@ import { LIVE_LAPS, LIVE_PLAYERS } from './shared/liveProtocol';
 import { PaddockGlue, SPLASH_COLORS } from './paddock/paddockGlue';
 import { RampageGlue, rampageBestKey } from './rampage/rampageGlue';
 import { TakedownPop } from './rampage/takedownPop';
-import { RAMPAGE_TIP } from './rampage/rampageView';
-import { rampageRivals } from './sim/rampage';
+import { clockText, RAMPAGE_TIP } from './rampage/rampageView';
+import { RAMPAGE, rampageRivals } from './sim/rampage';
 import { huntInput } from './sim/rampageHunter';
 import { RAMPAGE_LAPS } from './sim/replay';
 import { SCRAPYARD } from './track/scrapyard';
+import { RAMPAGE_RUN_MS } from './shared/scoreRules';
 import { RAMPAGE_RULES } from './shared/trackRules';
 
 const STEP = 1 / 60;
@@ -289,11 +290,15 @@ export class Game {
       spark: (...a) => this.sparks.emit(...a),
       smoke: (...a) => this.smoke.emit(...a),
       mapWrecked: (i, on) => this.trackMap.setWrecked(i, on),
-      hud: (score, chain, left, clock, low) => {
-        this.ui.setRampage(score, chain, left);
-        this.ui.setTimeLow(low);
-        this.rampageClock = clock;
+      hud: (h) => {
+        this.ui.setRampage(h);
+        this.rampageClock = h.clock;
       },
+      announce: (text) => this.ui.callout(text, 'big', 1100),
+      bonus: (text) => this.ui.timeBonus(text),
+      tick: (overtime) => this.sound.tick(overtime),
+      hurry: (on) => this.sound.hurry(on),
+      passed: (name) => this.ui.toast(name ? `You passed ${name}!` : 'New personal best!', 1300),
     }, () => rampageBestKey(this.world.def.id), new TakedownPop({
       scene: this.scene,
       camera: () => this.chase.camera,
@@ -756,13 +761,20 @@ export class Game {
     const laps = liveStart ? LIVE_LAPS : practice ? 999 : rampage ? RAMPAGE_LAPS : VERSUS.includes(mode) || (mode === 'race' && this.daily) ? CHALLENGE_LAPS : this.world.def.laps;
     this.newSim(specs, {
       laps,
-      countdown: practice ? 0.01 : RACE_COUNTDOWN_S,
+      countdown: practice ? 0.01 : rampage ? RAMPAGE.countdown : RACE_COUNTDOWN_S,
       rubberBand: mode === 'race' && difficulty === 'easy',
       easy: (mode === 'race' && difficulty === 'easy') || !!liveStart?.easy,
       gridSize: liveStart?.gridSize ?? (practice ? LIVE_PLAYERS : undefined),
       rampage,
     }, looks);
     this.rampage.begin(rampage);
+    if (rampage) {
+      // the board to climb arrives while you drive; dropped if this run is gone by then
+      const sim = this.sim;
+      void this.board.rampageRows().then((rows) => {
+        if (this.sim === sim) this.rampage.setBoard(rows);
+      });
+    }
     this.ui.setRampageHud(rampage);
     this.rampageClock = undefined;
     this.liveGlue.begin(liveStart, practice && this.live.inRoom ? practiceSeats : null, this.world.def.id);
@@ -829,7 +841,7 @@ export class Game {
   /** "Meadow Loop · Lap 2/3 · 2nd of 4" for the pause menu. */
   private pauseInfo(): string {
     if (this.gameMode === 'practice') return `Practice · ${this.world.def.name}`;
-    if (this.gameMode === 'rampage') return `Rampage · ${this.world.def.name} · ${this.rampageClock ?? '1:30'} left`;
+    if (this.gameMode === 'rampage') return `Rampage · ${this.world.def.name} · ${this.rampageClock ?? clockText(RAMPAGE.seconds)} left`;
     const parts = [this.world.def.name];
     const race = this.race;
     if (race) parts.push(`Lap ${Math.min(race.lap, race.config.laps)}/${race.config.laps}`);
@@ -1183,13 +1195,13 @@ export class Game {
     }
   }
 
-  /** A Rampage's 90 s are up: TIME!, the autopilot takes the kart, then the results. */
+  /** A Rampage's clock (and any overtime) is up: TIME!, the autopilot takes the kart, then the results. */
   private finishRampage() {
     this.sound.finish();
     this.screen = 'finished';
     const run = this.rampage.finish();
     // posts to the Rampage board by points (BoardFlow.offerBoard) once the results show
-    this.lastResult = { totalMs: 90_000, lapTimes: [90_000], replay: this.replay?.finish(), board: { mode: 'rampage' }, score: run.score, takedowns: run.takedowns };
+    this.lastResult = { totalMs: RAMPAGE_RUN_MS, lapTimes: [RAMPAGE_RUN_MS], replay: this.replay?.finish(), board: { mode: 'rampage' }, score: run.score, takedowns: run.takedowns, seconds: run.seconds };
     this.replay = null;
     this.ui.callout('TIME!', 'big', 1600);
     if (run.newBest) this.celebrate = 2;
@@ -1206,7 +1218,8 @@ export class Game {
       this.resultsShown = true;
       this.ui.showRampageResults({ ...run, trackName: this.world.def.name });
       this.board.offerBoard();
-    }, 1700);
+      // quick, so another go is a tap away
+    }, 1100);
   }
 
   /** Quick race / Grand Prix vs the CPU: start re-running the rest of the race from your replay. */

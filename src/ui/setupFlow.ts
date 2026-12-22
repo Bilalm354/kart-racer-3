@@ -265,7 +265,7 @@ export class SetupFlow {
     let note: string;
     if (step === 'rampage') {
       title = 'Rampage';
-      note = 'Wreck as many karts as you can in 90\u00a0s.';
+      note = 'Wreck as many karts as you can.';
     } else if (step === 'track') {
       title = 'Pick a track';
       note = t.trackNote;

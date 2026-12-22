@@ -59,6 +59,11 @@ export class Sound {
     else this.music.stop();
   }
 
+  /** Play the music faster (Rampage's last seconds), or back at its own tempo. */
+  hurry(on: boolean) {
+    if (this.music) this.music.tempo = on ? 1.25 : 1;
+  }
+
   private bus(group: SoundGroup): GainNode {
     return this.buses.get(group)!;
   }
@@ -210,6 +215,11 @@ export class Sound {
     this.tone(140, 0.22, 'square', 0.12, 0.02, 60);
     this.whoosh(0.35, 1800, 300, 0.5);
     [523, 659, 784].slice(0, chain).forEach((n, i) => this.tone(n * 1.5, 0.14, 'triangle', 0.14, 0.12 + i * 0.07));
+  }
+
+  /** Rampage: a second gone near the end; higher in overtime */
+  tick(overtime: boolean) {
+    this.tone(overtime ? 1480 : 1100, 0.05, 'square', 0.09);
   }
 
   lap(best: boolean) {

@@ -381,7 +381,7 @@ exports[`locked looks (ask the owner before changing) > title screen 1`] = `
     "<button class="mode-card primary daily-card" data-action="daily"><span id="title-daily-map" class="daily-map"></span><b>Daily track</b><span id="title-daily-note">A new track every day. Set the fastest lap.</span><em class="start-here hidden">Start here</em></button>",
     "<button class="mode-card" data-action="quick"><b>Quick race</b><span>Race 3 CPU karts on any track.</span></button>",
     "<button class="mode-card" data-action="trial"><b>Time Trial</b><span>Just you and the clock. Beat the board.</span></button>",
-    "<button class="mode-card rampage-card" data-action="rampage"><b>Rampage</b><span>Wreck as many karts as you can in 90&nbsp;s.</span></button>",
+    "<button class="mode-card rampage-card" data-action="rampage"><b>Rampage</b><span>30&nbsp;s on the clock. Wrecks add time.</span></button>",
     "<button class="mode-card" data-action="live-open"><b>Play a friend</b><span>Race friends live with a link.</span></button>",
     "</div>",
     "<div class="title-links">",

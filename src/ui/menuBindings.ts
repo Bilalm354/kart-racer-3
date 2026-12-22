@@ -21,9 +21,8 @@ import { SetupFlow } from './setupFlow';
 import type { DailyFlow } from './dailyFlow';
 import { $, miniMap, type UI, wireRadioGroup } from './ui';
 import { rampageBestKey } from '../rampage/rampageGlue';
-import { pointsText, rampageFacts } from '../rampage/rampageView';
+import { medalFor, pointsText, rampageFacts } from '../rampage/rampageView';
 import { SCRAPYARD } from '../track/scrapyard';
-import { TrackPath } from '../track/trackPath';
 
 /** What the player is doing in a race (GameMode in game.ts). */
 export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice' | 'rampage';
@@ -138,10 +137,11 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
       void board.showBoard();
     },
     showRampage: () => {
-      const path = new TrackPath(SCRAPYARD, 6);
       $('#rampage-map').innerHTML = miniMap(SCRAPYARD, true);
-      $('#rampage-facts').textContent = rampageFacts(SCRAPYARD.name, path.length);
-      $('#rampage-best').textContent = pointsText(load<number | null>(rampageBestKey(), null));
+      $('#rampage-facts').textContent = rampageFacts();
+      const best = load<number | null>(rampageBestKey(), null);
+      const medal = medalFor(best ?? 0).medal;
+      $('#rampage-best').textContent = pointsText(best) + (medal ? ` · ${medal}` : '');
       void board.showRampageBoard();
     },
     startRampage: () => host.startRace('rampage'),

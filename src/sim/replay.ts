@@ -43,7 +43,7 @@ export const REPLAY_VERSION = 3;
 export const REPLAY_HZ = 60;
 /** Every race and time trial starts with this countdown, in seconds. */
 export const RACE_COUNTDOWN_S = 3;
-/** a Rampage run never reaches a finish line: it ends on time */
+/** a Rampage run never reaches a finish line: it ends when its clock does */
 export const RAMPAGE_LAPS = 999;
 const REPLAY_STEER_STEPS = 50;
 
@@ -133,7 +133,7 @@ export interface RunReplayOptions {
   rivals?: Difficulty;
   /** an Easy race without bots (a live room on Easy): every kart slower, soft barriers, the nudge */
   easy?: boolean;
-  /** a Rampage run (sim/rampage.ts): its CPU karts re-run too, and it ends on time, not at a finish line */
+  /** a Rampage run (sim/rampage.ts): its CPU karts re-run too, and it ends when its clock does, not at a finish line */
   rampage?: boolean;
 }
 
