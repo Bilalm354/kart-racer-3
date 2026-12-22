@@ -1,7 +1,7 @@
 import type { KartInput } from './kartPhysics.js';
-import { RACE_CHECKPOINTS, RaceSim, type RacerSpec } from './raceSim.js';
+import { RACE_CHECKPOINTS, RaceSim } from './raceSim.js';
 import { RACE_COUNTDOWN_S, decodeReplayInput, type Replay } from './replay.js';
-import { rivalSpecs, type Difficulty } from './rivals.js';
+import { cpuRace, type Difficulty } from './rivals.js';
 import type { BoostPadSpot } from '../track/pads.js';
 import type { TrackPath } from '../track/trackPath.js';
 import type { WallSegment } from '../track/walls.js';
@@ -34,12 +34,10 @@ export class RaceFinish {
     opts: { laps: number; difficulty: Difficulty; countdown?: number },
   ) {
     // the same grid game.ts builds; names and colours don't touch the sim
-    const specs: RacerSpec[] = [{ name: 'you', color: 0, ai: null }, ...rivalSpecs(opts.difficulty, [1, 2, 3])];
-    const easy = opts.difficulty === 'easy';
+    const { specs, rules } = cpuRace({ name: 'you', color: 0, ai: null }, opts.difficulty);
     this.sim = new RaceSim(path, walls, pads, specs, {
       laps: opts.laps,
-      rubberBand: easy,
-      easy,
+      ...rules,
       checkpoints: RACE_CHECKPOINTS,
       countdown: opts.countdown ?? RACE_COUNTDOWN_S,
     });

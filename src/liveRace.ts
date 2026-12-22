@@ -2,8 +2,7 @@ import { Vector3 } from 'three';
 import { KART_COLORS, kartCss, lookFrom, type KartLook, type KartView } from './render/kartModel';
 import type { ChaseCamera } from './render/chaseCamera';
 import { forwardSpeed, type KartState } from './sim/kartPhysics';
-import type { RaceSim, Racer } from './sim/raceSim';
-import { rivalSpecs } from './sim/rivals';
+import type { AiProfile, RaceSim, Racer } from './sim/raceSim';
 import { RACE_COUNTDOWN_S } from './sim/replay';
 import { recordHeadToHead } from './services/storage';
 import { PoseBuffer } from './services/poseBuffer';
@@ -14,7 +13,9 @@ import { $, type UI } from './ui/ui';
 const TAG_POS = new Vector3();
 
 /** Takes the wheel of a live rival who drops out (ghostly: it can't touch you). */
-const STAND_IN = rivalSpecs('hard', [0])[0]!.ai!;
+const STAND_IN: AiProfile = {
+  speed: 0.93, pace: 0.99, rocketStart: 0.8, itemSkill: 0.5, wander: 1, cornerCut: 0.95, lateralBias: 0, drift: true, driftBelowRadius: 70,
+};
 
 /** Another phone's kart in a live race. */
 export interface LiveRival {

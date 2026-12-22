@@ -19,6 +19,10 @@ export interface AutopilotOptions {
   driftBelowRadius?: number;
   /** lift to a lane's speed through a pinch point (default on; the Rampage hunter keeps its foot down) */
   laneLift?: boolean;
+  /** brakes this many metres later than it should, so it dives in and runs a little wide */
+  lateBrake?: number;
+  /** metres it moves toward the outside of a bend (+) or the inside (-) */
+  bendBias?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -42,7 +46,7 @@ export function curvatureAhead(path: TrackPath, s: number, from: number, distanc
  */
 function speedAllowedAhead(
   path: TrackPath, line: RacingLine, cut: number, s: number, to: number,
-  limitFor: (radius: number, grip: number) => number,
+  limitFor: (radius: number, grip: number) => number, late = 0,
 ): number {
   const { radius, grip } = cornerLimits(path, line, cut);
   const n = path.samples.length;
@@ -53,7 +57,7 @@ function speedAllowedAhead(
     const limit = limitFor(radius[i]!, grip[i]!);
     // the braking room only ever adds to it
     if (limit >= allowed) continue;
-    const room = Math.max(0, d - 4);
+    const room = Math.max(0, d - 4 + late);
     allowed = Math.min(allowed, Math.sqrt(limit * limit + 2 * TUNING.brakeDecel * 0.8 * room));
   }
   return allowed;
@@ -115,7 +119,8 @@ function intoForRadius(radius: number): number {
  */
 export function autopilot(kart: KartState, path: TrackPath, s: number, opts: AutopilotOptions = {}): KartInput {
   const {
-    drift = true, lateralBias = 0, cornerCut = 0.9, pace = 0.97, throttle = 1, driftBelowRadius = 70, laneLift = true,
+    drift = true, lateralBias = 0, cornerCut = 0.9, pace = 0.97, throttle = 1, driftBelowRadius = 70, laneLift = true, lateBrake = 0,
+    bendBias = 0,
   } = opts;
   const half = path.def.width / 2;
   const speed = forwardSpeed(kart);
@@ -126,7 +131,9 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
   const line = racingLine(path);
   const look = 6 + v * 0.4;
   const aimS = s + look;
-  let lateral = clamp(lineLateralAt(path, line, aimS) * cornerCut + lateralBias, -(half - 2.5), half - 2.5);
+  // a bend of 40 m radius or tighter gets the whole bias; left bends (+) have their outside on the right (+)
+  const sweep = bendBias ? bendBias * clamp(curvatureAhead(path, aimS, -8, 16) * 40, -1, 1) : 0;
+  let lateral = clamp(lineLateralAt(path, line, aimS) * cornerCut + lateralBias + sweep, -(half - 2.5), half - 2.5);
   // squeeze through a pinch point (the Scrapyard's tyre walls) instead of aiming at them, and lift for it
   let laneSpeed = Infinity;
   for (const lane of path.def.lanes ?? []) {
@@ -203,7 +210,7 @@ export function autopilot(kart: KartState, path: TrackPath, s: number, opts: Aut
     const driftLimit = radius > TUNING.driftRadiusIn * 1.1 ? TUNING.maxSpeed * (radius < 40 ? 1.02 : 1.25) : 0;
     return Math.max(grip, driftLimit) * pace;
   };
-  const allowed = Math.min(laneSpeed, speedAllowedAhead(path, line, cornerCut, s, horizon, limitFor));
+  const allowed = Math.min(laneSpeed, speedAllowedAhead(path, line, cornerCut, s, horizon, limitFor, lateBrake));
   let thr = throttle;
   let brake = 0;
   if (v > allowed + 1.5) {

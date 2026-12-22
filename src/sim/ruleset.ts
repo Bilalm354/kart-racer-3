@@ -1,9 +1,9 @@
 import { atan2, cos, sin } from '../core/detMath.js';
 import { hashString, ITEM_RULES } from './items.js';
 import { forwardSpeed, TUNING, type KartInput } from './kartPhysics.js';
-import { RACE_CHECKPOINTS, RaceSim, UNSTICK, GLANCE } from './raceSim.js';
+import { RACE_CHECKPOINTS, RaceSim, UNSTICK, GLANCE, EASY_PACK, HABITS } from './raceSim.js';
 import { RAMPAGE_LAPS, REPLAY_VERSION } from './replay.js';
-import { DIFFICULTIES, rivalSpecs } from './rivals.js';
+import { cpuRace, DIFFICULTIES, rivalSpecs } from './rivals.js';
 import { EASY_RULES } from './easy.js';
 import { RAMPAGE, rampageRivals } from './rampage.js';
 import { huntInput } from './rampageHunter.js';
@@ -82,20 +82,20 @@ function probe(def: TrackDef): string {
  * Time Trial and online laps, which never meet an AI, keep showing.
  */
 export function aiRulesetId(def: TrackDef): string {
-  const specs = DIFFICULTIES.map((d) => rivalSpecs(d, [1, 2, 3]));
+  const specs = DIFFICULTIES.map((d) => rivalSpecs(d));
   const probes = DIFFICULTIES.map((d) => aiProbe(def, d));
-  return (hashString(`${rulesetId(def)}|${JSON.stringify(specs)}|${JSON.stringify(EASY_RULES)}|${probes.join('/')}`) >>> 0).toString(16).padStart(8, '0');
+  return (hashString(`${rulesetId(def)}|${JSON.stringify(specs)}|${JSON.stringify({ EASY_RULES, EASY_PACK, HABITS })}|${probes.join('/')}`) >>> 0).toString(16).padStart(8, '0');
 }
 
 /** The bots race for 25 s while a scripted player crawls along; where they end up. */
 function aiProbe(def: TrackDef, difficulty: (typeof DIFFICULTIES)[number]): string {
   const path = new TrackPath(def);
-  const sim = new RaceSim(path, computeWalls(path), placePads(path), [{ name: 'probe', color: 0, ai: null }, ...rivalSpecs(difficulty, [1, 2, 3])], {
+  const { specs, rules } = cpuRace({ name: 'probe', color: 0, ai: null }, difficulty);
+  const sim = new RaceSim(path, computeWalls(path), placePads(path), specs, {
     laps: def.laps,
     checkpoints: RACE_CHECKPOINTS,
     countdown: 1,
-    rubberBand: difficulty === 'easy',
-    easy: difficulty === 'easy',
+    ...rules,
   });
   const dt = 1 / 60;
   for (let i = 0; i < 60 * 26; i++) sim.step(dt, { throttle: i % 120 < 60 ? 1 : 0, brake: 0, steer: 0, drift: false });

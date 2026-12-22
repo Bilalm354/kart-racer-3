@@ -1,5 +1,5 @@
 import { RaceSim, RACE_CHECKPOINTS, type RacerSpec } from '../src/sim/raceSim';
-import { rivalSpecs, type Difficulty } from '../src/sim/rivals';
+import { cpuRace, type Difficulty } from '../src/sim/rivals';
 import { quantizeInput, RACE_COUNTDOWN_S, RAMPAGE_LAPS, ReplayRecorder, type Replay } from '../src/sim/replay';
 import { RAMPAGE, rampageRivals } from '../src/sim/rampage';
 import { huntInput } from '../src/sim/rampageHunter';
@@ -23,14 +23,14 @@ export function recordTimeTrial(
   rivals?: Difficulty,
 ): { replay: Replay; lapTimes: number[] } {
   const path = new TrackPath(def);
-  const specs: RacerSpec[] = [{ name: 'me', color: 0, ai: null }];
-  if (rivals) specs.push(...rivalSpecs(rivals, [1, 2, 3]));
+  const me: RacerSpec = { name: 'me', color: 0, ai: null };
+  const cpu = rivals ? cpuRace(me, rivals) : null;
+  const specs = cpu?.specs ?? [me];
   const sim = new RaceSim(path, computeWalls(path), placePads(path), specs, {
     laps,
     checkpoints: RACE_CHECKPOINTS,
     countdown: RACE_COUNTDOWN_S,
-    rubberBand: rivals === 'easy',
-    easy: rivals === 'easy',
+    ...cpu?.rules,
   });
   const you = sim.racers[0]!;
   const rec = new ReplayRecorder(def.id, rulesWith(def.id)[def.id]!.ruleset);

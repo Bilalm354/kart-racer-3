@@ -389,6 +389,15 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 /* Quick race's last step: three difficulty cards, tap selects, Play starts */
 .setup-diff { display: flex; flex-direction: column; gap: 14px; width: min(380px, 100%); margin: 14px auto 0; }
 .setup-diff .mode-card { width: 100%; }
+/* four levels: closer together on a small phone, two by two on a phone on its side (clear of the Kart chip) */
+@media (max-height: 620px) and (orientation: portrait) {
+  .setup-diff { gap: 8px; margin-top: 4px; }
+  #setup .setup-diff > button { padding-block: 5px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .setup-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: min(560px, 100%); margin-top: 48px; }
+  #setup .setup-diff > button > span { display: block; }
+}
 .setup-diff .mode-card[aria-checked='true'] { background: var(--sun); box-shadow: 0 0 0 3px var(--ink), 0 5px 0 #d69e00, 0 10px 20px rgba(0, 0, 0, 0.15); }
 .setup-diff .mode-card[aria-checked='true'] span { color: var(--ink); }
 .setup-board .pb { text-shadow: none; margin: 0 0 4px; }

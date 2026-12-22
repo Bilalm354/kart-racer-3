@@ -13,7 +13,9 @@ Two releases: **A. racing** (levels, habits, 8 karts, all at once so levels are 
 - The lab "expert" wins everything on Medium, and finishes 2nd by 0-1 s on Hard. The owner beats Hard, so they are quicker than the lab expert: don't tune Expert to that bot alone.
 - The lab "novice" wins every Easy race. That bot is steadier than a real casual, so it doesn't prove Easy is easy enough.
 
-## A. Racing release
+## A. Racing release (built)
+
+Built 22 Dec 2026. How it works: AGENTS.md, "CPU races". Lab results (`race-lab.ts`): the `casual` bot wins 96% on Easy, by about 2 s; the careful `expert` bot wins ~94% on Medium and next to nothing on Hard; the `owner` bot (tuned to the owner's best board times) wins ~78% on Hard and ~25% on Expert. Rivals: Rosa drifter, Bolt late braker, Juno wide, Moss inside blocker, Tank bumper, Fizz boost hoarder, Pip rocket. No database change was needed (the level isn't stored). To retune: `LEVELS` and each rival's `speed` in `sim/rivals.ts`, then regenerate `trackRules.ts`.
 
 Decided:
 
@@ -47,7 +49,7 @@ Build order (one PR):
 6. Tune with `race-lab.ts` (add a faster "owner" bot and a sloppy "casual" bot, print win rates), then ask the owner to play Expert before merging. The 1 in 4 target can only be confirmed by them.
 7. Phones: 7 full `KartModel`s may be too many draw calls. Measure, and use `render/crowdKarts.ts` if needed. Check HUD gaps, both maps, results rows and the 8-row GP table on small screens.
 8. Tests: each habit measurable (e.g. the wide one's average line), Expert beats the lab expert more often than not, casual bot wins Easy, no pile-up at the first corner, 8 karts always finish. Update `tests/raceSim.test.ts` on purpose, since Hard changes.
-9. Regenerate `trackRules.ts`. **Only bot-race rows should retire**: if a track ruleset changes, handling was touched by mistake. Re-simulating a post now runs 8 karts: check the server time.
+9. Regenerate `trackRules.ts`. **Only bot-race rows should retire**: if a track ruleset changes, handling was touched by mistake. Carry the retired rows over as estimates if that rule still applies (AGENTS.md, "Carry old scores over as estimates"). Re-simulating a post now runs 8 karts: check the server time.
 
 ## B. Driving school
 

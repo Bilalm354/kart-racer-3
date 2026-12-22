@@ -1,7 +1,7 @@
 import { GhostRecorder, type GhostLap } from './ghost.js';
 import type { KartInput } from './kartPhysics.js';
 import { RACE_CHECKPOINTS, RaceSim, type RacerSpec } from './raceSim.js';
-import { rivalSpecs, type Difficulty } from './rivals.js';
+import { cpuRace, type Difficulty } from './rivals.js';
 import { rampageRivals } from './rampage.js';
 import { placePads } from '../track/pads.js';
 import { TrackPath } from '../track/trackPath.js';
@@ -150,16 +150,17 @@ export function runReplay(
   opts: RunReplayOptions = {},
 ): { finished: boolean; lapTimes: number[]; totalMs: number; steps: number; ghost?: GhostLap; score?: number } {
   const path = new TrackPath(def);
-  const specs: RacerSpec[] = [{ name: 'replay', color: 0, ai: null, gridSlot: opts.grid?.slot }];
+  const you0: RacerSpec = { name: 'replay', color: 0, ai: null, gridSlot: opts.grid?.slot };
   // the same rivals game.ts puts on the grid; colours and names don't touch the sim
-  if (opts.rivals) specs.push(...rivalSpecs(opts.rivals, [1, 2, 3]));
+  const cpu = opts.rivals ? cpuRace(you0, opts.rivals) : null;
+  const specs = cpu?.specs ?? [you0];
   if (opts.rampage) specs.push(...rampageRivals([1, 2, 3]));
   const sim = new RaceSim(path, computeWalls(path), placePads(path), specs, {
     laps: opts.rampage ? RAMPAGE_LAPS : opts.laps ?? def.laps,
     rampage: opts.rampage,
     gridSize: opts.grid?.size,
-    rubberBand: opts.rivals === 'easy',
-    easy: opts.rivals === 'easy' || !!opts.easy,
+    ...cpu?.rules,
+    easy: cpu?.rules.easy || !!opts.easy,
     checkpoints: RACE_CHECKPOINTS,
     countdown,
   });

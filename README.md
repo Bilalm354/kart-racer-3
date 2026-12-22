@@ -2,7 +2,7 @@
 
 **▶ Play: [kart-racer-3.vercel.app](https://kart-racer-3.vercel.app)** (phone or desktop, nothing to install)
 
-A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat three CPU rivals, or chase your own ghost in Time Trial. A **new track is generated every day** with its own leaderboard, and you can **race friends live** (2 to 4 players, by link or code) or challenge them to beat your time. Every race is 3 laps (the daily is 1), and its total goes on the global leaderboard by itself, tagged Time Trial, CPU or Online. Paint your kart in the Garage, or mess about in the Paddock, a playground with ramps, a pond jump and mini games.
+A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat seven CPU rivals, or chase your own ghost in Time Trial. A **new track is generated every day** with its own leaderboard, and you can **race friends live** (2 to 4 players, by link or code) or challenge them to beat your time. Every race is 3 laps (the daily is 1), and its total goes on the global leaderboard by itself, tagged Time Trial, CPU or Online. Paint your kart in the Garage, or mess about in the Paddock, a playground with ramps, a pond jump and mini games.
 
 <p align="center">
   <img src="docs/gameplay.webp" alt="A race on a phone: a pink double boost, then drifting through the corners past rivals on a snowy mountain track" width="320">
@@ -62,7 +62,7 @@ For that to work, a race recorded on an iPhone has to replay the same in Node, t
 - the mini map on the track picker;
 - the server's minimum plausible lap time.
 
-**AI rivals on the same physics as you.** Each rival runs a pure-pursuit autopilot along the racing line. It plans braking from the curvature ahead and decides when to drift and when to release. Rivals have their own line (one cuts corners, one runs wide), wander and pace. Difficulty is a small table of speed, pace, drift skill and rocket-start odds (`sim/rivals.ts`), and light rubber-banding applies only on Easy.
+**AI rivals on the same physics as you.** Each rival runs a pure-pursuit autopilot along the racing line. It plans braking from the curvature ahead and decides when to drift and when to release. Each of the seven has one habit you can learn (one slides through everything, one brakes late, one moves across to defend, one leans on you, one saves three boosts for a late X3). Difficulty is a small table of speed, pace, drift skill, contact and rocket-start odds (`sim/rivals.ts`), tuned by racing stand-in players headlessly (`scripts/race-lab.ts`). On Easy, and only there, the pack waits for you.
 
 **Tests that encode game feel.** 109 unit tests, many of which are design rules rather than code checks:
 
@@ -72,7 +72,8 @@ For that to work, a race recorded on an iPhone has to replay the same in Node, t
 | A driver who drifts well beats one who never drifts | `tests/track.test.ts` |
 | Grip steering at top speed is too wide for a hairpin, so you must drift or brake | `tests/kartPhysics.test.ts` |
 | Acceleration eases in, boosts ramp in and taper out, and the drift circle feels the same at any speed | `tests/kartPhysics.test.ts` |
-| Easy is beatable by a sloppy driver; Hard beats anyone who doesn't drift; an expert with a rocket start is within 2% of the Hard winner | `tests/raceSim.test.ts` |
+| A sloppy first-timer usually wins on Easy; Hard beats anyone who doesn't drift; Expert beats a careful drifter but stays within reach of a very quick one | `tests/raceLevels.test.ts` |
+| Every rival's habit is measurable, not just described | `tests/rivals.test.ts` |
 | Mashing the start doesn't help | `tests/startBoost.test.ts` |
 | The server rejects impossible laps, bad names and floods | `tests/scores.test.ts` |
 | A submitted replay must reproduce its lap times exactly, or it's rejected | `tests/replay.test.ts`, `tests/scores.test.ts` |
