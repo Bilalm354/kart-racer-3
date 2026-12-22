@@ -36,22 +36,29 @@ const RULES = {
   corners: [5, 7],
   /** the start straight: room for the rocket start and the pads */
   start: [55, 80],
-  /** the longest any other straight may be */
-  across: [30, 60],
+  /** the shortest and longest any other straight may be */
+  across: [28, 60],
   length: [850, 1150],
   /** start line and pads, metres into the start straight */
   startLine: 30,
   padsAfter: 22,
 } as const;
 
-/** pacing: a turn this tight (radius, m) is a "tight corner" */
-const TIGHT_RADIUS = 40;
-/** pacing: a straight this long resets a run of tight corners; one follows every hairpin */
-const BREATHER = 30;
-/** pacing: at most this many tight corners in a row without a breather */
-const MAX_TIGHT_RUN = 2;
-/** a corner tighter than this (radius, m) is a hairpin; a daily has one or two */
-const HAIRPIN_RADIUS = 25;
+/** a turn tighter than this (radius, m) is one you have to drift to keep your speed: wider ones can be steered flat out, even on a boost */
+const DRIFT_RADIUS = 45;
+/** a turn tighter than this (radius, m) that comes most of the way round is a hairpin; a daily has one or two */
+const HAIRPIN_RADIUS = 33;
+const HAIRPIN_TURN = 150;
+/** the tightest turn the generator makes (radius, m): one that a player who never drifts or brakes gets round without a barrier. Older saved days go down to 17.5 */
+export const TIGHTEST = 30;
+/**
+ * Straight road (m) after a corner, so letting go of the drift fires the boost
+ * down the road, not into a barrier: every corner has some, a drifted one
+ * more and a hairpin the most.
+ */
+const ROOM = RULES.across[0];
+const BOOST_ROOM = 36;
+const HAIRPIN_ROOM = 44;
 /** two bits of road further apart along the lap than this must be this far apart in space */
 const SELF_GAP_ALONG = 80;
 const SELF_GAP = WIDTH + 2 * VERGE + 1;
@@ -65,23 +72,22 @@ interface CornerDef {
 
 /** Corners inspired by famous ones (radii scaled to karts). */
 const CORNERS: CornerDef[] = [
-  { name: 'Loews-style hairpin', hairpin: true, pieces: [{ turn: 180, r: 17.5 }] },
-  { name: 'La Source-style hairpin', hairpin: true, pieces: [{ turn: 165, r: 19 }] },
-  { name: 'Maggotts-style esses', pieces: [{ turn: 40, r: 70 }, { straight: 12 }, { turn: -40, r: 70 }, { straight: 12 }, { turn: 40, r: 70 }] },
-  { name: 'Eau Rouge-style flick', pieces: [{ turn: -25, r: 60 }, { turn: 55, r: 55 }, { turn: -20, r: 70 }] },
+  { name: 'Loews-style hairpin', hairpin: true, pieces: [{ turn: 180, r: 30 }] },
+  { name: 'La Source-style hairpin', hairpin: true, pieces: [{ turn: 165, r: 31 }] },
+  { name: 'Maggotts-style esses', pieces: [{ turn: 40, r: 70 }, { straight: ROOM }, { turn: -40, r: 70 }, { straight: ROOM }, { turn: 40, r: 70 }] },
+  { name: 'Eau Rouge-style flick', pieces: [{ turn: -25, r: 60 }, { straight: ROOM }, { turn: 60, r: 55 }] },
   { name: 'Parabolica-style sweeper', pieces: [{ turn: 70, r: 42 }, { turn: 60, r: 75 }] },
   { name: 'Copse-style fast corner', pieces: [{ turn: 85, r: 65 }] },
-  { name: 'Spoon-style double apex', pieces: [{ turn: 50, r: 34 }, { straight: 14 }, { turn: 70, r: 40 }] },
+  { name: 'Spoon-style double apex', pieces: [{ turn: 50, r: 34 }, { turn: 70, r: 40 }] },
   { name: '130R-style kink', pieces: [{ turn: 35, r: 110 }] },
   { name: 'Turn 8-style long corner', pieces: [{ turn: 55, r: 55 }, { turn: 45, r: 62 }, { turn: 50, r: 55 }] },
-  { name: 'Senna S-style', pieces: [{ turn: 50, r: 30 }, { straight: 8 }, { turn: -50, r: 30 }] },
-  { name: 'Stowe-style corner', pieces: [{ turn: 80, r: 45 }] },
+  { name: 'Senna S-style', pieces: [{ turn: 70, r: 35 }, { straight: BOOST_ROOM }, { turn: -70, r: 35 }] },
+  { name: 'Stowe-style corner', pieces: [{ turn: 80, r: 42 }] },
   { name: 'Lesmo-style corner', pieces: [{ turn: 90, r: 36 }] },
-  { name: 'Becketts-style chicane', pieces: [{ turn: -40, r: 40 }, { straight: 6 }, { turn: 70, r: 38 }] },
-  { name: 'Bus Stop-style chicane', pieces: [{ turn: -55, r: 28 }, { straight: 5 }, { turn: 55, r: 28 }] },
-  { name: 'Corkscrew-style S', pieces: [{ turn: 60, r: 30 }, { straight: 4 }, { turn: -75, r: 28 }] },
-  { name: 'Variante-style chicane', pieces: [{ turn: -45, r: 32 }, { straight: 4 }, { turn: 80, r: 30 }, { straight: 4 }, { turn: -35, r: 40 }] },
-  { name: 'Adelaide-style hairpin', hairpin: true, pieces: [{ turn: 160, r: 18 }] },
+  { name: 'Becketts-style chicane', pieces: [{ turn: -40, r: 55 }, { straight: ROOM }, { turn: 80, r: 38 }] },
+  { name: 'Bus Stop-style chicane', pieces: [{ turn: -75, r: 35 }, { straight: BOOST_ROOM }, { turn: 75, r: 35 }] },
+  { name: 'Corkscrew-style S', pieces: [{ turn: 60, r: 36 }, { straight: BOOST_ROOM }, { turn: -80, r: 35 }] },
+  { name: 'Adelaide-style hairpin', hairpin: true, pieces: [{ turn: 160, r: 30 }] },
 ];
 
 /** Every daily theme, picked from its own hash of the date (the layout RNG is untouched) */
@@ -245,21 +251,16 @@ function attempt(seed: number): Layout | null {
     turned += against * t;
     corners.push({ name: c.name, piece: layout.length });
     layout.push(...c.pieces.map((p) => mirror(p, dir * against)));
-    layout.push({ straight: between(12, 45) });
+    layout.push({ straight: between(ROOM, 50) });
   }
   // the last corner turns whatever is left to come round to the start heading
   const rest = (dir * 2 * Math.PI - walk(layout).h) * (180 / Math.PI);
   if (rest * dir < 20 || rest * dir > 200) return null;
   layout.push({ turn: rest, r: between(38, 55) });
-  // lengthen the straight after a hairpin, and between two corners that both have tight turns
-  // corner i spans pieces [starts[i], starts[i + 1] - 1); the closing turn is the last "corner"
-  const starts = [...corners.map((c) => c.piece), layout.length - 1, layout.length];
-  const tight = (i: number) => layout.slice(starts[i], starts[i + 1]).some((p) => 'turn' in p && p.r < TIGHT_RADIUS);
-  corners.forEach((c, i) => {
-    if (!CORNERS.find((d) => d.name === c.name)!.hairpin && !(tight(i) && tight(i + 1))) return;
-    const gap = starts[i + 1]! - 1;
-    const { straight } = layout[gap] as { straight: number };
-    layout[gap] = { straight: Math.min(straight + BREATHER - 12, RULES.across[1]) };
+  // room for the boost after every corner you drift
+  layout.forEach((p, i) => {
+    const need = 'straight' in p && i > 0 ? roomAfter(layout[i - 1]!) : 0;
+    if ('straight' in p && p.straight < need) layout[i] = { straight: need };
   });
   return close({ layout, corners }, between);
 }
@@ -273,7 +274,7 @@ function close({ layout, corners }: Layout, between: (lo: number, hi: number) =>
   layout[0] = { straight: between(RULES.start[0], RULES.start[1]) };
   const { x, z, headings } = walk(layout);
   const straights = layout.flatMap((p, i) => ('straight' in p ? [i] : []));
-  const fits = (i: number, len: number) => (i === 0 ? len >= RULES.start[0] && len <= RULES.start[1] : len >= 12 && len <= RULES.across[1]);
+  const fits = (i: number, len: number) => (i === 0 ? len >= RULES.start[0] && len <= RULES.start[1] : len >= roomAfter(layout[i - 1]!) && len <= RULES.across[1]);
   let best: { i: number; j: number; li: number; lj: number } | null = null;
   for (const i of straights) {
     for (const j of straights) {
@@ -298,29 +299,25 @@ function close({ layout, corners }: Layout, between: (lo: number, hi: number) =>
   return { layout, corners };
 }
 
+const isHairpin = (p: TrackPiece) => 'turn' in p && p.r < HAIRPIN_RADIUS && Math.abs(p.turn) >= HAIRPIN_TURN;
+
+/** Straight road a piece needs after it, m. */
+export const roomAfter = (p: TrackPiece) => ('straight' in p ? 0 : isHairpin(p) ? HAIRPIN_ROOM : p.r < DRIFT_RADIUS ? BOOST_ROOM : ROOM);
+
 /**
- * Pacing, round the whole loop: every hairpin is followed by a straight of
- * at least BREATHER m, and no more than MAX_TIGHT_RUN tight turns come in a row
- * without one. (A hairpin into a chicane into another tight corner was too much.)
+ * Pacing, round the whole loop: no turn tighter than TIGHTEST, and every corner
+ * opens onto a straight long enough for a drift's boost. A turn that
+ * carries on the same way is one corner: the room comes after the last of it.
  */
 export function pacingProblem(layout: TrackPiece[]): string | null {
   const n = layout.length;
-  // twice round, judging only the second lap, so a run over the start line counts
-  let run = 0;
-  let straight = 0;
-  let afterHairpin = false;
-  for (let k = 0; k <= 2 * n; k++) {
-    const p = layout[k % n]!;
-    const judged = k >= n;
-    if ('straight' in p) {
-      straight += p.straight;
-      continue;
-    }
-    if (straight >= BREATHER) run = 0;
-    else if (afterHairpin && judged) return 'no straight after a hairpin';
-    straight = 0;
-    afterHairpin = p.r < HAIRPIN_RADIUS;
-    if (p.r < TIGHT_RADIUS && ++run > MAX_TIGHT_RUN && judged) return 'too many tight corners in a row';
+  for (let i = 0; i < n; i++) {
+    const p = layout[i]!;
+    if ('straight' in p) continue;
+    if (p.r < TIGHTEST) return 'too tight';
+    const next = layout[(i + 1) % n]!;
+    if ('turn' in next && next.turn * p.turn > 0) continue;
+    if ('turn' in next || next.straight < roomAfter(p) - 1e-6) return 'no room for the boost';
   }
   return null;
 }
@@ -329,11 +326,7 @@ export function pacingProblem(layout: TrackPiece[]): string | null {
 export function dailyProblem(def: TrackDef, path = new TrackPath(def)): string | null {
   const minRadius = Math.min(...path.samples.map((p) => 1 / Math.max(1e-6, Math.abs(p.curvature))));
   if (minRadius <= def.width / 2 + def.verge) return 'too tight';
-  const tight = path.samples.map((p) => Math.abs(p.curvature) > 1 / HAIRPIN_RADIUS);
-  let hairpins = 0;
-  tight.forEach((t, i) => {
-    if (t && !tight[(i - 1 + tight.length) % tight.length]) hairpins++;
-  });
+  const hairpins = (def.layout ?? []).filter(isHairpin).length;
   if (hairpins < 1 || hairpins > 2) return 'not one or two hairpins';
   // the road never comes near another part of itself
   const n = path.samples.length;
@@ -359,7 +352,7 @@ export function dailyProblem(def: TrackDef, path = new TrackPath(def)): string |
 }
 
 /** drifting well must beat never drifting by at least this share of the lap */
-const DRIFT_PAYS = 0.01;
+const DRIFT_PAYS = 0.02;
 
 /** An autopilot lap (as tests/track.test.ts drives one): its time and how far off the centre line it went. */
 export function autopilotLap(path: TrackPath, drift: boolean): { ms: number | null; maxLateral: number } {

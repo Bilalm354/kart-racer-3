@@ -35,6 +35,8 @@ export interface Drill {
   /** standing starts to do (Rocket start) */
   rounds?: number;
   countdown: number;
+  /** bumped when a drill's piece of track changes so much that old scores don't compare: they start over */
+  rev?: number;
 }
 
 const LAP = new TrackPath(SCHOOL, 3).length;
@@ -57,11 +59,11 @@ export const DRILLS: readonly Drill[] = [
   },
   {
     id: 'flick', name: 'Flick', goal: 'Drift left, then straight into a drift right.',
-    measure: 'gap', limits: [1, 0.35, 0.18], from: e1[0] - 62, to: e2[1] + 6, countdown: COUNTDOWN,
+    measure: 'gap', limits: [1, 0.35, 0.18], from: e1[0] - 62, to: e2[1] + 6, countdown: COUNTDOWN, rev: 2,
   },
   {
     id: 's-bends', name: 'S\u2011bends', goal: 'Four bends, four drifts, as fast as you can.',
-    measure: 'time', limits: [12, 7.6, 6.8], from: e1[0] - 62, to: P.esses[3][1] + 20, countdown: COUNTDOWN,
+    measure: 'time', limits: [12, 7.6, 6.8], from: e1[0] - 62, to: P.esses[3][1] + 20, countdown: COUNTDOWN, rev: 2,
   },
   {
     id: 'rocket', name: 'Rocket start', goal: 'Three starts. Hit BOOST right on GO!',
@@ -75,13 +77,13 @@ export const DRILLS: readonly Drill[] = [
   },
   {
     id: 'box-run', name: 'Box run', goal: 'Grab three boxes, then fire an X3 on the long straight.',
-    measure: 'time', limits: [22, 15, 13.2], from: e1[0] - 40, to: P.straight[1], countdown: COUNTDOWN,
+    measure: 'time', limits: [23, 16, 13.8], from: e1[0] - 40, to: P.straight[1], countdown: COUNTDOWN, rev: 2,
     // a pair after each bend: enough for a miss
     boxes: [e1[1] + 4, e2[1] + 4, e3[1] + 4, P.sweep[0] - 14].flatMap((s) => [[s, -2], [s, 2.5]] as const),
   },
   {
     id: 'final', name: 'Final', goal: 'One whole lap. Use everything.',
-    measure: 'time', limits: [45, 31, 24.5], from: LINE, to: LINE + LAP, countdown: COUNTDOWN,
+    measure: 'time', limits: [48, 34, 27.5], from: LINE, to: LINE + LAP, countdown: COUNTDOWN, rev: 2,
     boxes: [[P.wide[0] - 25, 3], [P.wide[1] + 25, 4], [P.tight[0] - 22, -4], [P.tight[1] + 35, -3], [P.tight[1] + 65, 3], [P.sweep[0] - 12, -3], [P.straight[0] + 90, -4], [P.straight[0] + 105, 0], [P.straight[0] + 120, 4]],
   },
 ];
@@ -135,6 +137,8 @@ export type Cue = 'drift-left' | 'drift-right' | 'hold' | 'release' | 'x2' | 'x3
 
 /** A drift this short (s) is a tap on the button, not a drift. */
 const REAL_DRIFT = 0.3;
+/** S-bends: a quick, tidy one between two bends counts too */
+const SHORT_DRIFT = 0.12;
 /** First drift: one drift has to cover this much of the bend (%) */
 const WHOLE_BEND = 70;
 /** seconds shown after each rocket start before the next */
@@ -163,12 +167,15 @@ export class DrillRun {
   private x2 = false;
   private x3 = false;
   private bumped = false;
-  private readonly offs: number[] = [];
+  /** Rocket start: each press so far, s from GO (negative = early, null = too late or none) */
+  readonly presses: (number | null)[] = [];
+  private readonly realDrift: number;
   private rest = -1;
 
   constructor(readonly drill: Drill, private readonly path: TrackPath) {
     this.lastS = path.wrap(drill.from);
     this.travelled = 0;
+    this.realDrift = drill.id === 's-bends' ? SHORT_DRIFT : REAL_DRIFT;
   }
 
   /** metres along the lap, not wrapped: comparable with `drill.from` / `to` and SCHOOL_PARTS */
@@ -220,8 +227,7 @@ export class DrillRun {
         if (e.level === 3 && (this.drill.id !== 'box-run' || this.at >= P.straight[0] - 12)) this.x3 = true;
       }
       if (e.kind === 'start' && this.drill.rounds) {
-        const press = p.start.pressedAt;
-        this.offs.push(press === null || e.e.grade === 'none' ? MISSED_START : Math.min(MISSED_START, Math.abs(press)));
+        this.presses.push(e.e.grade === 'none' ? null : p.start.pressedAt);
         this.rest = ROUND_REST;
       }
       if (e.kind === 'kart') this.onKart(e.e, t);
@@ -234,7 +240,7 @@ export class DrillRun {
         const covered = Math.min(b, this.at) - Math.max(a, this.driftFrom);
         this.cover = Math.max(this.cover, Math.min(100, Math.round((100 * covered) / (b - a))));
       }
-      if (this.driftTime >= REAL_DRIFT && this.driftDir !== this.lastDir) {
+      if (this.driftTime >= this.realDrift && this.driftDir !== this.lastDir) {
         if (this.lastDir !== 0) this.flick = Math.min(this.flick, t - this.driftTime - this.endedAt);
         // it only counts once it's a real one
         this.lastDir = this.driftDir;
@@ -243,8 +249,8 @@ export class DrillRun {
     }
     if (this.rest > 0) {
       this.rest = Math.max(0, this.rest - dt);
-      if (this.rest === 0 && this.offs.length >= (this.drill.rounds ?? 1)) {
-        const avg = this.offs.reduce((a, b) => a + b, 0) / this.offs.length;
+      if (this.rest === 0 && this.presses.length >= (this.drill.rounds ?? 1)) {
+        const avg = this.presses.reduce((a: number, t) => a + (t === null ? MISSED_START : Math.min(MISSED_START, Math.abs(t))), 0) / this.presses.length;
         this.end(Math.round(avg * 100) / 100);
       }
       return;
@@ -267,7 +273,7 @@ export class DrillRun {
       this.driftTime = 0;
       this.driftFrom = this.at;
     } else if (e.type === 'drift-end') {
-      if (this.driftTime >= REAL_DRIFT) this.endedAt = t;
+      if (this.driftTime >= this.realDrift) this.endedAt = t;
       this.driftDir = 0;
     }
   }

@@ -80,7 +80,7 @@ export function demoInput(sim: RaceSim, run: DrillRun): KartInput {
   const p = sim.player!;
   const id = run.drill.id;
   const boxes = id === 'combo' || id === 'box-run' || id === 'final';
-  const input: KartInput = { ...sim.driveLike(p, { ...HABITS, itemSkill: boxes ? 1 : 0 }), item: false };
+  const input: KartInput = { ...sim.driveLike(p, { ...HABITS, ...(id === 's-bends' ? { pace: 1.05 } : {}), itemSkill: boxes ? 1 : 0 }), item: false };
   const drift = driftHere(sim, run);
   if (drift !== null) {
     input.drift = drift !== 0;
