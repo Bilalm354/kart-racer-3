@@ -47,7 +47,7 @@ Build order (one PR):
 6. Tune with `race-lab.ts` (add a faster "owner" bot and a sloppy "casual" bot, print win rates), then ask the owner to play Expert before merging. The 1 in 4 target can only be confirmed by them.
 7. Phones: 7 full `KartModel`s may be too many draw calls. Measure, and use `render/crowdKarts.ts` if needed. Check HUD gaps, both maps, results rows and the 8-row GP table on small screens.
 8. Tests: each habit measurable (e.g. the wide one's average line), Expert beats the lab expert more often than not, casual bot wins Easy, no pile-up at the first corner, 8 karts always finish. Update `tests/raceSim.test.ts` on purpose, since Hard changes.
-9. Regenerate `trackRules.ts`. **Only bot-race rows should retire**: if a track ruleset changes, handling was touched by mistake. Re-simulating a post now runs 8 karts: check the server time.
+9. Regenerate `trackRules.ts`. **Only bot-race rows should retire**: if a track ruleset changes, handling was touched by mistake. Carry the retired rows over as estimates if that rule still applies (AGENTS.md, "Carry old scores over as estimates"). Re-simulating a post now runs 8 karts: check the server time.
 
 ## B. Driving school
 
