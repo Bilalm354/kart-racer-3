@@ -10,6 +10,7 @@ import { LIVE_GP_POINTS, LIVE_LAPS, LIVE_PLAYERS, liveRuleset, roomSpeed, type L
 import { cleanName } from '../shared/scoreRules';
 import { TRACK_RULES } from '../shared/trackRules';
 import { verifyReplay } from '../shared/verifyReplay';
+import { CreatorClient, type PingResult } from '../services/creator';
 import { LIVE_ERRORS, LiveClient, type LiveStatus, type RivalReplay, type RoomView } from '../services/live';
 import type { LivePose } from '../shared/liveProtocol';
 import { RACE_COUNTDOWN_S } from '../sim/replay';
@@ -72,6 +73,9 @@ export interface LiveHost {
   practising(): string | null;
 }
 
+/** the online home's cards: start a room, join one, or start one and ping the game's creator */
+type HomeMode = 'create' | 'join' | 'creator';
+
 /** What we know of the rival's finish. */
 export interface RivalResult {
   /** time they reported, or the one their replay proved */
@@ -89,6 +93,11 @@ export class LiveFlow {
   private lastCode = '';
   /** set while a visitor waits for the game's creator to answer a ping */
   private creatorName: string | null = null;
+  /** the lobby's status line while they haven't joined yet */
+  private creatorNote = '';
+  /** "Play Bilal": ping the creator with this room's link once the room exists */
+  private pingCreator = false;
+  private readonly creatorClient = new CreatorClient();
   /** joining a typed or linked code: what to do if no live race has it */
   private onMissing: ((code: string) => void) | null = null;
   /** each rival's finish, by seat */
@@ -118,7 +127,7 @@ export class LiveFlow {
     wireRadioGroup(speed);
     const modes = $('#live .live-modes');
     modes.querySelectorAll<HTMLElement>('[data-live-mode]').forEach((b) =>
-      b.addEventListener('click', () => this.setHomeMode(b.dataset.liveMode === 'join' ? 'join' : 'create')));
+      b.addEventListener('click', () => this.setHomeMode(b.dataset.liveMode as HomeMode)));
     wireRadioGroup(modes);
     $('#live-join').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -167,22 +176,22 @@ export class LiveFlow {
     if (mode === 'join') $('#live-code').focus();
   }
 
-  private homeMode: 'create' | 'join' = 'create';
+  private homeMode: HomeMode = 'create';
 
-  private setHomeMode(mode: 'create' | 'join') {
+  private setHomeMode(mode: HomeMode) {
     this.homeMode = mode;
     document.querySelectorAll<HTMLElement>('#live [data-live-mode]').forEach((b) =>
       b.setAttribute('aria-checked', String(b.dataset.liveMode === mode)));
     syncRovingTabindex($('#live .live-modes'));
     $('#live-join').classList.toggle('hidden', mode !== 'join');
-    $('#live-go').textContent = mode === 'join' ? 'Join race' : 'Create race';
+    $('#live-go').textContent = mode === 'join' ? 'Join race' : mode === 'creator' ? 'Ping Bilal' : 'Create race';
     this.status('');
   }
 
   /** the home screen's main button */
   go() {
     if (this.homeMode === 'join') this.joinTyped();
-    else this.create();
+    else this.create(this.homeMode === 'creator');
   }
 
   private joinTyped() {
@@ -316,6 +325,8 @@ export class LiveFlow {
   /** After "Challenge <creator>": a live room the owner can join from the ping, for 10 minutes. */
   waitForCreator(code: string, trackId: string, creatorName: string) {
     this.creatorName = creatorName;
+    this.creatorNote = `Waiting for ${creatorName} to join live (up to 10 minutes). Your challenge is saved either way.`;
+    this.pingCreator = false;
     this.creating = 0;
     this.onMissing = null;
     this.showView('lobby');
@@ -332,17 +343,45 @@ export class LiveFlow {
     return this.host.tracks.map((t) => this.course(t.id));
   }
 
-  /** A new room on the track last raced; the track (or a Grand Prix) is picked in the room. */
-  create() {
+  /**
+   * A new room on the track last raced; the track (or a Grand Prix) is picked
+   * in the room. `creator`: "Play Bilal", which pings the game's creator with
+   * the room's link and comes with its track picked (it can still be changed).
+   */
+  create(creator = false) {
     this.creatorName = null;
+    this.pingCreator = false;
     const name = this.takeName();
     if (!name) return;
+    this.pingCreator = creator;
     this.creating++;
     this.onMissing = null;
     // (a daily isn't raced online: start from the first track)
     const cur = this.host.currentTrackId();
     const first = this.host.tracks.some((t) => t.id === cur) ? cur : this.host.tracks[0]!.id;
-    this.connect(randomCode(), name, { trackId: first, ruleset: rulesetOf(first) });
+    this.connect(randomCode(), name, { trackId: first, ruleset: rulesetOf(first), creator });
+  }
+
+  /** The room is up: ping the creator with its link, and say in the lobby how that went. */
+  private async sendCreatorPing(v: RoomView) {
+    const client = this.client;
+    this.creatorName = 'Bilal';
+    this.creatorNote = 'Pinging Bilal…';
+    let ping: PingResult = 'failed';
+    try {
+      const r = await this.creatorClient.invite(v.trackId, v.code, v.slots[v.you]?.name ?? this.host.name());
+      ping = r.ping;
+      if (this.client === client) this.creatorName = r.creatorName;
+    } catch {
+      // no server, or no connection: the link below still works
+    }
+    // they left (or moved to another room) before the answer came
+    if (this.client !== client) return;
+    const who = this.creatorName;
+    this.creatorNote = ping === 'sent' ? `${who} got a ping on their phone! Stay here up to 10 minutes. Practice while you wait?`
+      : ping === 'limited' ? `${who} was pinged not long ago. Stay here in case they join, or invite a friend.`
+        : `Couldn't ping ${who} right now. Invite a friend with the link instead.`;
+    if (this.view && !$('#live').classList.contains('hidden')) this.renderLobby(this.view);
   }
 
   /** Track screen → Single race / Grand Prix (all tracks). */
@@ -374,6 +413,7 @@ export class LiveFlow {
 
   join(code: string, onMissing: ((code: string) => void) | null = null) {
     this.creatorName = null;
+    this.pingCreator = false;
     this.onMissing = onMissing;
     const name = cleanName($<HTMLInputElement>('#live-name').value) || cleanName(this.host.name()) || 'Player';
     this.host.setName(name);
@@ -412,7 +452,7 @@ export class LiveFlow {
   private onError(e: LiveError | 'busy') {
     // a new code collided with a room in use: just pick another
     if (e === 'taken' && this.creating > 0 && this.creating < 4) {
-      this.create();
+      this.create(this.pingCreator);
       return;
     }
     this.client?.close();
@@ -434,6 +474,10 @@ export class LiveFlow {
   private onRoom(v: RoomView) {
     this.creating = 0;
     this.onMissing = null;
+    if (this.pingCreator) {
+      this.pingCreator = false;
+      void this.sendCreatorPing(v);
+    }
     // keep the world on the room's next track while waiting in the lobby (not under results or practice)
     const next = this.nextTrack(v);
     if (this.host.idle() && this.host.tracks.some((t) => t.id === next) && this.host.currentTrackId() !== next) this.host.selectTrack(next);
@@ -666,7 +710,7 @@ export class LiveFlow {
     const away = others.find((o) => !o.connected);
     const waiting = others.filter((o) => !o.ready).map((o) => o.name);
     this.status(
-      !others.length && this.creatorName ? `Waiting for ${this.creatorName} to join live (up to 10 minutes). Your challenge is saved either way.`
+      !others.length && this.creatorName ? this.creatorNote
       : !others.length ? `Invite friends with the link, or give them the code. Up to ${LIVE_PLAYERS} can race.`
         : away ? `${away.name} is away. Waiting for them to come back…`
           : v.phase === 'starting' ? 'Everyone is ready: the race is starting!'
