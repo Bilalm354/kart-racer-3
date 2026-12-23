@@ -34,7 +34,6 @@ import { PADDOCK } from './track/paddock';
 import type { WallSegment } from './track/walls';
 import { $, UI, hex } from './ui/ui';
 import { TrackMap } from './ui/trackMap';
-import { SatnavMap } from './ui/satnavMap';
 import { RACE_CHECKPOINTS as CHECKPOINTS } from './sim/raceSim';
 import { ITEM_RULES, type ItemBox } from './sim/items';
 import { CHALLENGE_LAPS, normalizeCode } from './shared/challengeRules';
@@ -190,7 +189,6 @@ export class Game {
   private comboTips = new Set<number>();
   private stripTimer = 0;
   private readonly trackMap = new TrackMap($('#track-map'));
-  private readonly satnav = new SatnavMap($('#satnav'));
   private mapOn = false;
   private finishTimer = 0;
   private celebrate = 0;
@@ -498,10 +496,9 @@ export class Game {
   }
 
   /** Reduced motion: no camera shake, a calmer field of view, no boost vignette or bouncy UI. */
-  /** The track map and satnav show in every race (not practice) unless turned off in Settings. */
+  /** The track map shows in every race (not practice) unless turned off in Settings. */
   private applyTrackMap() {
     this.trackMap.visible = this.mapOn && this.settings.trackMap;
-    this.satnav.visible = this.mapOn && this.settings.satnav;
   }
 
   private applyMotion() {
@@ -868,7 +865,6 @@ export class Game {
     this.ui.setGaps(null, null);
     const mapKarts = this.sim.racers.map((r) => ({ color: hex(KART_COLORS[r.spec.color]?.body ?? 0xffffff), you: r === this.sim.player }));
     this.trackMap.setup(this.world.path, mapKarts);
-    this.satnav.setup(this.world.path, mapKarts);
     this.mapOn = !practice && !school;
     this.applyTrackMap();
     this.stripTimer = 0;
@@ -1509,7 +1505,6 @@ export class Game {
     const sim = this.sim;
     const p = this.player;
     if (this.mapOn && this.settings.trackMap) this.trackMap.update(sim.racers.map((r) => r.kart), p.proj.s);
-    if (this.mapOn && this.settings.satnav) this.satnav.update(sim.racers.map((r) => r.kart), p.proj.s, dt);
     this.stripTimer -= dt;
     if (this.stripTimer > 0 || (this.gameMode !== 'race' && this.gameMode !== 'live')) return;
     this.stripTimer = 0.25; // gaps update a few times a second so they're readable

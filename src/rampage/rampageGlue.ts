@@ -5,7 +5,7 @@ import type { KartState } from '../sim/kartPhysics';
 import { chainLeft, RAMPAGE, stepsLeft } from '../sim/rampage';
 import { RAMPAGE_RULES } from '../shared/trackRules';
 import type { Racer, RaceSim, SimEvent } from '../sim/raceSim';
-import { bonusText, clockText, nextTarget, RAMPAGE_VIEW, takedownText, type Target, tumble } from './rampageView';
+import { BONUS_MERGE, bonusText, clockFill, clockText, nextTarget, RAMPAGE_VIEW, takedownText, type Target, tumble } from './rampageView';
 import type { TakedownPop } from './takedownPop';
 
 /** What the HUD shows each frame. */
@@ -15,6 +15,8 @@ export interface RampageHud {
   chainLeft: number;
   /** time left, or in overtime what the chain has left */
   clock: string;
+  /** the bar under it, 0..1 */
+  fill: number;
   /** under 10 s, or overtime: red clock, pulsing screen edge */
   low: boolean;
   /** points count double */
@@ -40,7 +42,7 @@ export interface RampageHost {
   hud(h: RampageHud): void;
   /** DOUBLE POINTS!, OVERTIME! */
   announce(text: string): void;
-  /** "+2 s" by the clock */
+  /** "+2 SEC", flying into the clock */
   bonus(text: string): void;
   /** a second gone in the last ones; `overtime` ticks higher */
   tick(overtime: boolean): void;
@@ -83,6 +85,9 @@ export class RampageGlue {
   private readonly blinks = new Map<number, number>();
   private clock = 0;
   private lastTick = 0;
+  /** seconds won in the burst on show, and when its last takedown was */
+  private won = 0;
+  private wonAt = -1;
   /** the board's scores to chase, once loaded, and the one being chased */
   private board: readonly { name: string; score: number }[] = [];
   private startBest: number | null = null;
@@ -97,6 +102,8 @@ export class RampageGlue {
     this.blinks.clear();
     this.pop?.clear();
     this.lastTick = 0;
+    this.won = 0;
+    this.wonAt = -1;
     this.board = [];
     this.target = null;
     this.startBest = on ? this.best : null;
@@ -127,7 +134,9 @@ export class RampageGlue {
         this.burst(victim.kart, e.chain);
         const model = this.host.models()[e.racer];
         if (model) this.pop?.takedown(victim.kart, model.colors, e.chain, e.points);
-        this.host.bonus(bonusText(e.bonus));
+        this.won = this.wonAt >= 0 && sim.time - this.wonAt < BONUS_MERGE ? this.won + e.bonus : e.bonus;
+        this.wonAt = sim.time;
+        if (e.bonus > 0) this.host.bonus(bonusText(this.won));
         return false;
       }
       case 'respawn':
@@ -238,7 +247,7 @@ export class RampageGlue {
     this.lastTick = tick;
     // the points count as their "+N" lands in POINTS
     const score = st.score - (this.pop?.pending() ?? 0);
-    this.host.hud({ score, chain: st.chain, chainLeft: chain, clock: clockText(left), low, frenzy: st.frenzy, overtime: st.overtime, target: this.chase(score) });
+    this.host.hud({ score, chain: st.chain, chainLeft: chain, clock: clockText(left), fill: clockFill(left, st.overtime), low, frenzy: st.frenzy, overtime: st.overtime, target: this.chase(score) });
   }
 
   /** The score to beat next, saying so when you go past one. */

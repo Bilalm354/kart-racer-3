@@ -79,6 +79,7 @@ export class TrackMap {
   private ox = 0;
   private oz = 0;
   private last: string[] = [];
+  private turn = 0;
 
   constructor(private readonly root: HTMLElement) {
     this.svg = document.createElementNS(NS, 'svg');
@@ -163,7 +164,11 @@ export class TrackMap {
   /** Every kart's position (same order as setup) and how far along the lap you are. */
   update(karts: MapKart[], youS: number) {
     if (!this.path) return;
+    // a Rampage's 128 karts take turns, a quarter a frame, so the map stays cheap on phones
+    const share = karts.length > 40 ? 4 : 1;
+    this.turn = (this.turn + 1) % share;
     karts.forEach((k, i) => {
+      if (i !== this.you && i % share !== this.turn) return;
       const el = this.dots[i];
       if (!el) return;
       const x = (-k.x + this.ox).toFixed(1);

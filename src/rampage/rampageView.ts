@@ -62,9 +62,17 @@ export function clockText(seconds: number): string {
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
 }
 
-/** What a takedown put on the clock: "+2 s", "+0.5 s" ('' for nothing, in overtime). */
+/** What a takedown (or a quick burst of them) put on the clock: "+2 SEC", "+0.5 SEC" ('' for nothing, in overtime). */
 export function bonusText(seconds: number): string {
-  return seconds > 0 ? `+${seconds} s` : '';
+  return seconds > 0 ? `+${Math.round(seconds * 10) / 10} SEC` : '';
+}
+
+/** Takedowns closer together than this share one "+N SEC" with their total. */
+export const BONUS_MERGE = 0.7;
+
+/** How full the bar under the clock is, 0..1: a full clock is what a run starts with, or in overtime a whole chain window. */
+export function clockFill(left: number, overtime: boolean): number {
+  return Math.min(1, Math.max(0, left / (overtime ? RAMPAGE.chainWindow : RAMPAGE.seconds)));
 }
 
 /** The Rampage step's rules line: "30 s · wrecks add time · last 10 s count double". */

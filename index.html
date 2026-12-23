@@ -40,8 +40,7 @@
           <div class="hud-drill" id="hud-drill"></div>
           <div class="hud-timeleft-label" aria-hidden="true">TIME LEFT</div>
           <div class="hud-time" id="hud-time">0:00.000</div>
-          <div class="hud-bonus" id="hud-bonus" aria-hidden="true"></div>
-          <div class="hud-split hidden" id="hud-split" role="status"></div>
+          <div class="hud-timebar" aria-hidden="true"><i id="hud-timebar"></i></div>
         </div>
         <div class="hud-top-right">
           <div class="hud-buttons">
@@ -50,6 +49,7 @@
           <div class="hud-pos" id="hud-pos-wrap"><span id="hud-pos">1</span><sup id="hud-pos-suffix">st</sup><span class="of">/<span id="hud-count">4</span></span></div>
           <div class="hud-takedowns" id="hud-takedowns" role="status"><b id="hud-score">0</b><span class="label" id="hud-points-label">POINTS</span><span class="hud-extra"><span class="hud-target hidden" id="hud-target"></span><span class="chain-pill off" id="hud-chain">x2 CHAIN</span></span></div>
           <div class="hud-school" id="hud-school"><b id="school-status"></b><span id="school-target"></span><button class="btn small primary" data-action="school-skip" id="school-skip">My turn</button></div>
+          <div class="hud-split hidden" id="hud-split" role="status"></div>
           <div class="hud-gaps" id="hud-gaps"><div class="gap ahead"></div><div class="gap behind"></div></div>
           <div class="finish-gap hidden" id="finish-gap"></div>
           <div class="hud-best" id="hud-best-wrap"><span id="hud-best-label">PB</span> <span id="hud-best">--:--.---</span></div>
@@ -61,7 +61,6 @@
           <div class="hud-items" id="hud-items" aria-label="Stored boosts"><span class="label">BOOSTS</span><i></i><i></i><i></i><span class="item-tip" aria-hidden="true"></span></div>
         </div>
         <div class="track-map" id="track-map" aria-hidden="true"></div>
-        <div class="satnav" id="satnav" aria-hidden="true"></div>
       </div>
 
       <div id="rival-tag" class="rival-tag hidden" aria-hidden="true"></div>
@@ -70,6 +69,7 @@
       <div id="ghost-tag" class="hidden" aria-hidden="true"></div>
       <div id="callout" aria-live="assertive"></div>
       <div id="td-callout" aria-live="assertive"></div>
+      <div id="hud-bonus" aria-hidden="true"></div>
       <div id="start-hint" class="hidden"></div>
       <div id="drift-tip" class="hidden" role="status"></div>
       <div id="toast"></div>
@@ -206,8 +206,7 @@
             <div class="pause-side">
               <div class="sound-settings"></div>
               <div class="toggles pause-maps">
-                <button class="chip" data-toggle="map" aria-pressed="false">Track map</button>
-                <button class="chip" data-toggle="satnav" aria-pressed="false">Satnav</button>
+                <button class="chip" data-toggle="map" aria-pressed="true">Track map</button>
               </div>
               <div class="menu-row">
                 <button class="btn small" data-action="settings">Controls &amp; sound</button>
@@ -248,8 +247,7 @@
           <h3>Game</h3>
           <div class="toggles">
             <button class="chip" data-toggle="ghost" aria-pressed="true">Ghost</button>
-            <button class="chip" data-toggle="map" aria-pressed="false">Track map</button>
-            <button class="chip" data-toggle="satnav" aria-pressed="false">Satnav</button>
+            <button class="chip" data-toggle="map" aria-pressed="true">Track map</button>
             <button class="chip" data-toggle="quality">Quality: auto</button>
             <button class="chip" data-toggle="motion" aria-pressed="false">Reduce motion</button>
             <button class="chip hidden" data-action="install">Install app</button>
@@ -366,42 +364,52 @@
 
       <div id="results" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="results-title">
         <div class="panel">
-          <h2 id="results-title">Finished!</h2>
-          <p id="results-sub" class="results-sub hidden"></p>
-          <div id="spectate" class="spectate hidden" role="group" aria-label="Watching a kart still racing">
-            <button class="btn small" data-action="spectate-prev" aria-label="Watch the previous kart">◀</button>
-            <span id="spectate-name" aria-live="polite"></span>
-            <button class="btn small" data-action="spectate-next" aria-label="Watch the next kart">▶</button>
+          <div class="results-body">
+            <div class="results-main">
+              <h2 id="results-title">Finished!</h2>
+              <p id="results-sub" class="results-sub hidden"></p>
+              <div id="spectate" class="spectate hidden" role="group" aria-label="Watching a kart still racing">
+                <button class="btn small" data-action="spectate-prev" aria-label="Watch the previous kart">◀</button>
+                <span id="spectate-name" aria-live="polite"></span>
+                <button class="btn small" data-action="spectate-next" aria-label="Watch the next kart">▶</button>
+              </div>
+              <div id="results-stars" class="big-stars" role="img"></div>
+              <div class="result-total" id="results-total">0:00.000</div>
+              <div id="results-badge" class="badge hidden">New personal best!</div>
+              <p id="results-medal" class="medal hidden"><i aria-hidden="true"></i><b id="results-medal-name"></b><span id="results-medal-next"></span></p>
+              <ol id="results-laps" class="laps"></ol>
+            </div>
+            <div class="results-side">
+              <div id="results-podium" class="podium hidden" aria-hidden="true"></div>
+              <ol id="results-standings" class="standings hidden"></ol>
+              <section id="results-gp" class="gp hidden" aria-labelledby="results-gp-title">
+                <h3 id="results-gp-title">Grand Prix</h3>
+                <ol id="results-gp-list" class="standings"></ol>
+              </section>
+              <section id="results-series" class="gp hidden" aria-labelledby="results-series-title">
+                <h3 id="results-series-title">All tracks</h3>
+                <ol id="results-series-list" class="standings"></ol>
+                <p class="series-total">Total <strong id="results-series-total">--:--.---</strong></p>
+                <button class="btn primary hidden" data-action="series-submit" id="series-submit">Post total</button>
+                <p id="series-status" class="status"></p>
+              </section>
+            </div>
+            <div class="results-board">
+              <form id="submit-form" class="submit">
+                <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" />
+                <button class="btn" type="submit">Submit time</button>
+              </form>
+              <p id="board-status" class="status" aria-live="polite"></p>
+              <button class="link-btn board-rename hidden" data-action="rename" id="board-rename">Change name</button>
+              <p id="submit-status" class="status"></p>
+              <button class="link-btn results-push hidden" id="results-push"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0"/></svg>Tell me if someone beats this</button>
+              <p id="push-note" class="status push-note hidden" aria-live="polite"></p>
+              <ol id="results-lb" class="lb compact"></ol>
+              <button class="link-btn results-garage" data-action="garage">Garage</button>
+            </div>
           </div>
-          <div id="results-podium" class="podium hidden" aria-hidden="true"></div>
-          <ol id="results-standings" class="standings hidden"></ol>
-          <div id="results-stars" class="big-stars" role="img"></div>
-          <div class="result-total" id="results-total">0:00.000</div>
-          <div id="results-badge" class="badge hidden">New personal best!</div>
-          <p id="results-medal" class="medal hidden"><i aria-hidden="true"></i><b id="results-medal-name"></b><span id="results-medal-next"></span></p>
-          <ol id="results-laps" class="laps"></ol>
-          <section id="results-gp" class="gp hidden" aria-labelledby="results-gp-title">
-            <h3 id="results-gp-title">Grand Prix</h3>
-            <ol id="results-gp-list" class="standings"></ol>
-          </section>
-          <section id="results-series" class="gp hidden" aria-labelledby="results-series-title">
-            <h3 id="results-series-title">All tracks</h3>
-            <ol id="results-series-list" class="standings"></ol>
-            <p class="series-total">Total <strong id="results-series-total">--:--.---</strong></p>
-            <button class="btn primary hidden" data-action="series-submit" id="series-submit">Post total</button>
-            <p id="series-status" class="status"></p>
-          </section>
-          <form id="submit-form" class="submit">
-            <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" />
-            <button class="btn primary" type="submit">Submit time</button>
-          </form>
-          <p id="board-status" class="status" aria-live="polite"></p>
-          <button class="link-btn board-rename hidden" data-action="rename" id="board-rename">Change name</button>
-          <p id="submit-status" class="status"></p>
-          <button class="link-btn results-push hidden" id="results-push"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0"/></svg>Tell me if someone beats this</button>
-          <p id="push-note" class="status push-note hidden" aria-live="polite"></p>
-          <ol id="results-lb" class="lb compact"></ol>
           <div class="menu results-actions">
+            <button class="results-more hidden" id="results-more" type="button">More <span aria-hidden="true">▾</span></button>
             <button class="btn hidden" data-action="tt-challenge" id="results-challenge">Share</button>
             <button class="btn hidden" data-action="ch-share" id="results-share">Share</button>
             <button class="btn hidden" data-action="daily-share" id="results-daily-share">Share</button>
@@ -414,7 +422,6 @@
             <button class="btn hidden" data-action="school-list" id="school-list">All drills</button>
             <button class="btn" data-action="menu">Menu</button>
           </div>
-          <button class="link-btn results-garage" data-action="garage">Garage</button>
         </div>
       </div>
 

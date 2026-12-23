@@ -1,4 +1,5 @@
 import { wireTouchLayout } from './touchLayout';
+import { wireResultsMore } from './resultsMore';
 import type { Sound } from '../audio/sound';
 import type { Input, SteerMode } from '../core/input';
 import type { LiveRaceGlue } from '../liveRace';
@@ -95,6 +96,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
 
   document.body.classList.toggle('is-touch', host.touch);
   input.attachTouch(ui.touch);
+  wireResultsMore();
   wireTouchLayout(ui.touch, (size) => input.setStickSize(size));
   input.onPause = () => {
     if (host.screen() === 'race') host.setPaused(!host.paused());
@@ -422,13 +424,6 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-toggle="map"]', () => {
     settings.trackMap = !settings.trackMap;
     ui.setToggle('map', settings.trackMap);
-    saveSettings(settings);
-    host.applyTrackMap();
-  });
-  ui.setToggle('satnav', settings.satnav);
-  on('[data-toggle="satnav"]', () => {
-    settings.satnav = !settings.satnav;
-    ui.setToggle('satnav', settings.satnav);
     saveSettings(settings);
     host.applyTrackMap();
   });

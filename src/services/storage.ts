@@ -47,10 +47,8 @@ export interface Settings {
   ghost: boolean;
   /** the whole-track map in the race HUD */
   trackMap: boolean;
-  /** the satnav (heading-up map of the road around you) in the race HUD */
-  satnav: boolean;
-  /** both maps became off by default (Dec 2026): turned off once for everyone, after that their choice stands */
-  mapsOnce: boolean;
+  /** the map became on by default (23 Dec 2026): turned on once for everyone, after that their choice stands */
+  mapOnce: boolean;
   quality: 'auto' | 'high' | 'low';
   name: string;
   kartColor: number;
@@ -83,9 +81,8 @@ const DEFAULT_SETTINGS: Settings = {
   brakeButton: true,
   brakeOnce: true,
   ghost: true,
-  trackMap: false,
-  satnav: false,
-  mapsOnce: true,
+  trackMap: true,
+  mapOnce: true,
   quality: 'auto',
   name: '',
   kartColor: 0,
@@ -117,12 +114,10 @@ export function loadSettings(): Settings {
     out.brakeButton = true;
     out.brakeOnce = true;
   }
-  if (typeof out.trackMap !== 'boolean') out.trackMap = false;
-  if (typeof out.satnav !== 'boolean') out.satnav = false;
-  if (saved.mapsOnce !== true) {
-    out.trackMap = false;
-    out.satnav = false;
-    out.mapsOnce = true;
+  if (typeof out.trackMap !== 'boolean') out.trackMap = true;
+  if (saved.mapOnce !== true) {
+    out.trackMap = true;
+    out.mapOnce = true;
   }
   if (out.kartNumber !== null && !(Number.isInteger(out.kartNumber) && out.kartNumber >= 1 && out.kartNumber <= 99)) out.kartNumber = null;
   return out;

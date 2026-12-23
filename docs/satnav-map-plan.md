@@ -1,5 +1,7 @@
 # Satnav map + symmetric HUD (built)
 
+**23 Dec 2026: the satnav was removed on request.** The track map is on by default at the top left, time differences at the top right. The rest below is history.
+
 Branch `claude/gallant-hypatia-fmgeqv`. One PR (the owner later OK'd merging once checks pass). Mockups: `docs/mockups/satnav-layouts.jpg` (layout A is the pick) and `docs/mockups/satnav-sticks.jpg` (stick options). Mockup scripts in `scripts/mockups/` (rough, scratch quality: `grab3.mjs` drives a `?test&bot` race on `npx vite --port 5199`, pauses at 14 s on Alpine Pass and injects HTML/CSS into the real HUD; `ctl.mjs` draws the control styles; `lib.mjs` the map SVGs).
 
 ## Decided

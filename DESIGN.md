@@ -38,7 +38,8 @@ Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything o
 - **Text over the scene**: white with a hard ink drop (`text-shadow: 0 2px 0 var(--ink)`, 3 px for big numbers), never a soft glow.
 - **Touch buttons**: round, sun yellow, see-through (~66% fill, a light white rim, solid labels; the x2 / x3 BOOST colours stay solid), ≥ 88 px (104 px on bigger phones), labels in caps. Nothing tappable under 44 px. Upright: DRIFT in the bottom-right corner with BOOST over it; the stick, DRIFT's size, on the left with a small LOOK BACK straight under it, bottoms level with DRIFT's.
 - **Steering stick**: a dark ink base with a white rim and yellow ‹ › arrows (it only steers sideways), a chunky sun-yellow knob with DRIFT's `#d69e00` shadow.
-- **Maps**: the whole track in a translucent ink rounded square; the satnav round, ink with a white rim, road white with an ink edge, next tight corner red, you a yellow arrow. Upright they sit either side of the place and speed, one size.
+- **Track map**: the whole track, bare (no box), road white with an ink edge, next tight corner red, you a yellow arrow. Always top left; time differences (gaps, splits) always top right.
+- **Results**: the buttons are pinned at the bottom, never scrolled away, with an ink "More ▾" pill over them while there's more to read. One yellow button: the way on. The score or time comes first, then the table, then the board.
 - **Speedometer (`.speed`, `#hud-speed`)**: big italic weight-900 number with a small upright "km/h". **The owner loves it: don't change its styling (font, size, weight, italic, shadow, colour, unit) without asking first.**
 - **Badges/tags**: small pills; the "Start here" tag bobs.
 
@@ -68,7 +69,7 @@ Once the owner agrees to a change, update the expected values (`npx vitest run t
 
 - Quick and bouncy: presses 80 ms, cards 120 ms, pops and callouts under a second.
 - A Rampage takedown pays out where it happened: scrap in the wreck's colours and a "+N" (yellow, then the chain's pink / purple) that rises over the hit and flies into POINTS, which counts up as it lands. Under a second, one number per burst.
-- Rampage urgency: only under 10 s left and in overtime, a red pulse round the screen edge (1 s, 0.6 s in overtime; steady with reduced motion), a red clock in tenths and ticks. Time won is a green "+2 s" beside the clock. Medals are a flat coin (bronze, silver, sun yellow) with an ink rim.
+- Rampage urgency: only under 10 s left and in overtime, a red pulse round the screen edge (1 s, 0.6 s in overtime; steady with reduced motion), a red clock in tenths and ticks. The clock is a big pill top centre with a bar that drains: ink, red when low, green while a takedown pays in. Time won is a green "+2 SEC" pill that pops over the callout and flies up to it. Green means time, yellow means points. Medals are a flat coin (bronze, silver, sun yellow) with an ink rim.
 - A drift chain shows only in the exhaust: flames grow by a third per link, in their usual colours (pink and purple stay the boost combos'). No words.
 - Race callouts (GO!, LAP 2, DOUBLE / TRIPLE BOOST!) are sized by the smaller of screen width and height and always stay on one line, so a phone on its side never loses the road under them.
 - Everything decorative turns off under `body.reduce-motion` (and the camera's `reduceMotion`). A pulsing state gets a static outline instead.
