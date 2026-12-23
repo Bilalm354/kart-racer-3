@@ -21,6 +21,13 @@ describe('Rampage look (render side only)', () => {
     expect(takedownText(1, 'wall')).toBe('WALL TAKEDOWN!');
     expect(takedownText(2, 'wall')).toBe('DOUBLE TAKEDOWN!');
     expect(takedownText(3, 'spin')).toBe('TRIPLE TAKEDOWN!');
+    // a long streak keeps moving on instead of repeating TRIPLE
+    expect(takedownText(4, 'spin')).toBe('QUAD TAKEDOWN!');
+    expect(takedownText(5, 'wall')).toBe('WRECKING SPREE!');
+    expect(takedownText(7, 'spin')).toBe('7 IN A ROW!');
+    expect(takedownText(8, 'spin')).toBe('UNSTOPPABLE!');
+    expect(takedownText(20, 'spin')).toBe('SCRAPYARD LEGEND!');
+    expect(takedownText(23, 'wall')).toBe('23 IN A ROW!');
   });
 
   it('the clock reads whole seconds, then tenths under 10 s, and zero only at the end', () => {

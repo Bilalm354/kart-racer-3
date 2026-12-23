@@ -81,6 +81,8 @@ export class RampageGlue {
   /** a Rampage is on screen */
   active = false;
   private walls = 0;
+  /** takedowns since the chain last dropped */
+  private streak = 0;
   /** racer index → time (this.clock) its respawn blink ends */
   private readonly blinks = new Map<number, number>();
   private clock = 0;
@@ -99,6 +101,7 @@ export class RampageGlue {
   begin(on: boolean) {
     this.active = on;
     this.walls = 0;
+    this.streak = 0;
     this.blinks.clear();
     this.pop?.clear();
     this.lastTick = 0;
@@ -127,7 +130,9 @@ export class RampageGlue {
         const victim = sim.racers[e.racer];
         if (!victim || e.by !== this.host.player().index) return false;
         if (e.how === 'wall') this.walls++;
-        this.host.callout(takedownText(e.chain, e.how));
+        // the chain level stops at x3, the streak counts on until the chain drops
+        this.streak = e.chain === 1 ? 1 : this.streak + 1;
+        this.host.callout(takedownText(this.streak, e.how));
         this.host.crunch(e.chain);
         this.host.shake(0.6 + e.chain * 0.15);
         this.host.mapWrecked(e.racer, true);

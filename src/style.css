@@ -1510,7 +1510,7 @@ body.rampage-frenzy #hud-points-label { color: var(--sun); font-size: 0.85rem; }
   .hud-takedowns b { font-size: 2.2rem; }
   body.rampage .hud-time { font-size: 1.9rem; }
 }
-/* Rampage callouts: TAKEDOWN!, WALL TAKEDOWN!, DOUBLE / TRIPLE TAKEDOWN! in purple, sized like the race callouts,
+/* Rampage callouts: TAKEDOWN!, WALL TAKEDOWN!, then the streak (DOUBLE TAKEDOWN! ... UNSTOPPABLE!) in purple, sized like the race callouts,
    below them (a boost callout often shows at the same moment) */
 #td-callout {
   position: absolute; top: 46%; left: 0; right: 0; text-align: center; pointer-events: none; z-index: 12;
