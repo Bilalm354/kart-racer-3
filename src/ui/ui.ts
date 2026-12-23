@@ -266,6 +266,7 @@ export class UI {
     document.body.classList.remove('rampage-low', 'rampage-frenzy', 'rampage-overtime');
     $('#hud-points-label').textContent = 'POINTS';
     $('.hud-timeleft-label').textContent = 'TIME LEFT';
+    $('#hud-timebar').style.transform = '';
     if (!on) this.takedownCallout('', 0);
   }
 
@@ -286,7 +287,7 @@ export class UI {
       }
     }
     const body = document.body.classList;
-    $('#hud-time').classList.toggle('low', h.low);
+    $('#hud-timebar').style.transform = `scaleX(${h.fill.toFixed(3)})`;
     body.toggle('rampage-low', h.low);
     if (body.contains('rampage-frenzy') !== h.frenzy) {
       body.toggle('rampage-frenzy', h.frenzy);
@@ -294,7 +295,7 @@ export class UI {
     }
     if (body.contains('rampage-overtime') !== h.overtime) {
       body.toggle('rampage-overtime', h.overtime);
-      $('.hud-timeleft-label').textContent = h.overtime ? 'OVERTIME' : 'TIME LEFT';
+      $('.hud-timeleft-label').textContent = h.overtime ? 'OVERTIME: KEEP WRECKING' : 'TIME LEFT';
     }
     const target = h.target ? `${h.target.name ?? 'Your best'} ${h.target.score}` : '';
     if (target !== this.lastTarget) {
@@ -315,14 +316,22 @@ export class UI {
     pill.classList.toggle('fading', show && fading);
   }
 
-  /** "+2 s" beside the clock as a takedown adds time ('' clears it). */
+  /** A takedown added time: a big green "+2 SEC" over the callout that flies up to the clock, which turns green ('' clears it). */
   timeBonus(text: string) {
     const el = $('#hud-bonus');
+    const clock = $('#hud .hud-top-left');
     el.textContent = text;
     el.classList.remove('pop');
+    clock.classList.remove('gain');
     if (!text) return;
-    void el.offsetWidth; // restart the animation
+    // a big callout (DOUBLE POINTS!, DOUBLE BOOST!) has that spot: start above it
+    el.classList.toggle('up', $('#callout').textContent !== '');
+    const from = el.offsetTop + el.offsetHeight / 2;
+    const to = clock.getBoundingClientRect();
+    el.style.setProperty('--fly', `${Math.round(to.bottom - from)}px`);
+    void el.offsetWidth; // restart the animations
     el.classList.add('pop');
+    clock.classList.add('gain');
   }
 
   /** Rampage results: "Time!", the points, medal, a personal best badge, how the run went. */
@@ -704,6 +713,8 @@ export class UI {
     const box = $('#results-gp');
     box.classList.toggle('hidden', gp === null);
     if (!gp) return;
+    // two eight-row tables would bury the points: the podium and your place already say how the race went
+    if (gp.rows.length > 4) $('#results-standings').classList.add('hidden');
     $('#results-gp-title').textContent = gp.title;
     const list = $('#results-gp-list');
     list.innerHTML = '';
@@ -735,9 +746,13 @@ export class UI {
     laps.innerHTML = '';
     // one lap: its time is the total above
     if (lapTimes.length < 2) return;
+    // side by side in one row (style.css `.laps li.lap`)
     lapTimes.forEach((ms, i) => {
       const li = document.createElement('li');
-      li.textContent = `Lap ${i + 1}  ${formatTime(ms)}`;
+      li.className = 'lap';
+      const name = document.createElement('small');
+      name.textContent = `Lap ${i + 1}`;
+      li.append(name, ` ${formatTime(ms)}`);
       laps.appendChild(li);
     });
   }

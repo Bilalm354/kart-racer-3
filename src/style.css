@@ -289,7 +289,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 #results .results-push { color: var(--ink); text-shadow: none; font-size: 0.95em; font-weight: 800; margin: 0 auto 6px; display: flex; align-items: center; gap: 6px; }
 #results .results-push svg { width: 18px; height: 18px; fill: var(--sun); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
 #results .push-note { margin: 0 auto 6px; }
-#results .results-garage { color: var(--ink); text-shadow: none; font-size: 0.9em; margin: 8px auto 0; display: block; }
+#results .results-garage { color: var(--ink); text-shadow: none; font-size: 0.9em; margin: 4px auto 0; display: block; }
 .title-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
 .install-link { display: inline-flex; align-items: center; gap: 4px; }
 .install-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 2px 0 var(--ink)); }
@@ -451,6 +451,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .gp h3 { margin: 10px 0 4px; font-size: 1rem; }
 .gp .pts { font-weight: 900; }
 .series-total { margin: 6px 0; font-weight: 800; }
+#series-submit { margin-bottom: 12px; }
 .series-total strong { font-size: 1.3rem; }
 .gp .gain { opacity: 0.75; font-size: 0.8em; margin-left: 4px; }
 .track-picker { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: 10px; }
@@ -548,7 +549,7 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .hud-lap .label { font-size: 0.55em; }
 .hud-lap .of { font-size: 0.6em; opacity: 0.85; }
 .hud-time { font-size: 1.5rem; font-weight: 900; }
-.hud-split { font-size: 0.95rem; font-weight: 800; color: #ff8a80; font-variant-numeric: tabular-nums; }
+.hud-split { font-size: 1.15rem; font-weight: 900; color: #ff8a80; padding: 2px 10px; border-radius: 8px; background: rgba(31, 42, 68, 0.6); font-variant-numeric: tabular-nums; }
 .hud-split.ahead { color: #7dff9a; }
 .hud-split.hidden { display: none; }
 #hud .hud-top-right { position: absolute; top: calc(12px + var(--safe-top)); right: calc(16px + var(--safe-right)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-shadow: 0 2px 0 var(--ink); font-weight: 800; }
@@ -567,18 +568,13 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .boost-meter.on { opacity: 1; }
 #boost-fill { height: 100%; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #ff5a5f, #ffb020, #ffe14d, #4cd97b, #4ab3ff, #b57bff); }
 
-/* Track map: the whole track top down, every kart, the next tight corner in red.
-   Satnav (ui/satnavMap.ts): the road around you, heading up, see-through, its edge fading out.
-   Both bare: no box, rim or background, so the race shows through.
-   Landscape and desktop: the satnav alone at the top centre, the whole map top left beside the lap.
-   Portrait: the satnav top left, the whole map top right (the grid further down).
-   Sizes match ui/touchLayout.ts (sideMapSize, SIDE_MAP_LEFT, mapSize). */
-.track-map, .satnav { position: absolute; top: calc(10px + var(--safe-top)); width: clamp(76px, 23vh, 160px); aspect-ratio: 1; pointer-events: none; }
-.track-map { left: calc(150px + var(--safe-left)); }
-.satnav { left: 50%; transform: translateX(-50%); -webkit-mask-image: radial-gradient(circle, #000 62%, transparent 71%); mask-image: radial-gradient(circle, #000 62%, transparent 71%); }
-.track-map svg, .satnav svg { display: block; width: 100%; height: 100%; }
-.track-map.hidden, .satnav.hidden { display: none; }
-/* gaps to the kart just ahead and just behind, under the position */
+/* Track map: the whole track top down, every kart, the next tight corner in red. Bare: no box, rim or
+   background, so the race shows through. Top left: beside the lap and time on its side and on desktop,
+   under them upright (the grid further down). Sizes match ui/touchLayout.ts (sideMapSize, SIDE_MAP_LEFT, mapSize). */
+.track-map { position: absolute; top: calc(10px + var(--safe-top)); left: calc(150px + var(--safe-left)); width: clamp(76px, 23vh, 160px); aspect-ratio: 1; pointer-events: none; }
+.track-map svg { display: block; width: 100%; height: 100%; }
+.track-map.hidden { display: none; }
+/* top right: gaps to the kart just ahead and just behind */
 .hud-gaps { display: grid; gap: 3px; justify-items: end; font-size: 0.85rem; }
 .hud-gaps .gap { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 8px; background: rgba(31, 42, 68, 0.45); }
 .hud-gaps .gap::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--kart); border: 2px solid var(--ink); }
@@ -864,9 +860,9 @@ body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue
 @media (orientation: landscape) and (max-height: 500px) {
   .credit { right: auto; left: calc(14px + var(--safe-left)); }
 }
-/* Upright. Row 1: lap and time left, pause right. Under it the satnav left and the whole map right,
-   one size (ui/touchLayout.ts mapSize, MAP_TOP); between them place (or PB), speed and boosts; the
-   gaps under the whole map. */
+/* Upright. Row 1: lap and time left, pause right. Under it the track map left (ui/touchLayout.ts mapSize,
+   MAP_TOP) and the time differences right (gaps, or a solo run's split); between them place (or PB),
+   speed and boosts. */
 @media (orientation: portrait) {
   #hud:not(.hidden) {
     --map: min(28vw, 124px);
@@ -878,26 +874,24 @@ body.reduce-motion .touch-btn.item.chain, body.reduce-motion .touch-btn.item.cue
     padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) 0 calc(12px + var(--safe-left));
   }
   #hud .hud-top-right { display: contents; }
-  #hud .hud-top-left, #hud .hud-bottom, #hud .track-map, #hud .satnav { position: static; transform: none; width: auto; }
+  #hud .hud-top-left, #hud .hud-bottom, #hud .track-map { position: static; transform: none; width: auto; }
   #hud .hud-top-left { grid-area: 1 / 1 / 2 / 3; justify-self: start; padding-left: 4px; }
   #hud .hud-buttons { grid-area: 1 / 2 / 2 / 4; justify-self: end; align-self: start; margin-right: 4px; }
-  /* raised a little: your arrow sits low in it, so its road lines up with the whole map's */
-  #hud .satnav { grid-area: 2 / 1 / 7 / 2; align-self: start; margin-top: calc(var(--map) * -0.1); }
-  #hud .track-map { grid-area: 2 / 3 / 7 / 4; align-self: start; }
+  #hud .track-map { grid-area: 2 / 1 / 7 / 2; align-self: start; }
   #hud .hud-pos, #hud .hud-best { grid-area: 2 / 2; justify-self: center; }
   #hud .hud-bottom { grid-area: 3 / 2; justify-self: center; }
-  /* the gaps to the karts either side sit under the whole map (ui/touchLayout.ts GAPS_H) */
-  #hud .hud-gaps { grid-area: 2 / 3 / 7 / 4; align-self: start; justify-self: center; justify-items: center; margin-top: calc(var(--map) + 6px); white-space: nowrap; }
+  /* the time differences: top right, under the pause button (ui/touchLayout.ts GAPS_H) */
+  #hud .hud-gaps, #hud .hud-split { grid-area: 2 / 3 / 7 / 4; align-self: start; justify-self: end; white-space: nowrap; }
   #hud .finish-gap { grid-area: 4 / 2; justify-self: center; margin-top: 4px; }
   #hud .boost-meter { width: 110px; }
   #hud .hud-items { gap: 7px; }
 }
-/* narrow upright phones (an SE): a slimmer centre column, so the gaps under the map stay clear of it */
+/* narrow upright phones (an SE): a slimmer centre column, so the map and the gaps stay clear of it */
 @media (orientation: portrait) and (max-width: 380px) {
   #hud .boost-meter { width: 88px; }
   #hud .hud-items { flex-wrap: wrap; max-width: 88px; margin-left: auto; margin-right: auto; }
   #hud .hud-items .label { flex-basis: 100%; text-align: center; margin: 0 0 2px; }
-  #hud .hud-gaps { font-size: 0.75rem; }
+  #hud .hud-gaps { font-size: 0.75rem; margin-top: -26px; }
 }
 
 .touch-only { display: none; }
@@ -1203,8 +1197,22 @@ body.practising.no-timing .hud-laptime, body.practising.no-timing #hud-best-wrap
 #results.mini .result-total { font-size: 1.4rem; }
 #results.mini #results-podium, #results.mini #results-laps, #results.mini #results-lb, #results.mini #submit-form,
 #results.mini .board-rename, #results.mini #board-status, #results.mini .results-push, #results.mini .push-note, #results.mini .results-garage { display: none; }
-/* results buttons: one column, full width; the yellow one always on top */
-.results-actions { gap: 10px; width: 100%; max-width: 320px; min-width: 0; margin: 4px auto 0; }
+/* results buttons: one column, full width, the yellow one always on top, pinned under the content so the way on
+   never needs scrolling; a "More" pill over them while there is more to read (ui/resultsMore.ts) */
+.results-actions { position: sticky; bottom: 0; z-index: 2; gap: 9px; width: 100%; max-width: 320px; min-width: 0; margin: 0 auto; background: var(--paper); }
+#results .panel { padding-bottom: 0; }
+#results .results-actions { padding: 12px 0 18px; gap: 9px; }
+#results .results-actions::before { content: ''; position: absolute; left: -28px; right: -28px; bottom: 100%; height: 22px; background: linear-gradient(rgba(255, 250, 240, 0), var(--paper)); pointer-events: none; }
+#results .results-actions .btn { padding: 0.5em 1em; font-size: 1.05rem; }
+#results .results-actions .btn.primary { padding: 0.6em 1em; font-size: 1.25rem; }
+#results.mini .results-actions::before { display: none; }
+.results-more { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); padding: 5px 16px 6px; border: 0; border-radius: 999px; font: inherit; font-size: 0.9rem; font-weight: 900; color: #fff; background: var(--ink); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25); cursor: pointer; }
+.results-more.hidden { display: none; }
+.results-body { padding-bottom: 14px; }
+#results .status:empty { display: none; }
+/* lap times side by side: one row, not three */
+.laps:has(li.lap) { display: flex; justify-content: center; gap: 18px; margin: 4px 0 8px; }
+.laps li.lap small { display: block; font-size: 0.72rem; font-weight: 800; color: var(--ink-2); }
 .results-actions .btn { width: 100%; }
 .results-actions .btn.primary { order: -1; }
 .results-sub { margin: -6px 0 6px; font-weight: 800; color: var(--ink-2); }
@@ -1416,9 +1424,28 @@ body.reduce-motion .beaten { animation: none; }
 /* ---------- Rampage (docs/rampage-plan.md): time left top left, points + chain where the place sits ---------- */
 .hud-timeleft-label, .hud-takedowns { display: none; }
 body.rampage .hud-lap, body.rampage #hud-pos-wrap, body.rampage #hud-gaps, body.rampage #hud-best-wrap { display: none; }
-body.rampage .hud-timeleft-label { display: block; font-size: 0.85rem; font-weight: 900; font-style: italic; letter-spacing: 0.04em; }
-body.rampage .hud-time { font-size: 2.1rem; font-style: italic; line-height: 1; }
-body.rampage .hud-time.low { color: var(--red); }
+/* the clock is the game: big, top centre, in its own pill. Ink, red in the last 10 s and overtime, green while a takedown pays in. */
+.hud-timebar { display: none; }
+body.rampage #hud .hud-top-left {
+  left: 50%; width: 124px; margin-left: -62px; padding: 5px 0 8px; box-sizing: border-box; text-align: center;
+  border-radius: 18px; background: rgba(31, 42, 68, 0.82); border: 3px solid #fff; text-shadow: none;
+}
+body.rampage .hud-timeleft-label { display: block; font-size: 0.72rem; font-weight: 900; letter-spacing: 0.05em; line-height: 1.1; }
+body.rampage .hud-time { font-size: 2.5rem; font-style: italic; line-height: 1; }
+body.rampage .hud-timebar { display: block; height: 7px; margin: 3px 12px 0; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, 0.28); }
+.hud-timebar i { display: block; height: 100%; border-radius: 4px; background: #fff; transform-origin: left; }
+body.rampage-low #hud .hud-top-left { background: #c8232c; }
+body.rampage-overtime #hud .hud-top-left { width: 208px; margin-left: -104px; }
+body.rampage #hud .hud-top-left.gain { animation: clock-gain 1.3s ease-out; }
+@keyframes clock-gain {
+  0%, 85% { background: #4be37a; color: var(--ink); }
+  50% { transform: none; }
+  62% { transform: scale(1.18); }
+  78% { transform: none; }
+}
+body.reduce-motion.rampage #hud .hud-top-left.gain { animation: clock-gain-calm 1.3s linear !important; }
+@keyframes clock-gain-calm { 0%, 85% { background: #4be37a; color: var(--ink); } }
+body.rampage .track-map { left: calc(16px + var(--safe-left)); }
 body.rampage .hud-takedowns { display: flex; flex-direction: column; align-items: center; text-shadow: 0 3px 0 var(--ink); line-height: 1; }
 .hud-takedowns b { font-size: 2.8rem; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
 .hud-takedowns .label { font-size: 0.7rem; font-weight: 900; font-style: italic; letter-spacing: 0.06em; margin-top: 2px; }
@@ -1434,20 +1461,29 @@ body.rampage .hud-takedowns { display: flex; flex-direction: column; align-items
 .hud-target { margin-top: 4px; max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; font-weight: 900; line-height: 1.2; text-shadow: 0 2px 0 var(--ink); }
 .hud-target.hidden { display: none; }
 .hud-target::before { content: 'Beat '; opacity: 0.85; }
-/* "+2 s" beside the clock */
-.hud-bonus { display: none; }
-body.rampage .hud-top-left { width: max-content; }
-body.rampage .hud-bonus { display: block; position: absolute; left: 100%; top: 0.7em; margin-left: 10px; white-space: nowrap; font-size: 1.4rem; font-weight: 900; font-style: italic; line-height: 1.2; color: #7dff9a; opacity: 0; }
-body.rampage .hud-bonus.pop { animation: time-bonus 0.9s ease-out; }
-body.reduce-motion.rampage .hud-bonus.pop { animation: callout-fade 0.9s linear !important; }
+/* "+2 SEC": pops over the takedown callout, holds long enough to read, then flies up to the clock's edge (--fly, ui.timeBonus) */
+#hud-bonus {
+  position: absolute; left: 50%; top: calc(46% - 58px); z-index: 13; pointer-events: none; opacity: 0;
+  padding: 2px 16px 4px; border-radius: 999px; border: 3px solid var(--ink); background: #4be37a; color: var(--ink);
+  font-size: 1.9rem; font-weight: 900; font-style: italic; line-height: 1.2; white-space: nowrap; transform: translateX(-50%);
+}
+#hud-bonus.pop { animation: time-bonus 1.05s ease-in forwards; }
+body.reduce-motion #hud-bonus.pop { animation: callout-fade 1.2s linear forwards !important; }
+@media (max-height: 500px) and (orientation: landscape) {
+  #hud-bonus { top: calc(36% - 24px); font-size: 1.5rem; }
+}
 @media (orientation: portrait) {
-  body.rampage #hud .hud-top-left { position: relative; }
+  #hud-bonus.up { top: calc(34% - 50px); }
+  body.rampage #hud .hud-top-left { position: static; margin: 0; grid-area: 1 / 1 / 2 / 4; justify-self: center; align-self: start; }
+  body.rampage-overtime #hud .hud-top-left { margin: 0; }
+  body.rampage #hud .hud-bottom { margin-top: 10px; }
 }
 @keyframes time-bonus {
-  0% { opacity: 0; transform: translateY(10px) scale(0.6); }
-  20% { opacity: 1; transform: translateY(0) scale(1.2); }
-  70% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateY(-8px); }
+  0% { opacity: 0; transform: translateX(-50%) scale(0.5); }
+  12% { opacity: 1; transform: translateX(-50%) scale(1.25); }
+  20%, 58% { opacity: 1; transform: translateX(-50%) scale(1); }
+  85% { opacity: 1; transform: translate(-50%, var(--fly, 0)) scale(0.7); }
+  100% { opacity: 0; transform: translate(-50%, var(--fly, 0)) scale(0.5); }
 }
 /* the last 10 s and overtime: a red pulsing edge; double points from then on */
 #frenzy-edge { position: absolute; inset: 0; pointer-events: none; z-index: 4; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(255, 45, 45, 0.6) 100%); }
@@ -1461,23 +1497,18 @@ body.rampage-frenzy #hud-points-label { color: var(--sun); font-size: 0.85rem; }
 .medal.hidden { display: none; }
 .medal b, .medal span { white-space: nowrap; }
 @media (max-width: 380px) { .medal { font-size: 0.9rem; gap: 6px; } }
-/* Rampage results: Race again right under the score, the rest below it */
-#results.rampage-run .panel > :is(#results-laps, #submit-form, #board-status, #board-rename, #submit-status, #results-lb, .results-garage) { order: 1; }
-#results.rampage-run .panel > .results-actions { margin-top: 4px; padding-top: 0; }
-#app #results.rampage-run .panel > .results-actions { position: static; }
 .medal i { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--ink); background: var(--coin, #e3e6ee); }
 .medal[data-medal='bronze'] { --coin: #d98a4b; }
 .medal[data-medal='silver'] { --coin: #c3ccd9; }
 .medal[data-medal='gold'] { --coin: var(--sun); }
 .medal span:not(:empty)::before { content: '· '; }
 @media (orientation: portrait) {
-  #hud .hud-takedowns { grid-area: 2 / 2; justify-self: center; }
-}
-@media (max-width: 600px) {
-  body.rampage .hud-time { font-size: 1.7rem; }
+  /* top right, so the clock has the centre to itself */
+  #hud .hud-takedowns { grid-area: 2 / 3 / 7 / 4; align-self: start; justify-self: end; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .hud-takedowns b { font-size: 2.2rem; }
+  body.rampage .hud-time { font-size: 1.9rem; }
 }
 /* Rampage callouts: TAKEDOWN!, WALL TAKEDOWN!, DOUBLE / TRIPLE TAKEDOWN! in purple, sized like the race callouts,
    below them (a boost callout often shows at the same moment) */
@@ -1603,4 +1634,29 @@ body.school #drift-tip.high { top: 42%; }
   #setup [data-step='school'] .setup-buttons .btn { padding-top: 0.5em; padding-bottom: 0.5em; }
   #results.school-run .big-stars { margin: 4px 0; }
   .big-stars .star { width: 54px; height: 54px; }
+}
+
+/* Results on a phone on its side: how it went on the left, the table (standings, points or the board) on the right */
+@media (max-height: 500px) and (orientation: landscape) {
+  #results:not(.mini) .panel { width: min(760px, 100%); max-width: none; }
+  #results:not(.mini) .results-body { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: 24px; align-items: start; }
+  #results .results-side { grid-area: 1 / 2 / 3 / 3; }
+  #results .results-board { grid-area: 2 / 1; }
+  /* nothing to show there: the board takes its place */
+  #results .results-side:not(:has(> :not(.hidden))) { display: none; }
+  #results .results-side:not(:has(> :not(.hidden))) + .results-board { grid-area: 1 / 2 / 3 / 3; }
+  #results .podium { display: none; }
+  #results .standings li { padding: 2px 10px; }
+  #app #results .panel > .results-actions { padding: 8px 0 12px; }
+}
+/* upright phones: a lower podium and tighter rows */
+@media (max-height: 700px) and (orientation: portrait) {
+  #results .podium .p1 .block { height: 44px; }
+  #results .podium .p2 .block { height: 34px; }
+  #results .podium .p3 .block { height: 26px; }
+  #results .podium .block { font-size: 1.2rem; padding-top: 3px; box-sizing: border-box; }
+  #results .standings li { padding: 2px 10px; }
+  #results .panel { padding-top: 16px; }
+  #results .panel h2 { margin-bottom: 4px; }
+  #results .result-total { font-size: 2.2rem; line-height: 1.1; }
 }

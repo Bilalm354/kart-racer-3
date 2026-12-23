@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RAMPAGE } from '../src/sim/rampage';
-import { addPop, bonusText, clockText, medalFor, MEDALS, nextTarget, pendingPoints, pointsText, popFrame, popLands, POINTS_POP, type PointsPop, RAMPAGE_VIEW, rampageFacts, takedownText, tumble } from '../src/rampage/rampageView';
+import { addPop, bonusText, clockFill, clockText, medalFor, MEDALS, nextTarget, pendingPoints, pointsText, popFrame, popLands, POINTS_POP, type PointsPop, RAMPAGE_VIEW, rampageFacts, takedownText, tumble } from '../src/rampage/rampageView';
 
 describe('Rampage look (render side only)', () => {
   it('a wreck flies high, rolls over and lands on its side before it respawns', () => {
@@ -28,7 +28,12 @@ describe('Rampage look (render side only)', () => {
   });
 
   it('says what a takedown put on the clock', () => {
-    expect([2, 0.5, 0].map(bonusText)).toEqual(['+2 s', '+0.5 s', '']);
+    expect([2, 0.5, 0.5 + 0.2, 0.1 + 0.2, 0].map(bonusText)).toEqual(['+2 SEC', '+0.5 SEC', '+0.7 SEC', '+0.3 SEC', '']);
+  });
+
+  it('the bar under the clock drains from a full clock, and in overtime with the chain', () => {
+    expect([45, 30, 15, 0].map((s) => clockFill(s, false))).toEqual([1, 1, 0.5, 0]);
+    expect([RAMPAGE.chainWindow, RAMPAGE.chainWindow / 2, 0].map((s) => clockFill(s, true))).toEqual([1, 0.5, 0]);
   });
 });
 

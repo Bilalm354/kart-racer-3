@@ -131,7 +131,7 @@ async function run(name, contextOptions, { fullRace, mode = 'race', track }) {
     await page.screenshot({ path: `${out}${name}-results.png` });
     if (mode === 'race') {
       const rows = await page.locator('#results-standings li').count();
-      if (rows !== 4) errors.push(`${name}: results show ${rows} racers, expected 4`);
+      if (rows !== 8) errors.push(`${name}: results show ${rows} racers, expected 8`);
       // CPU times are filled in at once (re-run in the background), nobody left "racing…"
       await page.waitForFunction(() => ![...document.querySelectorAll('#results-standings li')].some((l) => /racing/.test(l.textContent)), null, { timeout: 5000 })
         .catch(() => errors.push(`${name}: CPU times not filled in on the results`));
@@ -316,6 +316,19 @@ async function phoneDrive() {
  * Results naming: an unnamed player gets the name box, a named one only a
  * "Change name" link to Settings; a slower lap never says "Saved".
  */
+/** Every results button is on screen without scrolling (they're pinned), and "More" shows exactly when there is more. */
+async function pinnedButtons(page, name) {
+  await page.waitForTimeout(150);
+  const r = await page.evaluate(() => {
+    const p = document.querySelector('#results .panel');
+    const bottom = Math.min(p.getBoundingClientRect().bottom, innerHeight);
+    const low = [...p.querySelectorAll('.results-actions .btn')].filter((b) => b.offsetParent && b.getBoundingClientRect().bottom > bottom + 1);
+    return { low: low.map((b) => b.textContent), left: p.scrollHeight - p.clientHeight - p.scrollTop, more: !document.querySelector('#results-more').classList.contains('hidden') };
+  });
+  if (r.low.length) errors.push(`${name}: results buttons below the fold: ${r.low.join(', ')}`);
+  if (r.more !== r.left > 16) errors.push(`${name}: the More pill is ${r.more ? 'on' : 'off'} with ${r.left} px left to scroll`);
+}
+
 async function resultsNaming() {
   const browser = await chromium.launch({ args: GL_ARGS });
   const page = await browser.newPage({ viewport: { width: 400, height: 860 } });
@@ -336,6 +349,7 @@ async function resultsNaming() {
   const status = () => page.textContent('#board-status');
   await finish('', 30000);
   if (!(await shown('#submit-form')) || (await shown('#board-rename'))) fail('an unnamed player should get the name box on results');
+  await pinnedButtons(page, 'naming');
   await axeScan(page, 'results: name box');
   await page.fill('#name-input', 'Namey');
   await page.click('#submit-form button');
@@ -1204,6 +1218,12 @@ async function randomAndGrandPrix() {
     seen.push((await state()).track);
     // skip the driving: show this race's results as they stand
     await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.showRaceResults(); });
+    await pinnedButtons(page, 'gp');
+    if (i === 0) {
+      await page.tap('#results-more').catch(() => errors.push('gp: no More pill to tap'));
+      await page.waitForTimeout(600);
+      if (!(await page.evaluate(() => document.querySelector('#results .panel').scrollTop > 20))) errors.push('gp: More did not scroll the results');
+    }
     if (await page.isHidden('#results-gp')) errors.push('gp: no Grand Prix standings on the results');
     if (i === tracks.length - 1) {
       // the podium rises and fades in (~1 s): scanning mid-fade reads as low contrast
@@ -1260,6 +1280,7 @@ async function allTracksTrial() {
   const total = await page.textContent('#results-series-total');
   if (seen.join() !== tracks.join()) fail(`tracks out of order ${seen.join()}`);
   if (total !== `${Math.floor(tracks.length * 90 / 60)}:${String(tracks.length * 90 % 60).padStart(2, '0')}.000`) fail(`total reads ${total}`);
+  await pinnedButtons(page, 'all tracks');
   await axeScan(page, 'all tracks results');
   console.log('all tracks', { tracks: seen, total });
   await browser.close();
@@ -1366,6 +1387,7 @@ async function dailyTrackRun() {
   if (!/^I did today's Kart Racer track in \d:\d\d\.\d{3}.*Think you can beat it\?/.test(card) || !card.includes('?daily=2026-12-19')) fail(`share card "${card}"`);
   if ((await page.textContent('#results-sub')) !== 'Daily · 19 Dec') fail(`results sub "${await page.textContent('#results-sub')}"`);
   if (await page.isVisible('#results-laps li')) fail('a 1-lap daily lists its lap');
+  await pinnedButtons(page, 'daily');
   await axeScan(page, 'daily results');
   await page.screenshot({ path: `${out}daily-results.png` });
   // an archive day by its link: straight to its board
@@ -1481,7 +1503,7 @@ async function rampageRun() {
     window.__seen = {};
     setInterval(() => {
       const has = (c) => document.body.classList.contains(c);
-      if (document.querySelector('#hud-bonus').textContent.startsWith('+')) window.__seen.bonus = true;
+      if (/^\+[\d.]+ SEC$/.test(document.querySelector('#hud-bonus').textContent) && document.querySelector('#hud .hud-top-left').classList.contains('gain')) window.__seen.bonus = true;
       if (has('rampage-low') && getComputedStyle(document.querySelector('#frenzy-edge')).opacity > 0) window.__seen.edge = true;
       if (has('rampage-frenzy') && document.querySelector('#hud-points-label').textContent === 'POINTS x2') window.__seen.double = true;
     }, 100);
@@ -1499,6 +1521,7 @@ async function rampageRun() {
   const score = await page.evaluate(() => window.__game.sim.rampage.score);
   const seen = await page.evaluate(() => window.__seen);
   for (const k of ['bonus', 'edge', 'double']) if (!seen[k]) fail(`never saw the ${k === 'bonus' ? 'time bonus' : k === 'edge' ? 'red edge' : 'double points label'}`);
+  await pinnedButtons(page, 'rampage');
   // another go is one tap away: no scrolling to reach it
   if (!(await page.evaluate(() => { const r = document.querySelector('#results-again').getBoundingClientRect(); return r.bottom <= document.querySelector('#results .panel').getBoundingClientRect().bottom; }))) fail('Race again is below the fold');
   if (!(await page.isVisible('#results-medal'))) fail('no medal line on the results');

@@ -170,46 +170,48 @@ function layoutWith(w: number, h: number, safe: Insets, stick: number): TouchLay
 
 export interface Rect { left: number; top: number; right: number; bottom: number }
 
-/** Upright: the whole map's and the satnav's size, px (style.css `--map`). */
+/** Upright: the track map's size, px (style.css `--map`). */
 export const mapSize = (w: number) => Math.min(w * 0.28, 124);
-/** On its side and on desktop: each map's size (style.css): the satnav top centre, the whole map top left. */
+/** On its side and on desktop: the track map's size (style.css). */
 export const sideMapSize = (h: number) => clamp(h * 0.23, 76, 160);
-/** On its side: the whole map's left edge, beside the lap and time (style.css `.track-map`). */
+/** On its side: the track map's left edge, beside the lap and time (style.css `.track-map`). */
 export const SIDE_MAP_LEFT = 150;
-/** Upright: how far down the maps' row starts, under the lap times (style.css). */
+/** Half the width of Rampage's clock, top centre (style.css). */
+export const CLOCK_HALF = 66;
+/** Upright: how far down the map's row starts, under the lap times (style.css). */
 export const MAP_TOP = 92;
 /** Upright: half the width and the bottom of the centre column (place, speed, boosts, gaps). */
 export const CENTRE_HALF = 95;
 export const CENTRE_BOTTOM = 300;
-/** Upright: the gaps under the whole map (two rows, ".hud-gaps"): height and widest, px. */
-export const GAPS_H = 56;
+/** Upright: top right under the pause button, the gaps to the karts either side, or Rampage's points: height and widest, px. */
+export const GAPS_H = 90;
 export const GAPS_W = 130;
 
 /**
  * Screen areas the race HUD uses (style.css). On its side: the top bar, the place and gaps
- * under its right end, the satnav at the top centre, the whole map top left, the speedometer at
- * the bottom centre and the toast. Upright: the top bar, the satnav (left) and whole map (right)
- * under it (the gaps under the map), the centre column between them (place, speed, boosts),
+ * under its right end, Rampage's clock at the top centre, the track map top left, the speedometer at
+ * the bottom centre and the toast. Upright: the top bar, the track map (left) and the gaps or
+ * points (right) under it, the centre column between them (place, speed, boosts),
  * and your own kart.
  */
 export function hudAreas(w: number, h: number, safe: Insets = NO_INSETS): Rect[] {
   const areas: Rect[] = [{ left: 0, top: 0, right: w, bottom: safe.top + 64 }];
   if (w > h) {
     areas.push({ left: w - safe.right - 130, top: 0, right: w, bottom: safe.top + 160 });
-    // the satnav top centre, the whole map top left beside the lap (.satnav, .track-map)
+    // Rampage's clock top centre, the track map top left beside the lap (.track-map)
     const m = sideMapSize(h);
-    areas.push({ left: w / 2 - m / 2 - 4, top: 0, right: w / 2 + m / 2 + 4, bottom: safe.top + 10 + m });
+    areas.push({ left: w / 2 - CLOCK_HALF, top: 0, right: w / 2 + CLOCK_HALF, bottom: safe.top + 86 });
     areas.push({ left: 0, top: 0, right: safe.left + SIDE_MAP_LEFT + m + 4, bottom: safe.top + 10 + m });
     areas.push({ left: w / 2 - SPEEDO_HALF, top: h - safe.bottom - 100, right: w / 2 + SPEEDO_HALF, bottom: h });
     // the toast ("Boost ready! Tap BOOST", #toast): on its side it sits left under the lap, over the
-    // whole map's lower half for the second it shows (below the map there's no room above the stick)
+    // map's lower half for the second it shows (below the map there's no room above the stick)
     areas.push({ left: safe.left, top: h * 0.22 - 4, right: safe.left + 20 + TOAST_W, bottom: h * 0.22 + 50 });
   } else {
     const m = mapSize(w);
     const bottom = safe.top + MAP_TOP + m;
     areas.push({ left: 0, top: 0, right: safe.left + 12 + m, bottom });
-    // the whole map, with the gaps to the karts either side under it
-    areas.push({ left: Math.min(w - safe.right - 12 - m, w - safe.right - 12 - GAPS_W), top: 0, right: w, bottom: bottom + GAPS_H });
+    // the gaps to the karts either side (Rampage: points)
+    areas.push({ left: w - safe.right - 12 - GAPS_W, top: 0, right: w, bottom: safe.top + MAP_TOP + GAPS_H });
     // between them: place, speed, boosts, gaps
     areas.push({ left: w / 2 - CENTRE_HALF, top: 0, right: w / 2 + CENTRE_HALF, bottom: safe.top + CENTRE_BOTTOM });
     // your own kart, in the middle of the road
