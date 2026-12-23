@@ -242,7 +242,7 @@ export class UI {
   }
 
   private tdTimer = 0;
-  /** Rampage's purple callouts (TAKEDOWN!, WALL TAKEDOWN!, DOUBLE / TRIPLE TAKEDOWN!), apart from the race ones. */
+  /** Rampage's purple callouts (TAKEDOWN!, WALL TAKEDOWN!, then the streak: DOUBLE TAKEDOWN! ... UNSTOPPABLE!), apart from the race ones. */
   takedownCallout(text: string, ms = 1000) {
     const el = $('#td-callout');
     el.textContent = text;

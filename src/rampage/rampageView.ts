@@ -47,10 +47,24 @@ export function tumble(wreckLeft: number, side: number): Tumble {
   return { y: 0.35, roll: side * (Math.PI * 4.5 + rock), pitch: 0, yaw: side * Math.PI * 2 };
 }
 
-/** The callout for a takedown: the chain level wins over how it happened. */
-export function takedownText(chain: number, how: TakedownKind): string {
-  if (chain >= 3) return 'TRIPLE TAKEDOWN!';
-  if (chain === 2) return 'DOUBLE TAKEDOWN!';
+/** Streaks with their own callout; every other one from 5 up reads "7 IN A ROW!". */
+const STREAKS: Readonly<Record<number, string>> = {
+  2: 'DOUBLE TAKEDOWN!',
+  3: 'TRIPLE TAKEDOWN!',
+  4: 'QUAD TAKEDOWN!',
+  5: 'WRECKING SPREE!',
+  8: 'UNSTOPPABLE!',
+  10: 'TOTAL CARNAGE!',
+  15: 'SCRAP MACHINE!',
+  20: 'SCRAPYARD LEGEND!',
+};
+
+/**
+ * The callout for a takedown. `streak` counts takedowns since the chain last dropped: unlike the
+ * chain level, which stops at x3, it keeps climbing. From 2 up it wins over how the hit happened.
+ */
+export function takedownText(streak: number, how: TakedownKind): string {
+  if (streak >= 2) return STREAKS[streak] ?? `${streak} IN A ROW!`;
   return how === 'wall' ? 'WALL TAKEDOWN!' : 'TAKEDOWN!';
 }
 
