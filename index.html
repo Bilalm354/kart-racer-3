@@ -377,6 +377,11 @@
               <div class="result-total" id="results-total">0:00.000</div>
               <div id="results-badge" class="badge hidden">New personal best!</div>
               <p id="results-medal" class="medal hidden"><i aria-hidden="true"></i><b id="results-medal-name"></b><span id="results-medal-next"></span></p>
+              <form id="submit-form" class="submit hidden">
+                <p id="submit-title"><b>NEW ENTRY!</b> Enter your name</p>
+                <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" autocapitalize="words" enterkeyhint="done" aria-label="Your name" />
+                <button class="btn" type="submit">Save</button>
+              </form>
               <ol id="results-laps" class="laps"></ol>
             </div>
             <div class="results-side">
@@ -395,10 +400,6 @@
               </section>
             </div>
             <div class="results-board">
-              <form id="submit-form" class="submit">
-                <input id="name-input" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Your name" />
-                <button class="btn" type="submit">Submit time</button>
-              </form>
               <p id="board-status" class="status" aria-live="polite"></p>
               <button class="link-btn board-rename hidden" data-action="rename" id="board-rename">Change name</button>
               <p id="submit-status" class="status"></p>
@@ -422,6 +423,18 @@
             <button class="btn hidden" data-action="school-list" id="school-list">All drills</button>
             <button class="btn" data-action="menu">Menu</button>
           </div>
+        </div>
+      </div>
+
+      <div id="name-entry" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="name-entry-title">
+        <div class="panel">
+          <h2 id="name-entry-title">NEW ENTRY!</h2>
+          <p id="name-entry-result" class="name-entry-result" aria-live="polite"></p>
+          <form id="name-entry-form">
+            <input id="name-entry-input" maxlength="16" placeholder="Enter your name" autocomplete="nickname" autocapitalize="words" enterkeyhint="done" aria-label="Your name" />
+            <button class="btn primary" type="submit">Save</button>
+          </form>
+          <button class="link-btn" id="name-entry-skip" type="button">Skip</button>
         </div>
       </div>
 

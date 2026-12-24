@@ -184,7 +184,7 @@ export class CreatorFlow {
     const player = cleanName(this.host.name()) || (box.offsetParent !== null ? cleanName(box.value) : '');
     if (!player) {
       $('#submit-status').textContent = 'Type your name first, so they know who challenged them';
-      if (box.offsetParent !== null) box.focus();
+      this.ui.askName();
       return;
     }
     this.busy = true;

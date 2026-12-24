@@ -1281,8 +1281,20 @@ body.reduce-motion .beaten { animation: none; }
 @media (max-height: 500px) and (orientation: landscape) {
   .modal .panel { min-height: 0; }
 }
-.modal form.submit { flex-direction: column; align-items: stretch; width: min(380px, 100%); margin-left: auto; margin-right: auto; }
-.modal form.submit .btn, .modal form.submit input { width: 100%; }
+/* results: an unnamed player's name box, right under the result so it never needs scrolling */
+#results form.submit { width: min(360px, 100%); margin: 8px auto; padding: 8px 10px 12px; gap: 6px 8px; box-sizing: border-box; border-radius: 16px; background: rgba(255, 210, 63, 0.28); }
+#results form.submit p { width: 100%; margin: 0; white-space: nowrap; font-weight: 800; font-size: min(0.95rem, 4.2vw); }
+#results form.submit p.hidden { display: none; }
+#results form.submit input { flex: 1; width: 0; min-height: 44px; padding: 0.3em 0.8em; box-sizing: border-box; }
+#results form.submit .btn { width: auto; min-width: 0; min-height: 44px; padding: 0.3em 1.1em; font-size: 1.05rem; }
+/* NEW ENTRY!: a small card over the first results that go on a board, high up to clear a phone's keyboard */
+#name-entry .panel { width: min(360px, 100%); min-height: 0; margin: max(12px, 14dvh) auto auto; animation: pop 0.4s ease; }
+body.reduce-motion #name-entry .panel { animation: none; }
+.name-entry-result { margin: 0 0 14px; font-weight: 900; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+#name-entry-form { display: flex; flex-direction: column; gap: 12px; }
+#name-entry-form input { font: inherit; font-weight: 800; font-size: 1.15rem; text-align: center; padding: 0.6em 0.9em; border-radius: 14px; border: 3px solid #d7dbe5; box-sizing: border-box; width: 100%; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
+#name-entry-form .btn { width: 100%; }
+#name-entry .link-btn { display: block; margin: 12px auto 0; min-height: 44px; padding: 4px 24px; color: var(--ink); text-shadow: none; }
 .modal .panel > .btn:last-child { margin-top: auto; width: 100%; }
 
 

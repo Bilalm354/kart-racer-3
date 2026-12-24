@@ -77,9 +77,18 @@ for (const [size, dev] of SIZES) {
       const g = window.__game; g.screen = 'finished';
       const names = ['Rosa', 'Bolt', 'You', 'Juno', 'Moss', 'Tank', 'Fizz', 'Pip'];
       g.ui.showRaceResults(names.map((name, i) => ({ name, color: i, timeMs: 90000 + i * 900, you: i === 2 })), [31000, 30000, 30800]);
-      g.ui.offerBoard('Racer 1234', 'Put my name on it');
+      g.ui.offerBoard('ask');
       window.__board(rows, 2);
     });
+    await page.evaluate(() => {
+      const g = window.__game;
+      localStorage.removeItem('kr3:nameAsked');
+      g.board.nameEntry.offer('1:31.800');
+      g.board.nameEntry.setPlace('#3');
+    });
+    await page.waitForTimeout(700);
+    await shot('res-new-entry');
+    await page.evaluate(() => document.querySelector('#name-entry-skip').click());
     await state('res-gp', () => {
       const g = window.__game;
       const names = ['Rosa', 'Bolt', 'You', 'Juno', 'Moss', 'Tank', 'Fizz', 'Pip'];
@@ -91,7 +100,7 @@ for (const [size, dev] of SIZES) {
       g.ui.showGrandPrix(null);
       g.ui.showResults(90000, [31000, 30000, 29000], true);
       g.ui.setResultsSub('Time Trial · Meadow Loop');
-      g.ui.offerBoard('', 'Put my name on it');
+      g.ui.offerBoard('ask');
       window.__board(rows, 2);
       g.ui.challengeFriend(true, true);
       document.querySelector('#results-again').classList.remove('primary');
@@ -101,14 +110,14 @@ for (const [size, dev] of SIZES) {
       const g = window.__game;
       g.ui.showResults(90000, [31000, 30000, 29000], false);
       g.ui.showSeries({ title: 'All tracks', rows: ['Meadow Loop', 'Dune Canyon', 'Jungle Ruins', 'Alpine Pass'].map((name, i) => ({ name, ms: 90000, current: i === 3 })), totalMs: 360000, canSubmit: true });
-      g.ui.offerBoard(null, '');
+      g.ui.offerBoard('named');
       g.ui.resultButtons('New run', false);
     });
     await state('res-daily', (rows) => {
       const g = window.__game;
       g.ui.showResults(28900, [28900], true);
       g.ui.setResultsSub('Daily · 23 Dec');
-      g.ui.offerBoard(null, '');
+      g.ui.offerBoard('named');
       window.__board(rows, 2);
       document.querySelector('#results-daily-share').classList.remove('hidden');
       document.querySelector('#results-daily-share').classList.add('primary');
@@ -118,7 +127,7 @@ for (const [size, dev] of SIZES) {
     await state('res-rampage', (rows) => {
       const g = window.__game;
       g.ui.showRampageResults({ score: 31, takedowns: 23, bestChain: 3, seconds: 47, walls: 9, best: 40, newBest: false, trackName: 'Scrapyard' });
-      g.ui.offerBoard('', 'Put my name on it');
+      g.ui.offerBoard('ask');
       window.__board(rows, 2);
     });
   }
