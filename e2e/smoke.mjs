@@ -1251,7 +1251,7 @@ async function randomAndGrandPrix() {
   for (let i = 0; i < tracks.length; i++) {
     seen.push((await state()).track);
     // skip the driving: show this race's results as they stand
-    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.showRaceResults(); });
+    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.showRaceResults(); g.ui.offerBoard('ask'); });
     await pinnedButtons(page, 'gp');
     if (i === 0) {
       await page.tap('#results-more').catch(() => errors.push('gp: no More pill to tap'));
