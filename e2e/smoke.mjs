@@ -347,7 +347,27 @@ async function resultsNaming() {
   }, { name, lapMs });
   const shown = (sel) => page.evaluate((sel) => !document.querySelector(sel).classList.contains('hidden'), sel);
   const status = () => page.textContent('#board-status');
+  // the first run on a board: NEW ENTRY! over the results, once
+  await finish('', 32000);
+  if (!(await shown('#name-entry'))) fail('no NEW ENTRY! card on the first posted run');
+  if ((await page.evaluate(() => document.activeElement?.id)) !== 'name-entry-input') fail('NEW ENTRY! should put a keyboard in the name box');
+  if (!/^#\d+ · /.test(await page.textContent('#name-entry-result'))) fail(`NEW ENTRY! shows "${await page.textContent('#name-entry-result')}"`);
+  await axeScan(page, 'results: NEW ENTRY!');
+  await page.evaluate(() => window.__game.ui.show('results'));
+  if (!(await shown('#name-entry'))) fail('a refresh of the results closed NEW ENTRY!');
+  await page.click('#name-entry-skip');
+  if ((await shown('#name-entry')) || (await shown('#submit-form')) || !(await shown('#board-rename'))) fail('Skip should leave only the Add your name link');
+  // a slower run: nothing posts, so only the link; it opens the box
+  await finish('', 33000);
+  if ((await shown('#name-entry')) || (await shown('#submit-form'))) fail('a run that does not post should not ask for a name');
+  await page.click('#board-rename');
+  if ((await page.evaluate(() => document.activeElement?.id)) !== 'name-input') fail('Add your name should open the name box');
   await finish('', 30000);
+  if (await shown('#name-entry')) fail('NEW ENTRY! came back after Skip');
+  // rivals finishing refresh the results: that must not take the focus off someone typing
+  await page.focus('#name-input');
+  await page.evaluate(() => window.__game.ui.show('results'));
+  if ((await page.evaluate(() => document.activeElement?.id)) !== 'name-input') fail('a results refresh took the focus off the name box');
   if (!(await shown('#submit-form')) || (await shown('#board-rename'))) fail('an unnamed player should get the name box on results');
   await pinnedButtons(page, 'naming');
   await axeScan(page, 'results: name box');
@@ -355,7 +375,21 @@ async function resultsNaming() {
   await page.click('#submit-form button');
   await page.waitForFunction(() => /Namey/.test(document.querySelector('#board-status').textContent));
   if ((await shown('#submit-form')) || !(await shown('#board-rename'))) fail('after naming, the box should give way to Change name');
-  await finish('Namey', 31000);
+  // a new player quicker than the server: the name typed while the run still posts renames that row
+  await page.evaluate(() => {
+    for (const k of Object.keys(localStorage)) if (/nameAsked|posted:/.test(k)) localStorage.removeItem(k);
+    const lb = window.__game.board.leaderboard;
+    const real = lb.submit.bind(lb);
+    window.__posts = [];
+    lb.submit = async (id, e) => { window.__posts.push([e.name, e.was]); await new Promise((r) => setTimeout(r, 1500)); return real(id, e); };
+  });
+  await finish('', 29000);
+  await page.fill('#name-entry-input', 'Quick');
+  await page.press('#name-entry-input', 'Enter');
+  await page.waitForFunction(() => /as Quick/.test(document.querySelector('#board-status').textContent), null, { timeout: 8000 }).catch(() => fail('the name typed in NEW ENTRY! was not saved'));
+  const posts = await page.evaluate(() => window.__posts);
+  if (posts.length !== 2 || posts[1][0] !== 'Quick' || posts[1][1] !== posts[0][0]) fail(`naming mid-post sent ${JSON.stringify(posts)}`);
+  await finish('Quick', 31000);
   if (await shown('#submit-form')) fail('a named player should not see the name box');
   if (/Saved/.test(await status())) fail(`a slower lap said "${await status()}"`);
   await page.click('#board-rename');

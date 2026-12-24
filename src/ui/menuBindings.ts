@@ -211,8 +211,12 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     ui.overlay('settings', false);
     host.startPractice('paddock');
   });
-  // results → Change name: Settings with the name box focused
+  // results → Add your name: the box under the result; Change name: Settings with its name box focused
   on('[data-action="rename"]', () => {
+    if (!settings.name) {
+      ui.askName();
+      return;
+    }
     $<HTMLInputElement>('#settings-name').value = settings.name;
     ui.overlay('settings', true);
     $<HTMLInputElement>('#settings-name').focus();

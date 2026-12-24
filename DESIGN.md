@@ -39,7 +39,8 @@ Translucent ink (`rgba(31, 42, 68, 0.35 to 0.55)`) is the backing for anything o
 - **Touch buttons**: round, sun yellow, see-through (~66% fill, a light white rim, solid labels; the x2 / x3 BOOST colours stay solid), ≥ 88 px (104 px on bigger phones), labels in caps. Nothing tappable under 44 px. Upright: DRIFT in the bottom-right corner with BOOST over it; the stick, DRIFT's size, on the left with a small LOOK BACK straight under it, bottoms level with DRIFT's.
 - **Steering stick**: a dark ink base with a white rim and yellow ‹ › arrows (it only steers sideways), a chunky sun-yellow knob with DRIFT's `#d69e00` shadow.
 - **Track map**: the whole track, bare (no box), road white with an ink edge, next tight corner red, you a yellow arrow. Always top left; time differences (gaps, splits) always top right.
-- **Results**: the buttons are pinned at the bottom, never scrolled away, with an ink "More ▾" pill over them while there's more to read. One yellow button: the way on. The score or time comes first, then the table, then the board.
+- **Results**: the buttons are pinned at the bottom, never scrolled away, with an ink "More ▾" pill over them while there's more to read. One yellow button: the way on. The score or time comes first, then (unnamed players only) the name box in pale sun, then the table, then the board.
+- **NEW ENTRY! (`#name-entry`)**: the one small panel: an arcade-style name card popping over the first results that go on a board, set high to clear a phone's keyboard. Once ever, always with a Skip.
 - **Speedometer (`.speed`, `#hud-speed`)**: big italic weight-900 number with a small upright "km/h". **The owner loves it: don't change its styling (font, size, weight, italic, shadow, colour, unit) without asking first.**
 - **Badges/tags**: small pills; the "Start here" tag bobs.
 
@@ -60,7 +61,7 @@ Once the owner agrees to a change, update the expected values (`npx vitest run t
 
 ## Words
 
-- Short, plain, friendly, second person: "Put my name on it", "Got a code?", "Start here". One line per explanation.
+- Short, plain, friendly, second person: "Got a code?", "Start here". One line per explanation.
 - **Share is a dare.** Every share button just says **Share**; the message it sends dares a friend and carries the link: "I did today's Kart Racer track in 0:28.900 (#1). Think you can beat it? 🏁". Name who you passed when you did ("I just beat Ada on ..."), and when someone passes you, the title alert offers Race back and Share.
 - Numbers are tabular (`font-variant-numeric: tabular-nums` in the HUD) so times don't jitter.
 - No jargon on screen (no "ruleset", "replay", "seat"). Computer rivals are "CPU", never "AI" or "bots".

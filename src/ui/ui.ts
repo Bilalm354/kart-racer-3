@@ -11,7 +11,10 @@ import type { SteerMode } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'garage' | 'install' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'garage' | 'install' | 'name-entry' | 'none';
+
+/** How the results ask for the board name: see UI.offerBoard. */
+export type Naming = 'ask' | 'link' | 'named' | 'bot';
 
 export interface GapInfo {
   name: string;
@@ -20,9 +23,9 @@ export interface GapInfo {
   s: number;
 }
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live', 'garage', 'install'];
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live', 'garage', 'install', 'name-entry'];
 /** later ones open on top of earlier ones (Settings over Pause, How to play over Settings) */
-const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'garage', 'settings', 'how', 'install'];
+const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'garage', 'settings', 'how', 'install', 'name-entry'];
 
 const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'music', label: 'Music' },
@@ -80,6 +83,8 @@ export class UI {
 
   show(id: ScreenId) {
     const wasOpen = SCREENS.filter((s) => !$(`#${s}`).classList.contains('hidden'));
+    // the results refresh as rivals finish: leave the focus (someone typing their name) and any dialog on top alone
+    if (id === 'results' && wasOpen.includes('results')) return;
     for (const s of SCREENS) $(`#${s}`).classList.toggle('hidden', s !== id);
     document.body.classList.toggle('on-title', id === 'title');
     for (const s of wasOpen) if (s !== id) this.returnFocus.delete(s);
@@ -598,18 +603,33 @@ export class UI {
   }
 
   /**
-   * Results: status and board cleared, then either the name box (`name` = its
-   * text, `button` = its label) or, for a player who already has a name (null),
-   * only a "Change name" link to Settings.
+   * Results with a leaderboard. `naming`: 'ask' (unnamed, and this run goes on the board: the name box right
+   * under the result), 'link' (unnamed otherwise: a small "Add your name"), 'named' ("Change name"),
+   * 'bot' (?bot: the box submits the run).
    */
-  offerBoard(name: string | null, button: string) {
-    $<HTMLInputElement>('#name-input').value = name ?? '';
-    $('#submit-form button').textContent = button;
-    $('#submit-form').classList.toggle('hidden', name === null);
-    $('#board-rename').classList.toggle('hidden', name !== null);
+  offerBoard(naming: Naming) {
+    $<HTMLInputElement>('#name-input').value = '';
+    this.setNaming(naming);
     $('#board-status').textContent = '';
     $('#submit-status').textContent = '';
     $('#results-lb').innerHTML = '';
+  }
+
+  setNaming(naming: Naming) {
+    const box = naming === 'ask' || naming === 'bot';
+    $('#submit-form').classList.toggle('hidden', !box);
+    $('#submit-title').classList.toggle('hidden', naming === 'bot');
+    $('#submit-form button').textContent = naming === 'bot' ? 'Submit time' : 'Save';
+    $('#board-rename').classList.toggle('hidden', box);
+    $('#board-rename').textContent = naming === 'link' ? 'Add your name' : 'Change name';
+  }
+
+  /** Something on the results needs a name: show the box and put the cursor in it. */
+  askName() {
+    if ($('#submit-form').classList.contains('hidden')) this.setNaming('ask');
+    const input = $<HTMLInputElement>('#name-input');
+    input.scrollIntoView({ block: 'nearest' });
+    input.focus();
   }
 
   /** Results with nothing for the leaderboard (challenges, the creator's lap). */

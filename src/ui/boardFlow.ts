@@ -12,6 +12,7 @@ import { pointsText } from '../rampage/rampageView';
 import { dailyDate, dailyId, todayUtc } from '../track/daily';
 import { aheadOf, namesOf, passed, type BoardRow } from './dailyRivals';
 import { DailyPush } from './dailyPush';
+import { NameEntry } from './nameEntry';
 import type { TrackDef } from '../track/tracks';
 import type { SetupKind, SetupMode } from './setupFlow';
 import { $, type UI } from './ui';
@@ -86,7 +87,14 @@ export class BoardFlow {
   /** "Tell me if someone beats this" under a daily post's results */
   readonly push = new DailyPush();
 
-  constructor(private readonly ui: UI, private readonly host: BoardHost) {}
+  /** "NEW ENTRY!" over the first results that go on a board */
+  private readonly nameEntry: NameEntry;
+  /** posts go up one at a time: a name typed while the run is still posting renames that row, not adds one */
+  private posting: Promise<void> = Promise.resolve();
+
+  constructor(private readonly ui: UI, private readonly host: BoardHost) {
+    this.nameEntry = new NameEntry(ui, (name) => void this.submitAs(name), () => ui.setNaming('link'));
+  }
 
   /** A new track: back to racing the next rung up. */
   resetRung() {
@@ -160,6 +168,7 @@ export class BoardFlow {
     saveSettings(this.host.settings());
     $<HTMLInputElement>('#settings-name').value = name;
     if (this.host.screen() === 'finished' && !$('#board-rename').classList.contains('hidden')) {
+      this.ui.setNaming('named');
       this.ui.setBoardStatus(`Your next better lap posts as ${name}.`);
     }
   }
@@ -204,15 +213,19 @@ export class BoardFlow {
       return;
     }
     const name = this.boardName();
-    // the name box only while the player is still "Racer 1234"; a named player renames in Settings
-    const named = !this.host.bot && !!this.host.settings().name;
-    this.ui.offerBoard(named ? null : this.host.settings().name, this.host.bot ? 'Submit time' : 'Put my name on it');
     const posted = this.posted(run);
     const points = run.score !== undefined;
     // a rename doesn't repost: the new name goes up with the next better time (a Rampage needs a point to post)
     const better = points ? (run.score ?? 0) > (posted?.score ?? 0) : !posted || run.totalMs < posted.totalMs;
+    // the name box only for a player still "Racer 1234" whose run goes on the board; a named player renames in Settings
+    const named = !!this.host.settings().name;
+    this.ui.offerBoard(this.host.bot ? 'bot' : named ? 'named' : better ? 'ask' : 'link');
     if (!this.host.bot && better) {
       void this.postRun(name);
+      // not over an online race: the results share the screen with the karts still racing
+      if (!named && this.host.gameMode() !== 'live') {
+        this.nameEntry.offer(this.best({ name, totalMs: run.totalMs, ...(points ? { score: run.score } : {}) }));
+      }
       return;
     }
     if (!this.host.bot && posted) this.ui.setBoardStatus(`Your best here is ${this.best(posted)}. Beat it to post a new one.`);
@@ -260,7 +273,11 @@ export class BoardFlow {
 
   /** What this device last posted on this run's board and ruleset (posts from before totals-only had a best lap and maybe no total). */
   private posted(run: FinishedRun | null = this.host.lastResult()): Posted | null {
-    const p = load<{ name: string; totalMs?: number | null; score?: number } | null>(`posted:${this.boardId(run)}:${this.host.ruleset()}`, null);
+    return this.postedOn(this.boardId(run), this.host.ruleset());
+  }
+
+  private postedOn(id: string, ruleset: string): Posted | null {
+    const p = load<{ name: string; totalMs?: number | null; score?: number } | null>(`posted:${id}:${ruleset}`, null);
     return p && typeof p.totalMs === 'number' ? { name: p.name, totalMs: p.totalMs, ...(typeof p.score === 'number' ? { score: p.score } : {}) } : null;
   }
 
@@ -326,7 +343,7 @@ export class BoardFlow {
     const name = auto ?? (cleanName(input.value) || cleanName(this.host.settings().name));
     if (!name) {
       $('#series-status').textContent = 'Type your name in the box above first';
-      input.focus();
+      this.ui.askName();
       return;
     }
     if (!auto) {
@@ -427,7 +444,7 @@ export class BoardFlow {
     const name = cleanName(input.value) || cleanName(this.host.settings().name);
     if (!name) {
       $('#submit-status').textContent = 'Type your name first, then tap Share';
-      input.focus();
+      this.ui.askName();
       return;
     }
     this.host.settings().name = name;
@@ -449,28 +466,37 @@ export class BoardFlow {
       input.focus();
       return;
     }
+    await this.submitAs(name);
+  }
+
+  /** Keep `name` and post the run on the results under it. */
+  private async submitAs(name: string) {
     this.host.settings().name = name;
     saveSettings(this.host.settings());
+    $<HTMLInputElement>('#settings-name').value = name;
     // named now: the box gives way to the Change name link
-    if (!this.host.bot) {
-      $('#submit-form').classList.add('hidden');
-      $('#board-rename').classList.remove('hidden');
-    }
+    if (!this.host.bot) this.ui.setNaming('named');
     await this.postRun(name);
   }
 
-  private async postRun(name: string) {
+  private postRun(name: string): Promise<void> {
     const run = this.host.lastResult();
-    if (!run?.board) return;
+    if (!run?.board) return Promise.resolve();
     this.ui.setBoardStatus('Saving…');
+    // where it goes, fixed now: by its turn the player may be on another track
     const id = this.boardId(run);
     const ruleset = this.host.ruleset();
-    const prev = this.posted(run);
+    this.posting = this.posting.catch(() => {}).then(() => this.post(run, id, ruleset, name));
+    return this.posting;
+  }
+
+  private async post(run: FinishedRun, id: string, ruleset: string, name: string) {
+    const prev = this.postedOn(id, ruleset);
     const points = run.score !== undefined;
     // named after posting as "Racer 1234": that row takes the new name (no duplicate)
     const was = prev && prev.name !== name && AUTO_NAME.test(prev.name) ? prev.name : undefined;
     const entry: ScoreSubmit = {
-      ...run.board,
+      ...run.board!,
       ruleset,
       name,
       totalMs: run.totalMs,
@@ -497,12 +523,15 @@ export class BoardFlow {
       status = e instanceof ScoreRejected ? e.message : 'Could not save that time';
       mine = same;
     }
-    this.ui.setBoardStatus(status);
     if (this.host.lastResult() !== run) return;
+    this.ui.setBoardStatus(status);
     const top = await this.showResultsBoard(run, mine);
     const place = mine && isBest(mine) ? this.place(top, mine) : null;
-    if (place && this.host.lastResult() === run) this.ui.setBoardStatus(`${this.saved(name)} · ${place}`);
-    if (top && mine && dailyDate(id)) this.dailyPassed(top, mine, same?.totalMs ?? null);
+    if (place && this.host.lastResult() === run) {
+      this.ui.setBoardStatus(`${this.saved(name)} · ${place}`);
+      this.nameEntry.setPlace(place);
+    }
+    if (top && mine && dailyDate(id)) this.dailyPassed(top, mine, same?.totalMs ?? null, !!was && same?.totalMs === run.totalMs);
     // the board may already hold a better time under this name (another device, an older post)
     const row = top?.find((e) => e.name === name);
     if (row && this.host.lastResult() === run && mine?.name === name && (points ? (row.score ?? 0) > (entry.score ?? 0) : row.totalMs < entry.totalMs)) {
@@ -514,14 +543,15 @@ export class BoardFlow {
    * A daily post: remember who is ahead (the title's "beat your time" alert
    * compares with it), and cheer whoever this run passed, with a nudge to share.
    */
-  private dailyPassed(top: ScoreEntry[], mine: { name: string; totalMs: number }, prevMs: number | null) {
+  private dailyPassed(top: ScoreEntry[], mine: { name: string; totalMs: number }, prevMs: number | null, renamed: boolean) {
     const trackId = this.host.trackId();
     save(`dailyahead:${trackId}:${this.host.ruleset()}`, aheadOf(top, mine));
     // a push when someone passes you: today's board, on the real server only
     if (this.leaderboard.kind === 'global' && trackId === dailyId(todayUtc())) {
       void this.push.offer({ trackId, ruleset: this.host.ruleset(), name: mine.name, totalMs: mine.totalMs });
     }
-    this.passedRows = passed(top, mine, prevMs);
+    // the same run under the player's own name: who it passed still stands
+    if (!renamed) this.passedRows = passed(top, mine, prevMs);
     if (!this.passedRows.length) return;
     $('#submit-status').textContent = `You passed ${namesOf(this.passedRows)}! Share it with them.`;
     $('#results-daily-share').classList.add('primary');
