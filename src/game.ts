@@ -23,6 +23,7 @@ import type { StartResult } from './sim/startBoost';
 import { TrialSeries } from './sim/trialSeries';
 import { GhostRunner } from './render/ghostRunner';
 import { quantizeInput, RACE_COUNTDOWN_S, ReplayRecorder } from './sim/replay';
+import { trackEvent, type GameEvent, type RaceKind } from './services/analytics';
 import {
   load, loadPersonalBest, loadSettings, save, savePersonalBest, saveSettings,
   type PersonalBest, type Settings,
@@ -1149,6 +1150,24 @@ export class Game {
     }
   }
 
+  /** What is being raced, for the anonymous counts; null in practice and the driving school. */
+  private raceKind(): RaceKind | null {
+    switch (this.gameMode) {
+      case 'race': return this.gp ? 'grand-prix' : 'quick-race';
+      case 'timetrial': return this.series ? 'all-tracks' : this.daily ? 'daily' : 'time-trial';
+      case 'rampage': return 'rampage';
+      case 'live': return 'online';
+      case 'challenge':
+      case 'creator': return 'challenge';
+      default: return null;
+    }
+  }
+
+  private trackRace(event: GameEvent) {
+    const kind = this.raceKind();
+    if (kind) trackEvent(event, kind);
+  }
+
   private onRaceEvent(e: RaceEvent) {
     const race = this.player.race;
     const tt = this.gameMode === 'timetrial';
@@ -1161,6 +1180,7 @@ export class Game {
       case 'go':
         this.ui.callout('GO!', 'big', 800);
         this.sound.countdown(true);
+        this.trackRace('race-started');
         break;
       case 'lap': {
         // a Rampage or a drill has no laps to speak of
@@ -1186,7 +1206,8 @@ export class Game {
       case 'finish': {
         this.sound.finish();
         this.screen = 'finished';
-        this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish(), board: this.board.boardRun() ?? undefined };
+        this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish(), board: this.board.boardRun() ?? undefined, kind: this.raceKind() ?? undefined };
+        this.trackRace('race-finished');
         this.replay = null;
         this.startRaceFinish();
         const lr = this.liveGlue.race;
@@ -1271,7 +1292,8 @@ export class Game {
     this.screen = 'finished';
     const run = this.rampage.finish();
     // posts to the Rampage board by points (BoardFlow.offerBoard) once the results show
-    this.lastResult = { totalMs: RAMPAGE_RUN_MS, lapTimes: [RAMPAGE_RUN_MS], replay: this.replay?.finish(), board: { mode: 'rampage' }, score: run.score, takedowns: run.takedowns, seconds: run.seconds };
+    this.lastResult = { totalMs: RAMPAGE_RUN_MS, lapTimes: [RAMPAGE_RUN_MS], replay: this.replay?.finish(), board: { mode: 'rampage' }, score: run.score, takedowns: run.takedowns, seconds: run.seconds, kind: 'rampage' };
+    this.trackRace('race-finished');
     this.replay = null;
     this.ui.callout('TIME!', 'big', 1600);
     if (run.newBest) this.celebrate = 2;

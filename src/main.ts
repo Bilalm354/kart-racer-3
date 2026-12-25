@@ -1,5 +1,6 @@
 import './style.css';
 import { Game } from './game';
+import { startAnalytics } from './services/analytics';
 import { TRACKS } from './track/tracks';
 import { UI } from './ui/ui';
 
@@ -13,6 +14,7 @@ function webglAvailable(): boolean {
 }
 
 async function main() {
+  startAnalytics();
   const ui = new UI();
   ui.show('loading');
   if (!webglAvailable()) {

@@ -1,3 +1,4 @@
+import { trackEvent, type RaceKind } from '../services/analytics';
 import { createLeaderboard, cleanName, ScoreRejected, type ScoreEntry, type ScoreSubmit } from '../services/leaderboard';
 import {
   formatTime, load, loadPersonalBest, loadSavedGhosts, save, savePersonalBest, saveSettings, type PersonalBest, type Settings,
@@ -30,6 +31,10 @@ export interface FinishedRun {
   takedowns?: number;
   /** ...and how long the run lasted */
   seconds?: number;
+  /** what was raced, for the anonymous counts */
+  kind?: RaceKind;
+  /** already on the global board: a rename posts it again */
+  saved?: boolean;
 }
 /** What this device last posted to a board: a time, or a Rampage's points. */
 interface Posted {
@@ -513,6 +518,10 @@ export class BoardFlow {
     const isBest = (m: Posted) => (points ? (entry.score ?? 0) >= (m.score ?? 0) : entry.totalMs <= m.totalMs);
     try {
       await this.leaderboard.submit(id, entry);
+      if (run.kind && !run.saved && this.leaderboard.kind === 'global') {
+        run.saved = true;
+        trackEvent('score-saved', run.kind);
+      }
       mine = points
         ? { name, totalMs: entry.totalMs, score: Math.max(entry.score ?? 0, same?.score ?? 0) }
         : { name, totalMs: Math.min(entry.totalMs, same?.totalMs ?? Infinity) };

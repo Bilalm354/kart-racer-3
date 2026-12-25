@@ -158,6 +158,10 @@ npm run e2e              # FULL=1 npm run e2e also races to the podium and submi
 
 URL flags: `?test` exposes `window.__game`, and `?bot` lets the autopilot race for you. `node scripts/og-image.mjs` re-renders the social preview image from the running game.
 
+## Visitor counts
+
+The live site counts visits, races started, races finished and scores saved with Vercel Web Analytics: no cookies, and no names, times or codes are sent (`src/services/analytics.ts`).
+
 ## Global leaderboard (optional)
 
 Without a database, times are saved on the player's device. To share one leaderboard:
