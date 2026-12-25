@@ -1,5 +1,5 @@
 import { RAMPAGE } from '../sim/rampage';
-import { medalFor } from '../rampage/rampageView';
+import { medalFor, type Medal } from '../rampage/rampageView';
 import type { RampageHud } from '../rampage/rampageGlue';
 import { formatTime } from '../services/storage';
 import type { ScoreEntry } from '../services/leaderboard';
@@ -368,15 +368,20 @@ export class UI {
     }
     this.resultButtons('Race again', false);
     // Race again leads (one more go), Share right under it; resultButtons hid the medal
-    const box = $('#results-medal');
-    box.classList.remove('hidden');
     $('#results').classList.add('rampage-run');
-    box.dataset.medal = medal ?? 'none';
-    $('#results-medal-name').textContent = medal ? `${medal[0]!.toUpperCase()}${medal.slice(1)}` : 'No medal yet';
-    $('#results-medal-next').textContent = next ? `${next.need} more for ${next.medal}` : '';
+    this.showMedal(medal, next ? `${next.need} more for ${next.medal}` : '');
     $('#results-again').classList.add('primary');
     $('#results-rampage-share').classList.toggle('hidden', r.takedowns === 0);
     this.show('results');
+  }
+
+  /** Results medal coin, label, and optional distance to the next medal. */
+  showMedal(medal: Medal | null, nextText: string) {
+    const box = $('#results-medal');
+    box.classList.remove('hidden');
+    box.dataset.medal = medal ?? 'none';
+    $('#results-medal-name').textContent = medal ? `${medal[0]!.toUpperCase()}${medal.slice(1)}` : 'No medal yet';
+    $('#results-medal-next').textContent = nextText;
   }
 
   toast(text: string, ms = 1600) {
@@ -447,8 +452,8 @@ export class UI {
     syncRovingTabindex($('[data-difficulty]').parentElement!);
   }
 
-  setTitlePb(ms: number | null) {
-    $('#title-pb').textContent = formatTime(ms);
+  setTitlePb(ms: number | null, medal: Medal | null = null) {
+    $('#title-pb').textContent = ms !== null && medal ? `${formatTime(ms)} · ${medal}` : formatTime(ms);
     // no time yet: say nothing rather than show a row of dashes
     $('#setup .pb').classList.toggle('hidden', ms === null);
   }

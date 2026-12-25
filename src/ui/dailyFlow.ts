@@ -4,9 +4,11 @@
  * the share card after a run. game.ts and
  * BoardFlow ask it; it never imports them.
  */
-import { formatTime } from '../services/storage';
+import { formatTime, loadPersonalBest } from '../services/storage';
+import { dailyRule } from '../shared/dailyRules';
 import { dailyArchive, dailyDate, dailyId, dailyLabel, dailyTrack, THEME_NAMES, todayUtc } from '../track/daily';
 import { TrackPath } from '../track/trackPath';
+import { dailyMedals, medalTargetText } from './dailyMedals';
 import { $, miniMap } from './ui';
 
 export interface DailyHost {
@@ -156,9 +158,20 @@ export class DailyFlow {
     $<HTMLButtonElement>('[data-day-step="-1"]').disabled = i >= days.length - 1;
     $<HTMLButtonElement>('[data-day-step="1"]').disabled = i <= 0;
     this.renderMap(date);
+    this.renderMedals(date);
   }
 
   private mapDate = '';
+  private readonly lengths = new Map<string, number>();
+
+  /** The day's track length (m), cached so medal rows update without rebuilding the path. */
+  private lengthOf(date: string): number {
+    const hit = this.lengths.get(date);
+    if (hit !== undefined) return hit;
+    const len = new TrackPath(dailyTrack(date).def).length;
+    this.lengths.set(date, len);
+    return len;
+  }
 
   /** The day's outline beside the picker: theme, length and corner count, so the run holds no surprises. */
   private renderMap(date: string) {
@@ -167,7 +180,7 @@ export class DailyFlow {
     const map = $('#daily-board-map');
     try {
       const t = dailyTrack(date);
-      const metres = Math.round(new TrackPath(t.def).length);
+      const metres = Math.round(this.lengthOf(date));
       const theme = t.def.theme ? `${THEME_NAMES[t.def.theme]} · ` : '';
       // no-break spaces inside each fact, so a narrow screen wraps only between them
       const facts = `${theme}${metres}\u00a0m · ${t.corners.length}\u00a0corners`;
@@ -178,6 +191,26 @@ export class DailyFlow {
       map.innerHTML = '';
       map.removeAttribute('aria-label');
       $('#daily-facts').textContent = '';
+    }
+  }
+
+  /** Gold, Silver and Bronze target times for the day, ticked once this device's PB beats them. */
+  private renderMedals(date: string) {
+    const list = $('#daily-medals');
+    try {
+      const id = dailyId(date);
+      const ruleset = dailyRule(id)?.ruleset ?? '';
+      const pbMs = ruleset ? loadPersonalBest(id, ruleset).totalMs : null;
+      const targets = [...dailyMedals(this.lengthOf(date))].reverse();
+      list.innerHTML = targets
+        .map((m) => {
+          const won = pbMs !== null && pbMs <= m.ms;
+          const label = `${m.medal[0]!.toUpperCase()}${m.medal.slice(1)}`;
+          return `<li class="daily-medal${won ? ' won' : ''}" data-medal="${m.medal}"><i aria-hidden="true"></i><span class="daily-medal-name">${label}</span><span class="daily-medal-time">${medalTargetText(m.ms)}</span>${won ? '<span class="daily-medal-check" aria-label="earned">✓</span>' : ''}</li>`;
+        })
+        .join('');
+    } catch {
+      list.innerHTML = '';
     }
   }
 

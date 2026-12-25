@@ -10,6 +10,7 @@ import { ALL_TRACKS, AUTO_NAME, allTracksRuleset, rampageBoard } from '../shared
 import { shareOrCopy } from './dailyFlow';
 import { RAMPAGE_RULES } from '../shared/trackRules';
 import { pointsText } from '../rampage/rampageView';
+import { dailyMedalFor } from './dailyMedals';
 import { dailyDate, dailyId, todayUtc } from '../track/daily';
 import { aheadOf, namesOf, passed, type BoardRow } from './dailyRivals';
 import { DailyPush } from './dailyPush';
@@ -57,6 +58,7 @@ export interface BoardHost {
   bot: boolean;
   settings(): Settings;
   trackId(): string;
+  trackLength(): number;
   ruleset(): string;
   pb(): PersonalBest;
   screen(): 'title' | 'race' | 'finished';
@@ -116,7 +118,9 @@ export class BoardFlow {
     // only Time Trial shows a board before the race
     if (this.host.setupMode() === 'race') return;
     const id = this.host.trackId();
-    this.ui.setTitlePb(this.host.pb().totalMs);
+    const pbMs = this.host.pb().totalMs;
+    const medal = dailyDate(id) !== null && pbMs !== null ? dailyMedalFor(pbMs, this.host.trackLength()).medal : null;
+    this.ui.setTitlePb(pbMs, medal);
     $('#lb-ghost-note').textContent = '';
     $('#lb-source').textContent = '';
     $('#lb-list').innerHTML = '<li class="empty">Loading…</li>';
