@@ -1,4 +1,6 @@
-# Paddock playground plan
+# Paddock playground plan (removed)
+
+**Removed on request, 25 Dec 2026** (`docs/remove-paddock-plan.md`). The rest is history.
 
 The online lobby's Paddock was a 300 m rounded rectangle with four 16 m corners: cramped and mostly braking. It becomes a big, relaxed playground to wait, practise, drift and explore. Decided with the owner (Dec 2026):
 

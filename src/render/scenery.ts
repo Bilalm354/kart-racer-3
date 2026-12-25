@@ -165,8 +165,7 @@ export function buildScenery(path: TrackPath, lowDetail: boolean): Scenery {
   }
 
   const minClear = def.width / 2 + def.verge + 4;
-  // an open infield (the Paddock) has its own things inside the loop: trees only outside it (right of travel)
-  const tooClose = (lateral: number) => (def.openInfield ? lateral < minClear : Math.abs(lateral) < minClear);
+  const tooClose = (lateral: number) => Math.abs(lateral) < minClear;
   const area = { cx, cz, spanX, spanZ, minClear, rand, lowDetail };
   let snow: Snowfall | null = null;
   let smoke: Smoke | null = null;

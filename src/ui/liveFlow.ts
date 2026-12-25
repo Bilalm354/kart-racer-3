@@ -15,7 +15,6 @@ import { LIVE_ERRORS, LiveClient, type LiveStatus, type RivalReplay, type RoomVi
 import type { LivePose } from '../shared/liveProtocol';
 import { RACE_COUNTDOWN_S } from '../sim/replay';
 import type { TrackDef } from '../track/tracks';
-import { PADDOCK } from '../track/paddock';
 import { addSavedGhost, formatTime, loadHeadToHead } from '../services/storage';
 import { $, hex, miniMap, syncRovingTabindex, wireRadioGroup } from './ui';
 import type { UI } from './ui';
@@ -67,7 +66,7 @@ export interface LiveHost {
   idle(): boolean;
   /** to the title screen (the room's track behind it), keeping the room */
   toLobby(): void;
-  /** drive practice laps on a map (a track id or PADDOCK) while waiting */
+  /** drive practice laps on a map (a track id) while waiting */
   startPractice(map: string): void;
   /** the map being practised on, null if not practising */
   practising(): string | null;
@@ -117,8 +116,8 @@ export class LiveFlow {
       this.client?.course([this.course(id)], this.speed());
       this.pickTrack(false);
     }, $('.live-next-tracks'), 'nextTrack');
-    // practice while waiting: the Paddock or any track
-    ui.buildTrackPicker([PADDOCK, ...host.tracks], '', (id) => this.practice(id), $('.live-practice-maps'), 'practiceMap');
+    // practice while waiting, on any track
+    ui.buildTrackPicker(host.tracks, '', (id) => this.practice(id), $('.live-practice-maps'), 'practiceMap');
     const kind = $('#live .live-kind');
     kind.querySelectorAll<HTMLElement>('[data-live-kind]').forEach((b) =>
       b.addEventListener('click', () => this.setGp(b.dataset.liveKind === 'gp')));

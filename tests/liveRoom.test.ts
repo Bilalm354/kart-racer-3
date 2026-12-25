@@ -383,8 +383,8 @@ describe('changing track and live Grand Prix', () => {
 
   it('says who is practising where, until the race starts', () => {
     const h = twoInLobby();
-    h.send('b', { t: 'practice', map: 'paddock' });
-    expect(view(h).slots[1]!.practice).toBe('paddock');
+    h.send('b', { t: 'practice', map: 'alpine-pass' });
+    expect(view(h).slots[1]!.practice).toBe('alpine-pass');
     h.send('a', { t: 'ready', ready: true });
     h.send('b', { t: 'ready', ready: true });
     pull(h);

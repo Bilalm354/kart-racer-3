@@ -31,7 +31,6 @@ import {
 import { buildTrack, type BuiltTrack } from './track/buildTrack';
 import { TrackPath } from './track/trackPath';
 import type { TrackDef } from './track/tracks';
-import { PADDOCK } from './track/paddock';
 import type { WallSegment } from './track/walls';
 import { $, UI, hex } from './ui/ui';
 import { TrackMap } from './ui/trackMap';
@@ -55,7 +54,6 @@ import type { CreatorFlow } from './ui/creatorFlow';
 import { takeCreatorParam } from './services/creator';
 import type { LiveFlow, LiveRaceStart } from './ui/liveFlow';
 import { LIVE_LAPS, LIVE_PLAYERS } from './shared/liveProtocol';
-import { PaddockGlue, SPLASH_COLORS } from './paddock/paddockGlue';
 import { RampageGlue, rampageBestKey } from './rampage/rampageGlue';
 import { TakedownPop } from './rampage/takedownPop';
 import { clockText, RAMPAGE_TIP } from './rampage/rampageView';
@@ -160,8 +158,6 @@ export class Game {
   private garage!: Garage;
   /** live races and practice: rivals' poses, results, name tags, spectating */
   private readonly liveGlue: LiveRaceGlue;
-  /** the Paddock's plaza and games, while it's the world */
-  private readonly paddock: PaddockGlue;
   /** a Rampage run's look: flying wrecks, callouts, its HUD and local best */
   private readonly rampage: RampageGlue;
   /** Rampage's clock for the HUD ("0:47"), set each frame by the glue */
@@ -254,37 +250,6 @@ export class Game {
       playerName: () => this.settings.name || 'You',
       remodel: (r, color, look) => this.remodel(r, color, look),
     });
-    this.paddock = new PaddockGlue({
-      scene: () => this.scene,
-      player: () => this.player,
-      racers: () => this.sim.racers,
-      models: () => this.models,
-      lowDetail: () => this.touch || this.settings.quality === 'low',
-      callout: (text, size, ms) => this.ui.callout(text, size, ms),
-      toast: (text, ms) => this.ui.toast(text, ms),
-      sound: (s) => {
-        const snd = this.sound;
-        if (s === 'best') snd.lap(true);
-        else if (s === 'lap') snd.lap(false);
-        else if (s === 'finish') snd.finish();
-        else if (s === 'pickup') snd.pickup();
-        else if (s === 'bump') snd.bump(8);
-        else if (s === 'hop') snd.hop();
-        else if (s === 'click') snd.click();
-        else snd.boost();
-      },
-      splash: (x, z) => {
-        for (let i = 0; i < 46; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const sp = 1 + Math.random() * 4;
-          this.sparks.emit(x, 0.5, z, Math.cos(a) * sp, 4 + Math.random() * 6, Math.sin(a) * sp, SPLASH_COLORS[i % 3]!, 0.35 + Math.random() * 0.3, 0.7 + Math.random() * 0.4);
-        }
-      },
-      confetti: () => {
-        this.celebrate = Math.max(this.celebrate, 1.6);
-      },
-    });
-
     this.rampage = new RampageGlue({
       sim: () => this.sim,
       player: () => this.player,
@@ -473,7 +438,6 @@ export class Game {
     // 'dev' only if the generated rules are missing this track (a test catches that); a daily's is worked out here
     const ruleset = (def.id === SCRAPYARD.id ? RAMPAGE_RULES[def.id] : rulesWith(def.id)[def.id])?.ruleset ?? 'dev';
     this.world = { def, path, track, scenery, walls: track.walls, ruleset };
-    this.paddock.setWorld(def.id === PADDOCK.id);
     this.sound.setTheme(def.theme ?? 'meadow');
     this.scene.add(scenery.group, track.group);
     this.scene.fog = new Fog(def.palette.horizon, 180, 720);
@@ -542,8 +506,7 @@ export class Game {
   /** `looks`: live rivals' livery, number and plate, by racer (the player's own comes from Settings) */
   private newSim(specs: RacerSpec[], opts: { laps: number; countdown: number; rubberBand?: boolean; easy?: boolean; boxRespawn?: number; gridSize?: number; rampage?: boolean; startAt?: number; gridBack?: number; boxes?: ItemBox[]; checkpoints?: number }, looks: (KartLook | null)[] = []) {
     const w = this.world;
-    const surfaceAt = this.paddock.active ? this.paddock.surfaceAt : undefined;
-    this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, surfaceAt, ...opts });
+    this.sim = new RaceSim(w.path, w.walls, w.track.pads, specs, { checkpoints: CHECKPOINTS, ...opts });
     for (const m of this.models) {
       this.scene.remove(m.root);
       m.dispose();
@@ -729,7 +692,6 @@ export class Game {
     this.livePauseMenu = false;
     this.liveGlue.endPractice();
     this.liveGlue.stopWatching();
-    this.paddock.stop();
     this.rampage.begin(false);
     this.school.end();
     schoolHud(null, false);
@@ -740,9 +702,9 @@ export class Game {
     else this.setupAttract();
   }
 
-  /** Lobby → Practice: free laps on a map (the Paddock or a track), friends on the same map shown. */
+  /** Lobby → Practice: free laps on a track, friends on the same one shown. */
   private startPractice(map: string) {
-    const def = map === PADDOCK.id ? PADDOCK : this.tracks.find((t) => t.id === map);
+    const def = this.tracks.find((t) => t.id === map);
     if (!def) return;
     // not selectTrack: practice doesn't change the saved track
     if (this.world.def.id !== def.id) this.loadTrack(def);
@@ -791,7 +753,6 @@ export class Game {
       looks = [null, ...liveStart.rivals.map((r) => lookFrom(r.look))];
     }
     // practice: a kart for every other seat of the room, shown while they practise on this map
-    // (a free drive from Settings has no room: just you)
     const practiceSeats = mode === 'practice' && this.live.inRoom ? this.live.otherSeats() : [];
     if (mode === 'practice') {
       you.gridSlot = 0;
@@ -827,10 +788,7 @@ export class Game {
     else this.school.end();
     schoolHud(school ? this.school.drill : null, school && this.school.demo);
     this.liveGlue.begin(liveStart, practice && this.live.inRoom ? practiceSeats : null, this.world.def.id);
-    if (practice && this.paddock.active) this.paddock.reset();
-    else this.paddock.stop();
     document.body.classList.toggle('practising', practice);
-    document.body.classList.toggle('no-timing', practice && this.world.def.id === PADDOCK.id);
     this.liveGridSize = liveStart?.gridSize ?? 2;
     this.liveEasy = !!liveStart?.easy;
     this.driftTip.reset(this.world.path, !this.settings.driftTip && !BOT && !practice && !rampage && !school);
@@ -995,8 +953,7 @@ export class Game {
         this.recorder.record(p.race.raceTime, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir });
       }
       if (over) this.finishDrill();
-      if (this.screen === 'race' && p.race.phase === 'racing' && !this.paddock.active) this.checkWrongWay(dt);
-      if (this.screen === 'race' && this.gameMode === 'practice' && !this.paused) this.paddock.tick(dt, events);
+      if (this.screen === 'race' && p.race.phase === 'racing') this.checkWrongWay(dt);
       this.updateDriftTip(dt);
       // keep the results list fresh as rivals cross the line
       if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
@@ -1019,7 +976,7 @@ export class Game {
     }
     // stopped mid-race (nosed into a barrier): how to reverse, every time; it wins over the drift tip
     const k = p.kart;
-    const live = this.screen === 'race' && !this.paused && p.race.phase === 'racing' && p.finishTime === null && !BOT && !this.paddock.active;
+    const live = this.screen === 'race' && !this.paused && p.race.phase === 'racing' && p.finishTime === null && !BOT;
     const stuck = this.stuckTip.update(Math.hypot(k.vx, k.vz), live, dt);
     // BRAKE pops up while stuck, and stays while it's held or the kart backs off
     this.input.popBrake(live && (stuck || this.input.brakeHeld || forwardSpeed(k) < -0.5));
@@ -1441,7 +1398,6 @@ export class Game {
       dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       v.yaw = r.prev.yaw + dy * alpha;
       const model = this.models[r.index]!;
-      if (this.screen === 'race') this.paddock.adjustView(r, v);
       this.rampage.adjustView(r, v);
       model.update(v, dt, this.time);
       if (r === this.player && this.blinkUntil > 0) {
@@ -1458,16 +1414,13 @@ export class Game {
     const v = this.views[this.liveGlue.cameraRacer().index]!;
     this.chase.lookBack = this.screen === 'race' && !this.paused && this.input.lookBack;
     this.updateGhost(dt);
-    // the camera only half follows a Paddock jump, so the kart is seen to leave the ground
-    const lift = this.liveGlue.cameraRacer() === p ? this.paddock.cameraDip() : 0;
-    this.chase.update(lift ? { ...v, y: v.y - lift } : v, dt, this.time);
+    this.chase.update(v, dt, this.time);
     // after the camera and the wrecks have moved
     this.crowd?.sync(this.chase.camera, this.time);
     this.liveGlue.updateRivalTag();
     this.world.track.update(this.time);
     this.boxView?.update(this.time, dt, this.chase.camera.position);
     this.world.scenery.update(this.time, this.chase.camera.position);
-    if (this.screen === 'race') this.paddock.render(this.views, this.time);
     if (dt > 0 && this.celebrate > 0) {
       this.celebrate = Math.max(0, this.celebrate - dt);
       this.effects.confetti(v, dt);
