@@ -8,7 +8,7 @@ I built a kart racer that runs in your phone's browser. 🏁
 
 Kart Racer 3: https://kart-racer-3.vercel.app
 
-Drift to charge boosts, chain boost boxes into a triple boost, and race three CPU karts, your own ghost, or friends live on their own phones. A new track is generated every day with its own leaderboard.
+Drift to charge boosts, chain boost boxes into a triple boost, and race seven CPU karts, your own ghost, or friends live on their own phones. A new track is generated every day with its own leaderboard.
 
 A few things I'm proud of under the hood:
 
@@ -16,7 +16,7 @@ A few things I'm proud of under the hood:
 
 🎯 A race played on an iPhone replays bit-for-bit the same on the server. That meant writing my own sin, cos and atan2, because browsers are allowed to round them differently.
 
-📦 No models, textures or sound files. Every kart, track, tree and engine note is generated in code, so the whole game is about 240 KB.
+📦 No models, textures or sound files. Every kart, track, tree and engine note is generated in code, so the whole game is about 265 KB gzipped.
 
 🌍 Live races for 2 to 4 players run on Cloudflare Durable Objects, with rivals drawn smoothly between network updates.
 
