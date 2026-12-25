@@ -62,12 +62,9 @@ export interface PublicSlot {
   finishMs: number | null;
   /** 'left' = quit the race on purpose */
   left: boolean;
-  /** the map they are driving practice laps on while they wait (a track id or PRACTICE_MAP), null if not */
+  /** the map they are driving practice laps on while they wait (a track id), null if not */
   practice?: string | null;
 }
-
-/** the small practice-only map (not a race track: no boards, no ruleset) */
-export const PRACTICE_MAP = 'paddock';
 
 /** one race of a room's course: a track and the rules it's raced under */
 export interface CourseTrack {

@@ -1064,15 +1064,15 @@ async function liveRace() {
     if (!/Ada is picking/.test(await bo.textContent('#live-pick-note'))) fail(`Bo's lobby: "${await bo.textContent('#live-pick-note')}"`);
     if (!(await ada.isDisabled('#live-ready')) || !(await bo.isDisabled('#live-ready'))) fail('Ready works before a track is picked');
 
-    // Bo and Di practise on the Paddock while Ada picks: they see each other
+    // Bo and Di practise on Alpine Pass while Ada picks: they see each other
     for (const p of [bo, di]) {
       await p.click('#live [data-action="live-practice"]');
       await p.waitForSelector('#live [data-view="practice"]:not(.hidden)');
     }
     await axeScan(di, 'live practice maps');
-    for (const p of [bo, di]) await p.click('#live .live-practice-maps [data-practice-map="paddock"]');
-    await Promise.all([bo, di].map((p) => p.waitForFunction(() => window.__game.gameMode === 'practice' && window.__game.world.def.id === 'paddock', null, { timeout: 10000 })))
-      .catch(() => fail('practice on the Paddock did not start'));
+    for (const p of [bo, di]) await p.click('#live .live-practice-maps [data-practice-map="alpine-pass"]');
+    await Promise.all([bo, di].map((p) => p.waitForFunction(() => window.__game.gameMode === 'practice' && window.__game.world.def.id === 'alpine-pass', null, { timeout: 10000 })))
+      .catch(() => fail('practice on Alpine Pass did not start'));
     if (!(await bo.isVisible('#live-mini'))) fail('no lobby panel while practising');
     await bo.waitForFunction(() => window.__game.liveGlue.practice?.rivals.some((r) => window.__game.models[r.racer.index].root.visible), null, { timeout: 10000 })
       .catch(() => fail('Bo does not see Di practising on the same map'));
@@ -1096,7 +1096,7 @@ async function liveRace() {
       .catch(() => fail('the pick did not reach every phone'));
     if (await ada.$('#live [data-view="lobby"].hidden')) fail('picking a track did not go back to the lobby');
     if ((await ada.evaluate(() => window.__game.world.def.id)) !== other) fail('Ada\'s lobby does not show the picked track');
-    if ((await bo.evaluate(() => window.__game.world.def.id)) !== 'paddock') fail('the pick pulled Bo out of practice');
+    if ((await bo.evaluate(() => window.__game.world.def.id)) !== 'alpine-pass') fail('the pick pulled Bo out of practice');
     if (!/Easy/.test(await ada.textContent('#live-track-sub'))) fail(`the lobby's next race doesn't say Easy: "${await ada.textContent('#live-track-sub')}"`);
     await axeScan(ada, 'live lobby with players');
 
@@ -1461,44 +1461,6 @@ async function dailyTrackRun() {
   await browser.close();
 }
 
-// The Paddock as a free drive from Settings (no room): it opens, the kart drives onto the plaza,
-// a boosted run off the pond ramp clears it (SENT IT), and Quit goes back to the title.
-async function paddockFreeDrive() {
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
-  const page = await ctx.newPage();
-  const fail = (m) => errors.push(`paddock: ${m}`);
-  page.on('pageerror', (e) => fail(e.message));
-  await page.goto(`${base}?test`);
-  await page.waitForSelector('#title:not(.hidden)');
-  await page.tap('#title [data-action="settings"]');
-  await page.tap('#settings [data-action="free-drive"]');
-  await page.waitForFunction(() => window.__game.gameMode === 'practice' && window.__game.world.def.id === 'paddock', null, { timeout: 10000 })
-    .catch(() => fail('Free drive did not open the Paddock'));
-  // (empty until a drift or a game starts, so check the class, not the size)
-  if (await page.evaluate(() => document.querySelector('#paddock-hud').classList.contains('hidden'))) fail('the Paddock HUD is hidden');
-  if (await page.isVisible('#live-mini')) fail('a free drive shows the live room panel');
-  // a boosted run at the pond ramp
-  await page.evaluate(() => {
-    const g = window.__game; const r = g.player; const yaw = Math.PI / 2;
-    Object.assign(r.kart, { x: 70, z: 47, yaw, vx: 45, vz: 0, boostTime: 2, boostPower: 1, boostStrength: 1 });
-    r.world.teleport(70, 0, 47); r.prev.x = 70; r.prev.z = 47; r.prev.yaw = yaw; g.chase.snap();
-  });
-  await page.waitForFunction(() => window.__game.paddock.games.airborne, null, { timeout: 5000 }).catch(() => fail('the ramp did not launch the kart'));
-  await page.waitForFunction(() => document.querySelector('#callout').textContent === 'SENT IT!', null, { timeout: 5000, polling: 50 })
-    .catch(() => fail('a boosted jump did not clear the pond'));
-  await page.screenshot({ path: `${out}paddock-sent-it.png` });
-  // Settings from the pause menu: no Free drive mid-drive; Quit goes to the title (no room to go back to)
-  await page.tap('#pause-btn');
-  await page.tap('#pause [data-action="settings"]');
-  if (await page.isVisible('#settings [data-action="free-drive"]')) fail('Free drive offered from the pause menu');
-  await page.tap('#settings [data-action="close"]');
-  await page.tap('#pause [data-action="quit"]');
-  await page.waitForSelector('#title:not(.hidden)', { timeout: 5000 }).catch(() => fail('Quit from a free drive did not reach the title'));
-  if (!(await page.evaluate(() => document.querySelector('#paddock-hud').classList.contains('hidden')))) fail('the Paddock HUD stayed on the title');
-  await browser.close();
-}
-
 /** Rampage (docs/rampage-plan.md): the title card, its board step, then the hunter driving (?bot): the tip, takedowns, the HUD, the results. ~2 min. */
 async function rampageRun() {
   const browser = await chromium.launch({ args: GL_ARGS });
@@ -1645,7 +1607,7 @@ async function schoolRun() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily, paddock, rampage, school, landscape, controls or phone) runs just that part;
+// ONLY=live (or challenge, gp, daily, rampage, school, landscape, controls or phone) runs just that part;
 // ONLY=menus (keyboard, axe, naming, PWA) and ONLY=drive (the desktop and phone races) are the rest of core, so parts can run side by side;
 // ONLY=core runs everything but the challenge and live parts
 const only = process.env.ONLY;
@@ -1663,7 +1625,6 @@ if (core) {
   await phoneDrive();
   await phoneControls();
   await landscapeMenus();
-  await paddockFreeDrive();
   await rampageRun();
   await schoolRun();
 }
@@ -1679,7 +1640,6 @@ if (core || only === 'drive') {
 if (only === 'landscape') await landscapeMenus();
 if (only === 'controls') await phoneControls();
 if (only === 'phone') await phoneDrive();
-if (only === 'paddock') await paddockFreeDrive();
 if (only === 'rampage') await rampageRun();
 if (only === 'school') await schoolRun();
 if (only === 'gp') {

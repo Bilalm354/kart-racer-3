@@ -9,7 +9,7 @@ import { ITEM_RULES, placeItemBoxes, type ItemBox } from './items.js';
 import { lineLateralAt, racingLine } from '../track/racingLine.js';
 import {
   addBoost, applyResolvedMovement, createKartState, NO_INPUT, stepKart, TUNING,
-  type DriftLevel, type KartEvent, type KartInput, type KartState, type Surface,
+  type DriftLevel, type KartEvent, type KartInput, type KartState,
 } from './kartPhysics.js';
 import { EASY_RULES, easySteer } from './easy.js';
 import { Race, type RaceEvent } from './race.js';
@@ -186,7 +186,7 @@ export type SimEvent =
  * A kart that sits (nearly) still for `seconds` mid-race is put back on the
  * centre of the road where it is, facing the right way: a new player pinned
  * against a barrier who never found reverse can still finish. In the sim, so
- * replays and the ruleset see it. Not in the Paddock (no road to put you on).
+ * replays and the ruleset see it.
  */
 export const UNSTICK = { speed: 1.5, seconds: 3 } as const;
 
@@ -215,8 +215,6 @@ export interface RaceSimOptions {
   easy?: boolean;
   /** seconds a taken boost box takes to come back, when it isn't ITEM_RULES.respawn (a full CPU grid needs them sooner) */
   boxRespawn?: number;
-  /** what the ground is under a kart, instead of road within the road's width (the Paddock's open plaza) */
-  surfaceAt?: (x: number, z: number) => Surface;
   /** the start line, metres along the lap, when it isn't the track's own (a driving school drill) */
   startAt?: number;
   /** boost boxes, instead of the track's own layout (a driving school drill) */
@@ -434,7 +432,7 @@ export class RaceSim {
         events.push({ racer: r.index, kind: 'kart', e: { type: 'boost', source: 'item', duration: ITEM_RULES.boost } });
       }
       const half = this.path.def.width / 2;
-      const surface = this.opts.surfaceAt ? this.opts.surfaceAt(k.x, k.z) : Math.abs(r.proj.lateral) <= half + 0.6 ? 'road' : 'grass';
+      const surface = Math.abs(r.proj.lateral) <= half + 0.6 ? 'road' : 'grass';
       const kartEvents = stepKart(k, input, { surface, onBoostPad: onBoostPad(this.pads, k.x, k.z), speedScale: r.speedScale }, dt);
       for (const e of kartEvents) events.push({ racer: r.index, kind: 'kart', e });
       const desired = { x: k.vx * dt, y: k.vy * dt, z: k.vz * dt };
@@ -664,7 +662,7 @@ export class RaceSim {
   /** Count time spent stopped mid-race; past `UNSTICK.seconds`, back to the middle of the road. */
   private checkStuck(r: Racer, dt: number, events: SimEvent[]) {
     const k = r.kart;
-    const racing = r.race.phase === 'racing' && r.finishTime === null && !this.opts.surfaceAt;
+    const racing = r.race.phase === 'racing' && r.finishTime === null;
     if (!racing || hypot(k.vx, k.vz) >= UNSTICK.speed) {
       r.stuckTime = 0;
       return;

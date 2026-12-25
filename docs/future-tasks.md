@@ -10,10 +10,6 @@ From the toast review (Dec 2026). A **perfect** start should let the player fire
 
 From the toast review (Dec 2026). Today a live rival whose phone stops sending poses for 10 s is handed to the AI (`RaceSim.takeOver`, `LiveRaceGlue.feedRival`, `STAND_IN`). The owner wants the feature gone (its toast was already removed). Decide what a dropped rival does instead: freeze and fade out, or stay as a DNF in the results. Touches `liveRace.ts`, `sim/raceSim.ts` (`takeOver`), the e2e live part (the phone drop-out check) and AGENTS.md.
 
-## Remove the Paddock
-
-From the toast review (Dec 2026). Plan to remove the Paddock playground (`docs/paddock-plan.md`): `track/paddock.ts`, `paddock/`, `render/paddockScenery.ts`, the `paddock` theme and music loop, Free drive in Settings, the Paddock option in live practice, `RaceSimOptions.surfaceAt`/`extraWalls`/`openInfield` if nothing else uses them (the Scrapyard uses `extraWalls`), its tests and e2e checks, and the AGENTS.md section. Write a step-by-step plan in `docs/remove-paddock-plan.md` first.
-
 ## Estimated scores
 
 The rule is in AGENTS.md ("Carry old scores over as estimates"), including when to stop: **5 real user times on the boards**. Build this with the next change that retires scores, and skip it if that limit is already reached. Today old rows stay in the database but stop showing, because boards only list the current ruleset.

@@ -118,7 +118,7 @@ const themeOf = (date: string): TrackTheme => THEMES[(hashString(`theme:${date}`
 /** What a theme is called on screen: "Volcano · 978 m · 6 corners" */
 export const THEME_NAMES: Record<TrackTheme, string> = {
   meadow: 'Meadow', canyon: 'Canyon', jungle: 'Jungle', alpine: 'Alpine',
-  beach: 'Beach', volcano: 'Volcano', autumn: 'Autumn', paddock: 'Paddock', scrapyard: 'Scrapyard',
+  beach: 'Beach', volcano: 'Volcano', autumn: 'Autumn', scrapyard: 'Scrapyard',
 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

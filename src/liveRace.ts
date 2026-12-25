@@ -149,7 +149,7 @@ export class LiveRaceGlue {
 
   endPractice() {
     this.practice = null;
-    document.body.classList.remove('practising', 'no-timing');
+    document.body.classList.remove('practising');
   }
 
   /** Poses from a rival's phone (LiveFlow passes them on). */

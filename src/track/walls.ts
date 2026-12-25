@@ -23,10 +23,7 @@ export function computeWalls(path: TrackPath, stride = 2): WallSegment[] {
   const wallOffset = half + def.verge;
   const n = path.samples.length;
   const walls: WallSegment[] = [];
-  // an open infield keeps only the barrier on the outside of the loop (right of travel when it turns left)
-  const turn = path.samples.reduce((a, p) => a + p.curvature, 0);
-  const sides = def.openInfield ? [turn > 0 ? 1 : -1] : [-1, 1];
-  for (const side of sides) {
+  for (const side of [-1, 1]) {
     const pts: { x: number; z: number }[] = [];
     for (let i = 0; i < n; i += stride) {
       const p = path.samples[i]!;

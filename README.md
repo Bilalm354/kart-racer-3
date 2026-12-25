@@ -2,7 +2,7 @@
 
 **▶ Play: [kart-racer-3.vercel.app](https://kart-racer-3.vercel.app)** (phone or desktop, nothing to install)
 
-A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat seven CPU rivals, or chase your own ghost in Time Trial. A **new track is generated every day** with its own leaderboard, and you can **race friends live** (2 to 4 players, by link or code) or challenge them to beat your time. Every race is 3 laps (the daily is 1), and its total goes on the global leaderboard by itself, tagged Time Trial, CPU or Online. Paint your kart in the Garage, or mess about in the Paddock, a playground with ramps, a pond jump and mini games.
+A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat seven CPU rivals, or chase your own ghost in Time Trial. A **new track is generated every day** with its own leaderboard, and you can **race friends live** (2 to 4 players, by link or code) or challenge them to beat your time. Every race is 3 laps (the daily is 1), and its total goes on the global leaderboard by itself, tagged Time Trial, CPU or Online. Paint your kart in the Garage.
 
 <p align="center">
   <img src="docs/gameplay.webp" alt="A race on a phone: a pink double boost, then drifting through the corners past rivals on a snowy mountain track" width="320">
@@ -194,9 +194,7 @@ Nine short drills that teach drifting and boosting: first drift, a hairpin, a bi
 
 ## Live races
 
-**Play online** (on the title screen) races up to 3 friends at the same time: two to four phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link. The track pick goes round the room (the creator first), everyone presses Ready, a 5 s "Race starting" banner counts down and every phone is pulled to the grid together. While waiting you can drive practice laps (the Paddock playground or any track, friends on the same map show up) or restyle your kart in the Garage; finish early and you watch the others until everyone is home.
-
-**The Paddock** is a sunset playground to drive round while you wait (or any time: Settings, Free drive). A wide ring road round an open plaza: a ramp jump over a duck pond (you need a boost to clear it), kicker ramps, a donut pad, a pad that keeps your tyre marks in rainbow paint, bowling pins, a loop that isn't open yet, a drift chain meter, and three mini games you start by driving through their gate: cone slalom, drift zone and parking. Your bests show on signs.
+**Play online** (on the title screen) races up to 3 friends at the same time: two to four phones, 3 laps, side by side (karts pass through each other). One creates a room and shares its `?r=CODE` link. The track pick goes round the room (the creator first), everyone presses Ready, a 5 s "Race starting" banner counts down and every phone is pulled to the grid together. While waiting you can drive practice laps (on any track, friends on the same one show up) or restyle your kart in the Garage; finish early and you watch the others until everyone is home.
 
 - Each phone runs its own simulation and sends its kart's position 20 times a second, three at a time; the rival is drawn a quarter second behind, interpolated like a ghost. The rooms are a Cloudflare Worker with one Durable Object per room (`party/`), whose rules are shared TypeScript (`src/shared/liveRoom.ts`).
 - At the finish each phone sends its input replay through the room, and the other phones re-simulate it to check the time, the same proof the leaderboard uses.
