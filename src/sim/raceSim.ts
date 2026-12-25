@@ -121,12 +121,11 @@ export interface RemotePose {
 
 export interface Racer {
   readonly index: number;
-  /** replaced by `takeOver` when a live rival's AI stand-in takes the wheel */
   spec: RacerSpec;
   /**
-   * Touches nothing: no kart contact, no boost boxes. Live rivals (and the AI
-   * that takes over from one) are ghostly, so the player's run is the same
-   * as alone and its replay still verifies.
+   * Touches nothing: no kart contact, no boost boxes. Live rivals are
+   * ghostly, so the player's run is the same as alone and its replay still
+   * verifies.
    */
   readonly ghostly: boolean;
   readonly kart: KartState;
@@ -141,6 +140,8 @@ export interface Racer {
   givenInput: KartInput;
   /** race time when they crossed the line on the final lap, seconds */
   finishTime: number | null;
+  /** a live rival who left or dropped out: placed behind everyone still in the race */
+  retired: boolean;
   /** 1-based, kept up to date every step */
   place: number;
   /** speed multiplier applied this step (AI handicap / rubber band) */
@@ -270,6 +271,7 @@ export class RaceSim {
       lastInput: NO_INPUT,
       givenInput: NO_INPUT,
       finishTime: null,
+      retired: false,
       place: index + 1,
       speedScale: (spec.ai?.speed ?? 1) * this.classSpeed,
       seed: index * 1.7 + 0.3,
@@ -315,16 +317,6 @@ export class RaceSim {
     k.boostPower = p.boostPower ?? 0;
     k.boostStrength = p.boostStrength ?? 1;
     r.world.teleport(p.x, p.y, p.z);
-  }
-
-  /**
-   * A live rival dropped out: from now on the AI drives their kart from
-   * where it is. It stays ghostly, so the player's race is unchanged.
-   */
-  takeOver(r: Racer, ai: AiProfile) {
-    r.spec = { ...r.spec, ai, remote: false };
-    r.speedScale = ai.speed * this.classSpeed;
-    r.world.teleport(r.kart.x, r.kart.y, r.kart.z);
   }
 
   /** A staggered two-wide grid behind the line. Racer 0 starts at the back. */
@@ -861,7 +853,7 @@ export class RaceSim {
 
   private updatePlaces() {
     const at = this.racers.map((r) => this.progress(r));
-    const order = [...this.racers].sort((a, b) => at[b.index]! - at[a.index]!);
+    const order = [...this.racers].sort((a, b) => Number(a.retired) - Number(b.retired) || at[b.index]! - at[a.index]!);
     order.forEach((r, i) => (r.place = i + 1));
   }
 

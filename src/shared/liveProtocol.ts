@@ -18,7 +18,7 @@ export const ROOM_IDLE_MS = 10 * 60 * 1000;
 export const START_LEAD_MS = 4500;
 /** everyone ready: a "Race starting" banner this long (anyone can still cancel), then the room's start */
 export const START_DELAY_MS = 5000;
-/** a racer who drops out gets this long to come back before the AI drives for them */
+/** a racer who drops out gets this long to come back before they are out of the race (DNF) */
 export const RECONNECT_GRACE_MS = 10_000;
 /** poses are sampled this often, like ghosts ... */
 export const POSE_HZ = 20;

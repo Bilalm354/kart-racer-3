@@ -198,6 +198,8 @@ export interface KartView {
   readonly driftAngle: number;
   update(s: KartState, dt: number, time: number): void;
   setVisible(v: boolean): void;
+  /** 1 = solid, 0 = gone: a live rival who drops out fades away (full models only) */
+  setFade?(f: number): void;
   dispose(): void;
 }
 
@@ -486,6 +488,27 @@ export class KartModel implements KartView {
 
   setVisible(v: boolean) {
     this.root.visible = v;
+  }
+
+  setFade(f: number) {
+    this.root.visible = f > 0;
+    this.root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const mats = (Array.isArray(o.material) ? o.material : [o.material]) as Material[];
+      for (const m of mats) {
+        // these two set their own opacity as they spin and burn
+        if (m === this.blurMat || m === this.flameMat) continue;
+        const base = (m.userData.solid ??= { opacity: m.opacity, transparent: m.transparent }) as { opacity: number; transparent: boolean };
+        const transparent = base.transparent || f < 1;
+        if (m.transparent !== transparent) {
+          m.transparent = transparent;
+          m.needsUpdate = true;
+        }
+        m.opacity = base.opacity * f;
+      }
+      const casts = (o.userData.casts ??= o.castShadow) as boolean;
+      o.castShadow = casts && f > 0.5;
+    });
   }
 
   dispose() {

@@ -95,7 +95,7 @@ Decided with the owner: **Cloudflare** (Durable Objects on the owner's own free 
 2. [x] `party/` worker + `wrangler.toml` + GitHub Actions deploy (prod + staging) (`wrangler dev` instead of `scripts/dev-live.ts`)
 3. [x] Client: `services/live.ts` (reconnect, clock sync), pose buffer/interpolation (pure, tested), rival kart render
 4. [x] `GameMode 'live'`, `ui/liveFlow.ts` (Challenge menu → Live race: create, share link/code, join, lobby, results), axe-clean, touch + keyboard
-5. [x] Remote racers (`setRemotePose`) + AI takeover (`takeOver`) on disconnect, with tests
+5. [x] Remote racers (`setRemotePose`) + AI takeover (`takeOver`) on disconnect, with tests (the takeover was removed on request, Dec 2026: a dropped racer is DNF)
 6. [x] Both results verified, by each phone re-simulating the other's replay (no API or migration, see above)
 7. [x] Race the creator live link + 10-minute wait
 8. [x] e2e: two contexts race 3 laps live via `wrangler dev` (autopilot), disconnect one, check AI takeover and verified result

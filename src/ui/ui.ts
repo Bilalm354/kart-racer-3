@@ -643,7 +643,7 @@ export class UI {
   /**
    * Race results: a podium for the top three, then everyone's time (or gap).
    */
-  showRaceResults(standings: { name: string; color: number; timeMs: number | null; you: boolean }[], lapTimes: number[]) {
+  showRaceResults(standings: { name: string; color: number; timeMs: number | null; you: boolean; dnf?: boolean }[], lapTimes: number[]) {
     const you = standings.findIndex((r) => r.you);
     const place = you + 1;
     $('#results-title').textContent = place === 1 ? 'You win!' : `${UI.ordinal(place)} place`;
@@ -654,7 +654,7 @@ export class UI {
     // 2nd, 1st, 3rd from left to right
     for (const i of [1, 0, 2]) {
       const r = standings[i];
-      if (!r) continue;
+      if (!r || r.dnf) continue;
       const col = document.createElement('div');
       col.className = `step p${i + 1}${r.you ? ' me' : ''}`;
       col.style.setProperty('--kart', hex(KART_COLORS[r.color]?.body ?? 0xffffff));
@@ -676,7 +676,7 @@ export class UI {
       n.className = 'n';
       n.textContent = r.you && r.name !== 'You' ? `${r.name} (you)` : r.name;
       const t = document.createElement('span');
-      t.textContent = r.timeMs === null ? 'racing…' : i === 0 ? formatTime(r.timeMs) : `+${((r.timeMs - winner) / 1000).toFixed(2)}s`;
+      t.textContent = r.dnf ? 'DNF' : r.timeMs === null ? 'racing…' : i === 0 ? formatTime(r.timeMs) : `+${((r.timeMs - winner) / 1000).toFixed(2)}s`;
       li.append(dot, n, t);
       list.appendChild(li);
     });

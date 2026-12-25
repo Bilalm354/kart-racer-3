@@ -120,12 +120,18 @@ export function pickerOf(s: RoomState): number {
   return 0;
 }
 
-/** When the host must look at the room again without a message: the end of a 'starting' banner. */
-export function nextWake(s: RoomState): number | null {
-  return s.phase === 'starting' ? s.startAt ?? null : null;
+/** When the host must look at the room again without a message: the end of a 'starting' banner, or a dropped racer's time to come back. */
+export function nextWake(s: RoomState, now: number): number | null {
+  if (s.phase === 'starting') return s.startAt ?? null;
+  if (s.phase !== 'racing') return null;
+  const ends = s.slots
+    .filter((x): x is Slot => !!x && !x.left && !x.connected && x.finishMs === null && x.droppedAt !== null)
+    .map((x) => x.droppedAt! + RECONNECT_GRACE_MS + 1)
+    .filter((t) => t > now);
+  return ends.length ? Math.min(...ends) : null;
 }
 
-/** Starting turns into the countdown at startAt; countdown into racing once GO has passed; a race nobody finishes ends. */
+/** Starting turns into the countdown at startAt; countdown into racing once GO has passed; a race ends once nobody is left to wait for. */
 export function settle(s: RoomState, now: number): boolean {
   if (s.phase === 'starting' && (s.startAt == null || now >= s.startAt)) {
     launch(s, s.startAt ?? now);
@@ -136,7 +142,7 @@ export function settle(s: RoomState, now: number): boolean {
     s.phase = 'racing';
     return true;
   }
-  if (s.phase === 'racing' && s.goAt !== null && now - s.goAt > RACE_TIMEOUT_MS) {
+  if (s.phase === 'racing' && ((s.goAt !== null && now - s.goAt > RACE_TIMEOUT_MS) || raceOver(s, now))) {
     endRace(s);
     return true;
   }
@@ -151,8 +157,13 @@ const seat = (name: string, token: string, color: number | undefined, look: Live
   name, color: color ?? null, look: look ?? null, token, ready: false, connected: true, finishMs: null, left: false, droppedAt: null,
 });
 
-function raceOver(s: RoomState): boolean {
-  return s.slots.every((x) => !x || x.left || x.finishMs !== null);
+/** A dropped racer has had their time to come back. */
+const longGone = (x: Slot, now: number) => !x.connected && x.droppedAt !== null && now - x.droppedAt > RECONNECT_GRACE_MS;
+
+/** Everyone is home, has left, or (once somebody is home) dropped out for good: a lost phone doesn't hold up the next race. */
+function raceOver(s: RoomState, now: number): boolean {
+  const home = s.slots.some((x) => x && !x.left && x.finishMs !== null);
+  return s.slots.every((x) => !x || x.left || x.finishMs !== null || (home && longGone(x, now)));
 }
 
 const zeros = () => Array.from({ length: LIVE_PLAYERS }, () => 0);
@@ -172,7 +183,7 @@ function clearGone(s: RoomState, now: number): boolean {
   if (s.phase !== 'lobby' && s.phase !== 'done') return false;
   let changed = false;
   s.slots.forEach((x, i) => {
-    if (x && (x.left || (!x.connected && x.droppedAt !== null && now - x.droppedAt > RECONNECT_GRACE_MS))) {
+    if (x && (x.left || longGone(x, now))) {
       s.slots[i] = null;
       changed = true;
     }
@@ -315,7 +326,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
     // a seat is free between races: an empty one, or one whose player is long gone
     if (between(s)) {
       const free = s.slots.findIndex(
-        (x) => !x || x.left || (!x.connected && x.droppedAt !== null && now - x.droppedAt > RECONNECT_GRACE_MS),
+        (x) => !x || x.left || longGone(x, now),
       );
       if (free >= 0) {
         s.slots[free] = seat(msg.name, msg.token, msg.color, msg.look);
@@ -375,7 +386,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
     case 'finish': {
       if (s.phase !== 'racing' || x.finishMs !== null || x.left) return out({});
       x.finishMs = msg.ms;
-      if (raceOver(s)) endRace(s);
+      if (raceOver(s, now)) endRace(s);
       return out({ state: s, broadcast: true, persist: true });
     }
     case 'leave': {
@@ -386,7 +397,7 @@ export function handle(code: string, state: RoomState | null, ev: RoomEvent, now
       } else {
         x.left = true;
         x.connected = false;
-        if (raceOver(s)) endRace(s);
+        if (raceOver(s, now)) endRace(s);
       }
       const empty = s.slots.every((o) => !o);
       return { state: empty ? null : s, drop: true, broadcast: !empty, persist: true };

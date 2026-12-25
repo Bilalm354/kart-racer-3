@@ -841,11 +841,11 @@ export class LiveFlow {
   }
 
   /** One line per rival under the results about their time. */
-  resultNote(rivals: { seat: number; name: string; ai: boolean }[]): string {
-    return rivals.map(({ seat, name, ai }) => {
+  resultNote(rivals: { seat: number; name: string; out: boolean }[]): string {
+    return rivals.map(({ seat, name, out }) => {
       const r = this.result(seat);
-      if (ai) return `${name} lost connection, so the AI finished for them.`;
       if (this.slotOf(seat)?.left) return `${name} left the race.`;
+      if (out) return `${name} lost connection.`;
       if (r.checked === 'ok') return `${name}'s ${formatTime(r.ms)} checked ✓`;
       if (r.checked === 'bad') return `${name}'s time didn't check out, so it doesn't count.`;
       return r.ms === null ? `Waiting for ${name} to finish…` : `Checking ${name}'s time…`;
