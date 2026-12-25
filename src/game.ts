@@ -249,6 +249,7 @@ export class Game {
       resultsShown: () => this.resultsShown,
       playerName: () => this.settings.name || 'You',
       remodel: (r, color, look) => this.remodel(r, color, look),
+      mapGone: (r, gone) => this.trackMap.setGone(r.index, gone),
     });
     this.rampage = new RampageGlue({
       sim: () => this.sim,
@@ -958,9 +959,6 @@ export class Game {
       // keep the results list fresh as rivals cross the line
       if (this.resultsShown && this.gameMode === 'race' && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
         this.showRaceResults();
-      }
-      if (this.resultsShown && glue.race?.ai && events.some((e) => e.kind === 'race' && e.e.type === 'finish')) {
-        glue.showLiveResults();
       }
     }
     this.time += dt;

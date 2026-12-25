@@ -198,7 +198,7 @@ Nine short drills that teach drifting and boosting: first drift, a hairpin, a bi
 
 - Each phone runs its own simulation and sends its kart's position 20 times a second, three at a time; the rival is drawn a quarter second behind, interpolated like a ghost. The rooms are a Cloudflare Worker with one Durable Object per room (`party/`), whose rules are shared TypeScript (`src/shared/liveRoom.ts`).
 - At the finish each phone sends its input replay through the room, and the other phones re-simulate it to check the time, the same proof the leaderboard uses.
-- If a rival drops out for 10 seconds, the AI drives their kart to the line and the result says so.
+- If a rival drops out for 10 seconds, their kart stops, fades out and counts as DNF (did not finish).
 - Whoever's pick it is chooses a track, or a **live Grand Prix** over every track (10 / 7 / 5 / 3 points). The rival's boosts and drift sparks show as they happen.
 - While you're still racing, a banner says who finished and how far behind you are. Each rival's checked run is kept as a ghost you can race in Time Trial, the lobby shows your record against each friend.
 - **Play Bilal** on the online home creates a room and pings the game's creator with its link.

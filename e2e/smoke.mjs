@@ -1192,10 +1192,10 @@ async function liveRace() {
       })));
       for (const [p, who] of [[ada, 'ada'], [bo, 'bo'], [di, 'di']]) {
         await p.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
-        // each sees the other cross the line, whoever finished first (the AI must not "take over" a rival who is still there)
+        // each sees the other cross the line, whoever finished first (a rival who is still there must not count as dropped out)
         const seen = await p.waitForFunction(() => window.__game.racers[1].finishTime !== null, null, { timeout: 20000 }).then(() => true, () => false);
-        const ai = await p.evaluate(() => window.__game.liveGlue.race?.ai);
-        if (!seen || ai) fail(`${who}: never saw the rival finish (ai: ${ai})`);
+        const gone = await p.evaluate(() => window.__game.liveGlue.race?.rivals.some((r) => r.out));
+        if (!seen || gone) fail(`${who}: never saw the rival finish (out: ${gone})`);
         await p.waitForFunction(() => /checked|didn't/.test(document.querySelector('#submit-status').textContent), null, { timeout: 60000 }).catch(() => {});
         const note = await p.textContent('#submit-status');
         console.log(`live ${who}:`, note, await p.$$eval('#results-standings li', (l) => l.map((x) => x.textContent)));
@@ -1219,11 +1219,27 @@ async function liveRace() {
       // (an Easy race keeps no ghosts: Time Trial runs at normal speed)
       if (kept.ghosts.length !== 0 || Object.keys(kept.h2h).length !== 2) fail(`saved ghosts / head-to-head: ${JSON.stringify(kept)}`);
     } else {
-      // Bo's phone drops out: after the grace time the AI drives Bo's kart on Ada's screen
+      // Bo's phone drops out: after the grace time the kart stands still, fades out and is out of the race
       await boCtx.close();
-      await ada.waitForFunction(() => window.__game.racers[1].spec.ai, null, { timeout: 25000 }).catch(() => fail('the AI did not take over a dropped rival'));
-      const after = await ada.evaluate(() => { const r = window.__game.racers[1]; return { remote: !!r.spec.remote, ai: !!r.spec.ai }; });
-      if (after.remote || !after.ai) fail(`rival after the drop: ${JSON.stringify(after)}`);
+      const boOut = () => ada.waitForFunction(() => window.__game.liveGlue.race.rivals[0].out, null, { timeout: 25000, polling: 50 });
+      await boOut().catch(() => fail('a dropped rival is not out of the race'));
+      const at = () => ada.evaluate(() => { const g = window.__game; const r = g.racers[1]; return { x: r.kart.x, z: r.kart.z, remote: !!r.spec.remote, ai: !!r.spec.ai, retired: r.retired }; });
+      const first = await at();
+      if (!first.remote || first.ai || !first.retired) fail(`rival after the drop: ${JSON.stringify(first)}`);
+      await ada.waitForFunction(() => !window.__game.models[1].root.visible, null, { timeout: 15000 }).catch(() => fail('a dropped rival did not fade out'));
+      const later = await at();
+      if (Math.hypot(later.x - first.x, later.z - first.z) > 0.01) fail('a dropped rival kept moving');
+      if (await ada.evaluate(() => window.__game.liveGlue.race.rivals[1].out)) fail('Di is out too, but still racing');
+      // the results say DNF, and Bo isn't on the podium
+      for (const [p, who] of [[ada, 'ada'], [di, 'di']]) {
+        await p.waitForSelector('#results:not(.hidden)', { timeout: 240000 });
+        await p.waitForFunction(() => [...document.querySelectorAll('#results-standings li')].at(-1).textContent === 'BoDNF', null, { timeout: 60000 })
+          .catch(async () => fail(`${who}: results ${JSON.stringify(await p.$$eval('#results-standings li', (l) => l.map((x) => x.textContent)))}`));
+        if (/Bo/.test(await p.textContent('#results-podium'))) fail(`${who}: Bo is on the podium`);
+        await p.screenshot({ path: `${out}live-dnf-${who}.png` });
+      }
+      // and the room moves on without Bo
+      await ada.waitForFunction(() => window.__game.live.view?.phase === 'done', null, { timeout: 20000 }).catch(() => fail('a dropped racer holds the room in the race'));
     }
   } finally {
     await browser.close();

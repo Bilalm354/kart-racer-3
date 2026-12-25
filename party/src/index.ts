@@ -120,7 +120,7 @@ export class Room extends DurableObject<Env> {
   /** The next alarm: the end of a start banner, else when the room goes idle. */
   private async wake(state: RoomState) {
     const idle = state.touchedAt + ROOM_IDLE_MS + 1000;
-    await this.ctx.storage.setAlarm(Math.min(idle, nextWake(state) ?? idle));
+    await this.ctx.storage.setAlarm(Math.min(idle, nextWake(state, Date.now()) ?? idle));
   }
 
   private broadcast(state: RoomState) {

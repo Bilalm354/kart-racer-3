@@ -190,6 +190,11 @@ export class TrackMap {
     }
   }
 
+  /** Live races: a rival who dropped out leaves the map. */
+  setGone(i: number, gone: boolean) {
+    this.dots[i]?.setAttribute('display', gone ? 'none' : 'inline');
+  }
+
   /** Rampage: a wrecked kart's dot goes grey until it respawns. */
   setWrecked(i: number, on: boolean) {
     const el = this.dots[i];

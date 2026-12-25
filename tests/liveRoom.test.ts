@@ -16,7 +16,7 @@ import {
   type LivePose,
 } from '../src/shared/liveProtocol';
 import { LIVERIES } from '../src/render/kartModel';
-import { handle, isExpired, nextWake, pickerOf, roomView, type RoomState } from '../src/shared/liveRoom';
+import { handle, isExpired, nextWake, pickerOf, roomView, settle, type RoomState } from '../src/shared/liveRoom';
 
 const TOK_A = 'aaaaaaaaaaaaaaaa';
 const TOK_B = 'bbbbbbbbbbbbbbbb';
@@ -141,7 +141,7 @@ describe('live room', () => {
     expect(h.state!.phase).toBe('starting');
     const startAt = h.now + START_DELAY_MS;
     expect(roomView(h.state!, 0)).toMatchObject({ startAt });
-    expect(nextWake(h.state!)).toBe(startAt);
+    expect(nextWake(h.state!, h.now)).toBe(startAt);
     h.tick(START_DELAY_MS - 1);
     h.send('a', { t: 'ping', c: 1 });
     expect(h.state!.phase).toBe('starting');
@@ -150,7 +150,7 @@ describe('live room', () => {
     expect(r.broadcast).toBe(true);
     expect(h.state!.phase).toBe('countdown');
     expect(h.state!.goAt).toBe(startAt + START_LEAD_MS);
-    expect(nextWake(h.state!)).toBeNull();
+    expect(nextWake(h.state!, h.now)).toBeNull();
     h.tick(START_LEAD_MS + 1);
     h.send('a', { t: 'ping', c: 1 });
     expect(h.state!.phase).toBe('racing');
@@ -209,6 +209,34 @@ describe('live room', () => {
     h.send('b2', { t: 'hello', name: 'Bo', token: TOK_B });
     expect(h.slot('b2')).toBe(1);
     expect(h.state!.slots[1]!.connected).toBe(true);
+  });
+
+  it('a racer who drops out for good does not hold up the next race', () => {
+    const h = racing();
+    h.close('b');
+    const back = h.now + RECONNECT_GRACE_MS + 1;
+    // the room looks again when their time to come back is over
+    expect(nextWake(h.state!, h.now)).toBe(back);
+    h.tick(1000);
+    h.send('a', { t: 'finish', ms: 60_000 });
+    expect(h.state!.phase).toBe('racing');
+    h.tick(RECONNECT_GRACE_MS);
+    expect(settle(h.state!, h.now)).toBe(true);
+    expect(h.state!.phase).toBe('done');
+    expect(nextWake(h.state!, h.now)).toBeNull();
+  });
+
+  it('nobody home yet: a race waits for dropped racers, and never asks to be woken in the past', () => {
+    const h = racing();
+    h.close('b');
+    h.tick(RECONNECT_GRACE_MS + 5000);
+    expect(nextWake(h.state!, h.now)).toBeNull();
+    h.send('b2', { t: 'hello', name: 'Bo', token: TOK_B });
+    expect(h.state!.phase).toBe('racing');
+    h.send('a', { t: 'finish', ms: 60_000 });
+    expect(h.state!.phase).toBe('racing');
+    h.send('b2', { t: 'finish', ms: 61_000 });
+    expect(h.state!.phase).toBe('done');
   });
 
   it('a racer who quits counts as out, so the other finishing ends the race', () => {
