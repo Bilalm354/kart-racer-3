@@ -1243,12 +1243,28 @@ body.practising #hud-pos-wrap, body.practising #hud-gaps { display: none; }
 .day-dots i { width: 7px; height: 7px; border-radius: 4px; background: #c9cfdb; }
 .day-dots i.on { width: 20px; background: var(--ink); }
 .daily-extras { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 6px; }
+#daily-extras { margin-top: 16px; }
 .daily-extras.hidden { display: none; }
 .daily-body { display: contents; }
 /* the day's track outline, so the corners are known before the run */
 .daily-board-map { flex: none; width: 120px; height: 120px; }
 .daily-board-map svg { width: 100%; height: 100%; display: block; }
 .daily-facts { margin: 0; font-weight: 700; opacity: 0.8; font-size: 0.92rem; text-align: left; }
+.daily-info { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.daily-medals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.daily-medal { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; font-weight: 800; font-variant-numeric: tabular-nums; padding: 2px 8px 2px 2px; border-radius: 999px; white-space: nowrap; }
+.daily-medal i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink); background: var(--coin, #e3e6ee); }
+.daily-medal[data-medal='bronze'] { --coin: #d98a4b; }
+.daily-medal[data-medal='silver'] { --coin: #c3ccd9; }
+.daily-medal[data-medal='gold'] { --coin: var(--sun); }
+.daily-medal.won { background: rgba(255, 210, 63, 0.28); }
+.daily-medal-name { color: var(--ink); }
+.daily-medal-time { color: var(--ink-2); }
+.daily-medal-check { color: #1b7f43; font-weight: 900; }
+@media (max-width: 380px) {
+  .daily-medal { font-size: 0.82rem; gap: 5px; }
+  .daily-medal i { width: 14px; height: 14px; }
+}
 /* the Rampage step's facts wrap short, clear of the Kart chip in the corner */
 .rampage-board .daily-facts { max-width: 15em; }
 
@@ -1399,7 +1415,15 @@ body.reduce-motion #name-entry .panel { animation: none; }
 
 /* a phone on its side: a smaller outline, so the board still shows */
 @media (max-height: 500px) and (orientation: landscape) {
-  .daily-board-map { width: 76px; height: 76px; }
+  #setup.day-swipe .setup-head { margin: 0 -12px 4px; }
+  #setup.day-swipe .day-where { min-height: 36px; gap: 3px; margin: 0 0 2px; }
+  #setup.day-swipe .setup-garage { top: 58px; }
+  .daily-extras, #daily-extras { gap: 10px; margin: 0 0 4px; }
+  .daily-board-map { width: 64px; height: 64px; }
+  .daily-info { gap: 3px; }
+  .daily-medals { flex-direction: row; flex-wrap: nowrap; gap: 8px; }
+  .daily-medal { font-size: 0.8rem; gap: 4px; padding: 1px 6px 1px 2px; }
+  .daily-medal i { width: 14px; height: 14px; }
 }
 
 /* ---------- Rampage (docs/rampage-plan.md): time left top left, points + chain where the place sits ---------- */

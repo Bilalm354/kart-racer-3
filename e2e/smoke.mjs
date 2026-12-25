@@ -703,6 +703,7 @@ async function landscapeMenus() {
   await page.tap('#title [data-action="live-open"]'); await fits('online home', '#live'); await close();
   await page.tap('#title [data-action="rampage"]'); await fits('Rampage board', '#setup'); await close();
   await page.tap('#title [data-action="school"]'); await fits('driving school', '#setup'); await close();
+  await page.tap('#title [data-action="daily"]'); await fits('Daily board', '#setup'); await close();
   await page.waitForTimeout(250);
   await openSetupTracks(page, 'trial', true);
   await fits('track step (Time Trial)', '#setup');
@@ -1407,6 +1408,7 @@ async function dailyTrackRun() {
   if ((await page.textContent('#daily-day')) !== 'Today') fail(`day label "${await page.textContent('#daily-day')}"`);
   if (!(await page.isDisabled('[data-day-step="1"]')) || !(await page.isEnabled('[data-day-step="-1"]'))) fail('day arrows wrong for today');
   if ((await page.$$eval('#daily-dots i', (d) => d.length)) !== 4) fail('one dot per day');
+  if ((await page.$$eval('#daily-medals li', (d) => d.length)) !== 3) fail('expected 3 daily medal targets');
   if (await page.$('#daily-day option, select#daily-day')) fail('the day dropdown is back');
   await axeScan(page, 'setup: daily board');
   await page.screenshot({ path: `${out}daily-board.png` });
@@ -1419,6 +1421,8 @@ async function dailyTrackRun() {
   await page.screenshot({ path: `${out}daily-racing.png` });
   await page.waitForSelector('#results:not(.hidden)', { timeout: 150000 });
   if (!(await page.isVisible('#results-daily-share'))) fail('no Share on the daily results');
+  if (!(await page.isVisible('#results-medal'))) fail('no medal on the daily results');
+  if ((await page.textContent('#results-medal-name')) !== 'Gold') fail(`expected Gold medal for ?bot, got "${await page.textContent('#results-medal-name')}"`);
   if (await page.isVisible('#results-challenge')) fail('the Time Trial Share shows on a daily');
   // a daily always has Share on top (yellow) and Race again second, PB or not
   const order = await page.$$eval('#results .results-actions .btn', (bs) => bs.filter((b) => b.offsetParent).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((b) => b.id));
@@ -1440,6 +1444,11 @@ async function dailyTrackRun() {
   await pinnedButtons(page, 'daily');
   await axeScan(page, 'daily results');
   await page.screenshot({ path: `${out}daily-results.png` });
+  // revisiting today's board marks earned medals
+  await page.tap('#results [data-action="menu"]');
+  await page.waitForSelector('#title:not(.hidden)');
+  await page.tap('#title [data-action="daily"]');
+  await page.waitForSelector('#daily-medals .daily-medal.won', { timeout: 5000 }).catch(() => fail('earned daily medal not ticked on board'));
   // an archive day by its link: straight to its board
   await page.goto(`${base}?test&daily=2026-12-17`);
   await page.waitForSelector('#setup [data-step="board"]:not(.hidden)', { timeout: 20000 }).catch(() => fail('?daily= did not open the board'));

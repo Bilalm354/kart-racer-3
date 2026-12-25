@@ -45,6 +45,7 @@ import { LiveRaceGlue } from './liveRace';
 import { DriftTip, driftTipText } from './ui/driftTip';
 import { StuckTip, stuckTip } from './ui/stuckTip';
 import { DailyFlow } from './ui/dailyFlow';
+import { dailyMedalFor, dailyMedalNextText, dailyMedals } from './ui/dailyMedals';
 import { namesOf } from './ui/dailyRivals';
 import { RivalAlert } from './ui/rivalAlert';
 import { rulesWith } from './shared/dailyRules';
@@ -56,7 +57,7 @@ import type { LiveFlow, LiveRaceStart } from './ui/liveFlow';
 import { LIVE_LAPS, LIVE_PLAYERS } from './shared/liveProtocol';
 import { RampageGlue, rampageBestKey } from './rampage/rampageGlue';
 import { TakedownPop } from './rampage/takedownPop';
-import { clockText, RAMPAGE_TIP } from './rampage/rampageView';
+import { clockText, RAMPAGE_TIP, type Medal } from './rampage/rampageView';
 import { RAMPAGE, rampageRivals } from './sim/rampage';
 import { huntInput } from './sim/rampageHunter';
 import { RAMPAGE_LAPS } from './sim/replay';
@@ -221,6 +222,7 @@ export class Game {
       bot: BOT,
       settings: () => this.settings,
       trackId: () => this.world.def.id,
+      trackLength: () => this.world.path.length,
       ruleset: () => this.world.ruleset,
       pb: () => this.pb,
       screen: () => this.screen,
@@ -452,8 +454,12 @@ export class Game {
     this.pb = loadPersonalBest(def.id, ruleset);
     // your PB run's ghost (ghost: once held a best lap)
     this.ghostLap = load<GhostLap | null>(`ghostrun:${def.id}:${ruleset}`, null);
-    this.ui.setTitlePb(this.pb.totalMs);
+    this.ui.setTitlePb(this.pb.totalMs, this.titlePbMedal());
     this.setupAttract();
+  }
+
+  private titlePbMedal(): Medal | null {
+    return this.daily && this.pb.totalMs !== null ? dailyMedalFor(this.pb.totalMs, this.world.path.length).medal : null;
   }
 
   /** The player's choice, or the system's "reduce motion" setting until they make one. */
@@ -680,7 +686,7 @@ export class Game {
     this.ui.startCue(false);
     this.ui.warn(null);
     this.ui.boostVignette(false);
-    this.ui.setTitlePb(this.pb.totalMs);
+    this.ui.setTitlePb(this.pb.totalMs, this.titlePbMedal());
     this.ownGhost.model.setVisible(false);
     this.boardGhost.model.setVisible(false);
     this.boardGhost.placeTag(null, this.chase.camera, { x: 0, z: 0 });
@@ -814,7 +820,8 @@ export class Game {
     if (this.garage.isOpen) this.garage.close();
     this.ui.show('none');
     this.ui.setRacing(true, this.touch);
-    this.ui.setHudMode(mode === 'race' || mode === 'live', specs.length, VERSUS.includes(mode) ? 'To beat' : 'PB');
+    const bestLabel = VERSUS.includes(mode) ? 'To beat' : mode === 'timetrial' && this.daily !== null && this.pb.totalMs === null ? 'Gold' : 'PB';
+    this.ui.setHudMode(mode === 'race' || mode === 'live', specs.length, bestLabel);
     this.ui.resetPlace();
     this.ui.boostVignette(false);
     this.ui.warn(null);
@@ -1174,6 +1181,9 @@ export class Game {
         const place = lr ? this.liveGlue.livePlace() : this.player.place;
         this.ui.callout(solo ? 'FINISH!' : place === 1 ? 'YOU WIN!' : `${UI.ordinal(place)}!`, 'big', 1600);
         if (!solo && place <= 3) this.celebrate = place === 1 ? 3 : 1.5;
+        const dailyEarned = tt && this.daily !== null ? dailyMedalFor(e.totalMs, this.world.path.length) : null;
+        const prevDailyMedal = tt && this.daily !== null && this.pb.totalMs !== null ? dailyMedalFor(this.pb.totalMs, this.world.path.length).medal : null;
+        if (dailyEarned?.medal === 'gold' && prevDailyMedal !== 'gold') this.celebrate = 2;
         let newPb = false;
         if (tt) {
           newPb = this.pb.totalMs === null || e.totalMs < this.pb.totalMs;
@@ -1213,6 +1223,7 @@ export class Game {
             this.ui.showResults(e.totalMs, e.lapTimes, newPb);
             // a daily shares its card instead (challenges are 3 laps of a fixed track)
             const daily = this.daily !== null;
+            if (dailyEarned) this.ui.showMedal(dailyEarned.medal, dailyMedalNextText(dailyEarned.next));
             this.ui.challengeFriend(!daily, newPb);
             $('#results-daily-share').classList.toggle('hidden', !daily);
             // a daily always has Share on top, Race again second; else Share is yellow after a new best
@@ -1447,7 +1458,14 @@ export class Game {
         laps: r.config.laps,
         raceMs: r.raceTime * 1000,
         speedKmh: (forwardSpeed(k) >= 0 ? horizontalSpeed(k) : 0) * 3.6,
-        targetMs: this.gameMode === 'challenge' ? this.challenge.leaderTotalMs : this.gameMode === 'creator' ? this.creator.totalMs : this.pb.totalMs,
+        targetMs:
+          this.gameMode === 'challenge'
+            ? this.challenge.leaderTotalMs
+            : this.gameMode === 'creator'
+              ? this.creator.totalMs
+              : this.gameMode === 'timetrial' && this.daily !== null && this.pb.totalMs === null
+                ? dailyMedals(this.world.path.length)[2].ms
+                : this.pb.totalMs,
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
         clock: this.rampageClock,
       });
