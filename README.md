@@ -13,7 +13,7 @@ A playful low-poly arcade kart racer that runs in the browser. Drift to charge b
   <img src="docs/podium.jpg" alt="Results screen with a podium and standings" height="360">
 </p>
 
-TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest · Playwright. No model, texture or audio files: karts, tracks, scenery and sound are all generated in code, so the whole game is **~240 KB gzipped** and starts in under two seconds on a throttled phone.
+TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest · Playwright. No model, texture or audio files: karts, tracks, scenery and sound are all generated in code, so the whole game is **~265 KB gzipped** and starts in under two seconds on a throttled phone.
 
 ## Play
 
@@ -46,7 +46,7 @@ TypeScript · three.js · Vite · Vercel Functions · Neon Postgres · Vitest ·
 **A custom collision module instead of a physics engine.** The first version used Rapier, which added ~1.2 MB gzipped of WebAssembly, more than the rest of the game seven times over, for a game that has to open fast on a phone. Karts on a flat track only need "circle vs. wall segment, slide along it" and "circle vs. circle", which is about 130 lines (`core/physics.ts`). `CollisionWorld` is the seam if an engine is ever needed (ramps, loops).
 
 **A fixed-timestep, deterministic simulation.** Handling, collision and race logic are pure TypeScript with no three.js or DOM (`src/sim`, `src/track`, `core/physics.ts`). They step at exactly 60 Hz, and rendering interpolates between steps, so lap times don't depend on the screen's refresh rate. Because it's deterministic:
-- the tests run whole 4-kart races in Node in a fraction of a second;
+- the tests run whole 8-kart races in Node in a fraction of a second;
 - a Time Trial is saved as its inputs (run-length encoded, about 15 KB for three laps). Re-running them reproduces the lap times to the millisecond (`tests/replay.test.ts`). Each leaderboard submission carries its replay;
 - each track has a **ruleset fingerprint**: a hash of its layout, the handling numbers and a short scripted drive through the real simulation. Times, ghosts and leaderboard rows are filed under it, so when a change would make old times unfair, they quietly stop competing with new ones (`sim/ruleset.ts`).
 
@@ -64,7 +64,7 @@ For that to work, a race recorded on an iPhone has to replay the same in Node, t
 
 **AI rivals on the same physics as you.** Each rival runs a pure-pursuit autopilot along the racing line. It plans braking from the curvature ahead and decides when to drift and when to release. Each of the seven has one habit you can learn (one slides through everything, one brakes late, one moves across to defend, one leans on you, one saves three boosts for a late X3). Difficulty is a small table of speed, pace, drift skill, contact and rocket-start odds (`sim/rivals.ts`), tuned by racing stand-in players headlessly (`scripts/race-lab.ts`). On Easy, and only there, the pack waits for you.
 
-**Tests that encode game feel.** 109 unit tests, many of which are design rules rather than code checks:
+**Tests that encode game feel.** 480+ unit tests, many of which are design rules rather than code checks:
 
 | Rule | Where |
 |------|-------|
@@ -206,7 +206,7 @@ Nine short drills that teach drifting and boosting: first drift, a hairpin, a bi
 
 ## Roadmap
 
-- **Multiplayer**, see `docs/multiplayer-plan.md`: async challenges, race the creator and live 2-player races are in.
+- **Multiplayer**, see `docs/multiplayer-plan.md`: async challenges, race the creator and live races for 2 to 4 players are in.
 - **More tracks** from the piece-based format, maybe a simple in-browser track editor that shares a track as a URL.
 - **Items and hazards**, gamepad support.
 
