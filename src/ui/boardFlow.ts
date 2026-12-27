@@ -11,6 +11,7 @@ import { shareOrCopy } from './dailyFlow';
 import { RAMPAGE_RULES } from '../shared/trackRules';
 import { pointsText } from '../rampage/rampageView';
 import { dailyMedalFor } from './dailyMedals';
+import { cupTrack } from '../track/cups';
 import { dailyDate, dailyId, todayUtc } from '../track/daily';
 import { aheadOf, namesOf, passed, type BoardRow } from './dailyRivals';
 import { DailyPush } from './dailyPush';
@@ -165,6 +166,8 @@ export class BoardFlow {
     if (this.host.gameMode() === 'rampage') return { mode: 'rampage' };
     // a daily raced against CPU karts (3 laps) has no board: the daily's board is the 1-lap Time Trial
     if (this.host.gameMode() === 'race' && dailyDate(this.host.trackId())) return null;
+    // nor does a track raced only in cups
+    if (cupTrack(this.host.trackId())) return null;
     if (this.host.gameMode() === 'race') return { mode: 'bots', difficulty: this.host.settings().difficulty };
     if (this.host.gameMode() === 'live' && this.host.liveEasy()) return null;
     if (this.host.gameMode() === 'live') return { mode: 'online', slot: this.host.gridSlot(), gridSize: this.host.gridSize() };

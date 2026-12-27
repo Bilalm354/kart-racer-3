@@ -19,6 +19,8 @@ import { RaceSim, type Racer, type RacerSpec, type SimEvent } from './sim/raceSi
 import { cpuRace, rivalSpecs } from './sim/rivals';
 import { RaceFinish } from './sim/raceFinish';
 import { GrandPrix } from './sim/grandPrix';
+import { cupById, cupTrack } from './track/cups';
+import { awardTrophy, loadTrophies, nextCup, trophyFor } from './ui/trophies';
 import type { StartResult } from './sim/startBoost';
 import { TrialSeries } from './sim/trialSeries';
 import { GhostRunner } from './render/ghostRunner';
@@ -196,6 +198,10 @@ export class Game {
   private resultsShown = false;
   /** a Grand Prix in progress: every track in order, points per race */
   private gp: GrandPrix | null = null;
+  /** the finished cup's trophy is kept (once) */
+  private cupDone = false;
+  /** a track raced only in cups is on now; null for a main track or a daily */
+  private cupTrack: TrackDef | null = null;
   /** a Time Trial over every track in a row, one total */
   private series: TrialSeries | null = null;
   /** karts on the grid of the current live race (its replay is checked from there) */
@@ -361,6 +367,12 @@ export class Game {
       selectTrack: (id) => this.selectTrack(id),
       startRace: (mode, liveStart) => this.startRace(mode, liveStart),
       startGrandPrix: () => this.startGrandPrix(),
+      cupAfter: () => {
+        const gp = this.gp;
+        if (!gp || this.cupPlace() !== 1) return null;
+        this.keepTrophy();
+        return nextCup(loadTrophies(), gp.cup, this.settings.difficulty) ?? gp.cup;
+      },
       startSeries: () => this.startSeries(),
       restart: () => this.restart(),
       toTitle: (keepRoom) => this.toTitle(keepRoom),
@@ -430,6 +442,7 @@ export class Game {
 
   private currentTrackDef(): TrackDef {
     if (this.daily) return dailyTrack(this.daily).def;
+    if (this.cupTrack) return this.cupTrack;
     return this.tracks.find((t) => t.id === this.settings.trackId) ?? this.tracks[0]!;
   }
 
@@ -565,7 +578,9 @@ export class Game {
     if (id === this.world.def.id) return;
     // a daily is never the saved track: tomorrow it's another
     this.daily = dailyDate(id);
-    if (!this.daily) {
+    // nor is a cup's own track
+    this.cupTrack = cupTrack(id) ?? null;
+    if (!this.daily && !this.cupTrack) {
       this.settings.trackId = id;
       saveSettings(this.settings);
     }
@@ -640,9 +655,11 @@ export class Game {
     }
   }
 
-  /** A new Grand Prix from the first track. */
+  /** The picked cup from its first track. */
   private startGrandPrix() {
-    this.gp = new GrandPrix(this.tracks.map((t) => t.id));
+    const cup = cupById(this.settings.cup);
+    this.gp = new GrandPrix(cup.tracks.map((t) => t.id), cup.id);
+    this.cupDone = false;
     this.selectTrack(this.gp.trackId);
     this.startRace('race');
   }
@@ -673,6 +690,10 @@ export class Game {
 
   /** To the title screen; `keepRoom`: back to a live room's lobby (it opens on top), not out of it. */
   private toTitle(keepRoom = false) {
+    // left the last results before every kart was home: the points as shown
+    if (this.screen === 'finished' && this.resultsShown) this.keepTrophy();
+    // back to the saved track (a cup's own track is never it)
+    this.cupTrack = null;
     this.gp = null;
     this.series = null;
     this.screen = 'title';
@@ -820,7 +841,7 @@ export class Game {
     if (this.gp && mode !== 'race') this.gp = null;
     if (this.series && mode !== 'timetrial') this.series = null;
     if (this.series) this.ui.toast(`All tracks · ${this.series.index + 1}/${this.series.trackIds.length} · ${this.world.def.name}`, 2600);
-    if (this.gp) this.ui.toast(`Grand Prix · Race ${this.gp.index + 1}/${this.gp.trackIds.length} · ${this.world.def.name}`, 2600);
+    if (this.gp) this.ui.toast(`${cupById(this.gp.cup).name} · Race ${this.gp.index + 1}/${this.gp.trackIds.length} · ${this.world.def.name}`, 2600);
     if (climb) this.ui.toast(`${this.climb.label} · ${this.world.def.name}`, 2600);
     this.recorder.reset();
     // every mode records (a race's total can go on the leaderboard too), except practice, the school and Climb
@@ -1402,6 +1423,18 @@ export class Game {
     return live.map((r, i) => ({ r, i })).sort((a, b) => t(a.r) - t(b.r) || a.i - b.i).map((x) => x.r);
   }
 
+  /** Your place in the Grand Prix so far (1-based). */
+  private cupPlace(): number {
+    return (this.gp?.standings().findIndex((r) => r.key === 'you') ?? -1) + 1;
+  }
+
+  /** A finished cup's trophy, kept once. */
+  private keepTrophy() {
+    if (!this.gp?.isLast || this.cupDone) return;
+    this.cupDone = true;
+    awardTrophy(this.gp.cup, this.settings.difficulty, this.cupPlace());
+  }
+
   private showRaceResults() {
     const racers = this.raceStandings();
     const standings = racers.map((r) => ({
@@ -1419,13 +1452,23 @@ export class Game {
       const r = racers.find((x) => key(x) === row.key);
       return { name: row.key, color: r?.spec.color ?? 0, points: row.points, gained: row.gained, you: row.key === 'you' };
     });
-    const n = gp.trackIds.length;
-    const champ = rows[0]?.you;
-    this.ui.showGrandPrix({
-      title: gp.isLast ? (champ ? 'Grand Prix champion!' : 'Grand Prix final standings') : `Grand Prix · after race ${gp.index + 1} of ${n}`,
-      rows,
+    const cup = cupById(gp.cup);
+    this.ui.showGrandPrix({ title: gp.isLast ? 'Final points' : `${cup.name} · after race ${gp.index + 1} of ${gp.trackIds.length}`, rows });
+    if (!gp.isLast) {
+      this.ui.resultButtons('Next race', false);
+      return;
+    }
+    const place = this.cupPlace();
+    // every kart's time is known (moments after you finish): the points stand
+    if (racers.every((r) => this.totalOf(r) !== null)) this.keepTrophy();
+    this.ui.resultButtons(place === 1 ? 'Next cup' : 'Try again', false);
+    const level = this.settings.difficulty;
+    this.ui.showCupResult({
+      title: place === 1 ? `You won the ${cup.name}!` : `${UI.ordinal(place)} in the ${cup.name}`,
+      sub: `${level[0]!.toUpperCase()}${level.slice(1)} · ${gp.trackIds.length} races`,
+      trophy: trophyFor(place),
     });
-    this.ui.resultButtons(gp.isLast ? 'New Grand Prix' : 'Next race', false);
+    document.body.classList.toggle('winner', place === 1);
   }
 
   /** A kart in a new colour or look (a practising friend's). */

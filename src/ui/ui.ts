@@ -1,5 +1,6 @@
 import { RAMPAGE } from '../sim/rampage';
 import { medalFor, type Medal } from '../rampage/rampageView';
+import { trophyIcon } from './trophies';
 import type { RampageHud } from '../rampage/rampageGlue';
 import { formatTime } from '../services/storage';
 import type { ScoreEntry } from '../services/leaderboard';
@@ -765,6 +766,18 @@ export class UI {
     }
   }
 
+  /** A finished cup: its title, which level, and the trophy (null: outside the top three). After resultButtons, which hides it. */
+  showCupResult(r: { title: string; sub: string; trophy: Medal | null }) {
+    $('#results-title').textContent = r.title;
+    this.setResultsSub(r.sub);
+    // the points decide it now: the last race's podium would say something else
+    $('#results-podium').classList.add('hidden');
+    const box = $('#results-trophy');
+    box.classList.toggle('hidden', !r.trophy);
+    box.innerHTML = `${trophyIcon(r.trophy)}<b></b>`;
+    box.querySelector('b')!.textContent = r.trophy ? `${r.trophy[0]!.toUpperCase()}${r.trophy.slice(1)} trophy` : '';
+  }
+
   /** The run's splits: each lap's time, in order. */
   private fillLaps(lapTimes: number[]) {
     const laps = $('#results-laps');
@@ -813,6 +826,7 @@ export class UI {
     $('#results-daily-share').classList.remove('primary');
     $('#results-rampage-share').classList.add('hidden');
     $('#results-medal').classList.add('hidden');
+    $('#results-trophy').classList.add('hidden');
     $('#results').classList.remove('rampage-run', 'school-run');
     for (const id of ['#school-watch', '#school-next', '#school-list']) $(id).classList.add('hidden');
     $('#school-list').classList.remove('primary');

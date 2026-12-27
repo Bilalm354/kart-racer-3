@@ -61,6 +61,8 @@ export interface Settings {
   trackId: string;
   /** Quick Race: single race or Grand Prix; Time Trial: one track or all tracks */
   raceKind: 'single' | 'all';
+  /** the last Grand Prix cup picked (track/cups.ts) */
+  cup: string;
   trialKind: 'single' | 'all';
   /** set after the first race: the title stops pointing at "Start here" */
   played: boolean;
@@ -92,6 +94,7 @@ const DEFAULT_SETTINGS: Settings = {
   difficulty: 'easy',
   trackId: 'meadow-loop',
   raceKind: 'single',
+  cup: 'classic',
   trialKind: 'single',
   played: false,
   driftTip: false,

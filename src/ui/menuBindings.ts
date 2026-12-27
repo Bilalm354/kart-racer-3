@@ -54,6 +54,8 @@ export interface MenuHost {
   selectTrack(id: string): void;
   startRace(mode: MenuMode, liveStart?: LiveRaceStart): void;
   startGrandPrix(): void;
+  /** after a cup won: the cup to pick next; null: the same one again */
+  cupAfter(): string | null;
   startSeries(): void;
   restart(): void;
   toTitle(keepRoom?: boolean): void;
@@ -137,6 +139,11 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     setKind: (mode, kind) => {
       if (mode === 'race') settings.raceKind = kind;
       else settings.trialKind = kind;
+      saveSettings(settings);
+    },
+    cup: () => settings.cup,
+    setCup: (id) => {
+      settings.cup = id;
       saveSettings(settings);
     },
     showBoard: () => {
@@ -237,10 +244,18 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     if (host.gameMode() === 'challenge') f.challenge.raceAgain();
     else if (host.gameMode() === 'live') f.live.rematch();
     else if (gp) {
-      if (gp.next()) {
+      if (!gp.isLast) {
+        gp.next();
         host.selectTrack(gp.trackId);
         host.startRace('race');
-      } else host.startGrandPrix();
+      } else {
+        // the cup is over: the next one to win, or this one again
+        const next = host.cupAfter();
+        if (next) {
+          host.toTitle();
+          f.setup.openCups(next);
+        } else host.startGrandPrix();
+      }
     } else if (series) {
       if (series.next()) {
         host.selectTrack(series.trackId);
