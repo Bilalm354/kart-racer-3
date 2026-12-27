@@ -28,7 +28,7 @@ import { loadSchoolBests, suggestedDrill, type SchoolGlue } from '../school/scho
 import { buildDrillGrid, renderDrills } from './schoolView';
 
 /** What the player is doing in a race (GameMode in game.ts). */
-export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice' | 'rampage' | 'school';
+export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice' | 'rampage' | 'school' | 'knockout';
 
 export interface MenuHost {
   tracks: TrackDef[];
@@ -168,6 +168,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-action="quick"]', () => f.setup.openQuick());
   on('[data-action="trial"]', () => f.setup.openTrial());
   on('[data-action="daily"]', () => f.setup.openDaily(todayUtc()));
+  on('[data-action="knockout"]', () => host.startRace('knockout'));
   on('[data-action="rampage"]', () => f.setup.openRampage());
   buildDrillGrid((id) => {
     sound.click();

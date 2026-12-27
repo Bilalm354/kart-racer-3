@@ -11,7 +11,7 @@
  */
 export type GameEvent = 'race-started' | 'race-finished' | 'score-saved';
 /** What was raced: all an event says besides its name. */
-export type RaceKind = 'quick-race' | 'grand-prix' | 'time-trial' | 'all-tracks' | 'daily' | 'rampage' | 'online' | 'challenge';
+export type RaceKind = 'quick-race' | 'grand-prix' | 'time-trial' | 'all-tracks' | 'daily' | 'rampage' | 'knockout' | 'online' | 'challenge';
 
 type Send = (command: string, payload: unknown) => void;
 interface VaWindow {
