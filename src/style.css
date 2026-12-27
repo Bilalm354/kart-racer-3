@@ -1706,3 +1706,66 @@ body.climb .hud-lap { font-size: 1.7rem; white-space: nowrap; }
   .climb-ladder { grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: 1fr; }
   .climb-ladder li { padding: 6px 12px; }
 }
+
+/* Grand Prix cups: a card per cup (its four tracks, a trophy per difficulty), like the track cards */
+.setup-cups { display: flex; flex-direction: column; gap: 9px; width: 100%; max-width: 420px; margin: 8px auto 0; }
+.cup-card {
+  position: relative; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 6px 12px;
+  border: 3px solid rgba(255, 255, 255, 0.45); border-radius: 16px; background: color-mix(in srgb, var(--ground) 38%, #1f2a44);
+  color: #fff; font: inherit; text-align: left; cursor: pointer;
+}
+.cup-card b { font-weight: 900; font-size: 1.1rem; text-shadow: 0 2px 0 var(--ink); }
+.cup-card:active { transform: scale(0.98); }
+.cup-card:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.cup-card[aria-checked='true'] { border-color: var(--sun); box-shadow: 0 0 0 3px var(--sun), 0 6px 14px rgba(0, 0, 0, 0.25); }
+.cup-card[aria-checked='true']::after {
+  content: '✓'; position: absolute; top: -10px; right: -10px; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--sun); color: var(--ink); font-weight: 900; font-size: 0.95rem; line-height: 26px; text-align: center;
+}
+.cup-card b { white-space: nowrap; }
+/* no Garage chip on this step: the title has the whole width */
+#setup:has([data-step='cup']:not(.hidden)) .panel h2 { padding: 0; }
+.cup-trophies { display: flex; gap: 5px; margin-right: 8px; }
+/* this small, a dark road is lost on the card: draw it white */
+.cup-maps path:first-of-type { stroke: #fff; }
+.cup-maps path + path { display: none; }
+.cup-maps { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cup-maps svg { width: 100%; height: min(64px, 6.6dvh); display: block; }
+.trophy { display: block; width: 22px; height: 22px; fill: var(--coin); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.trophy[data-medal='none'] { fill: none; stroke: currentColor; opacity: 0.45; }
+.trophy[data-medal='bronze'] { --coin: #d98a4b; }
+.trophy[data-medal='silver'] { --coin: #c3ccd9; }
+.trophy[data-medal='gold'] { --coin: var(--sun); }
+.setup-diff [data-difficulty]:has(.level-trophy) { position: relative; padding-right: 64px; }
+.setup-diff [data-difficulty] .level-trophy { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); padding: 5px; border-radius: 50%; background: #fff; color: var(--ink); }
+.level-trophy .trophy { width: 28px; height: 28px; }
+.results-trophy { display: flex; flex-direction: column; align-items: center; margin: 6px 0; font-size: 1.1rem; }
+.results-trophy.hidden { display: none; }
+.results-trophy .trophy { width: 76px; height: 76px; }
+/* the pinned buttons sit on the panel's bottom edge, so the Daily row never shows under them */
+#app #setup .panel { padding-bottom: 0; }
+#app #setup .setup-buttons { padding-bottom: 14px; }
+@media (max-height: 620px) and (orientation: portrait) {
+  #setup:has([data-step='cup']:not(.hidden)) #setup-note { display: none; }
+  .setup-cups { gap: 7px; margin-top: 0; }
+  .cup-card { padding: 4px 10px; gap: 0 8px; }
+  .cup-card b { font-size: 1rem; }
+  .cup-trophies { gap: 3px; }
+  .cup-trophies .trophy { width: 19px; height: 19px; }
+  #setup [data-step='cup'] .setup-buttons { gap: 8px; padding-top: 10px; }
+  #setup [data-step='cup'] .setup-buttons .btn { padding-top: 0.5em; padding-bottom: 0.5em; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .setup-cups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; max-width: none; margin-top: 10px; }
+  .cup-maps svg { height: min(44px, 11vh); }
+  #app #setup .setup-buttons { padding-bottom: 10px; }
+  .results-trophy { flex-direction: row; justify-content: center; gap: 10px; margin: 2px 0; }
+  .results-trophy .trophy { width: 40px; height: 40px; }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .setup-cups { gap: 8px 12px; margin-top: 6px; }
+  .cup-card { padding: 3px 10px; }
+  .cup-card b { font-size: 0.95rem; }
+  .cup-trophies { gap: 2px; }
+  .cup-trophies .trophy { width: 18px; height: 18px; }
+}

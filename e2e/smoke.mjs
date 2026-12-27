@@ -58,19 +58,24 @@ function dayIs(page, id) {
     .then(() => true, () => false);
 }
 
-async function startMode(page, mode, { tap = false, track, kind } = {}) {
+async function startMode(page, mode, { tap = false, track, kind, cup } = {}) {
   const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
   await openSetupTracks(page, mode, tap);
   if (kind === 'gp') await act('#setup [data-choice="all"]');
   else await act(track ? `#setup [data-track="${track}"]` : '#setup .setup-tracks .track-card.current');
-  await setupToPlay(page, tap);
+  await setupToPlay(page, tap, cup);
 }
 
-/** From the track step: Next (difficulty or board), Play. */
-async function setupToPlay(page, tap = false) {
+/** From the track step: Next (cup, difficulty or board), Play. */
+async function setupToPlay(page, tap = false, cup = null) {
   const act = (sel) => (tap ? page.tap(sel) : page.click(sel));
   await act(NEXT);
-  await page.waitForSelector('#setup :is([data-step="difficulty"], [data-step="board"]):not(.hidden)');
+  await page.waitForSelector('#setup :is([data-step="cup"], [data-step="difficulty"], [data-step="board"]):not(.hidden)');
+  // Grand Prix: the cup first (the one picked last, or `cup`)
+  if (await page.isVisible('#setup [data-step="cup"]')) {
+    if (cup) await act(`#setup [data-cup="${cup}"]`);
+    await act(NEXT);
+  }
   await act(GO);
 }
 
@@ -711,6 +716,12 @@ async function landscapeMenus() {
   await page.waitForTimeout(250);
   await openSetupTracks(page, 'race', true);
   await fits('track step (Quick race)', '#setup');
+  await page.tap('#setup [data-choice="all"]');
+  await page.tap(NEXT);
+  await fits('cup step', '#setup');
+  await page.screenshot({ path: `${out}landscape-cups.png` });
+  await page.tap(BACK);
+  await page.tap('#setup .setup-tracks .track-card');
   await page.tap(NEXT);
   await page.waitForSelector('#setup [data-step="difficulty"]:not(.hidden)');
   await fits('difficulty step', '#setup');
@@ -743,6 +754,12 @@ async function landscapeMenus() {
   await sp.keyboard.press('Escape');
   await sp.waitForTimeout(250);
   await openSetupTracks(sp, 'race', true);
+  await sp.tap('#setup [data-choice="all"]');
+  await sp.tap(NEXT);
+  await sp.waitForTimeout(250);
+  const cupsOver = await sp.evaluate(() => { const p = document.querySelector('#setup .panel'); return p.scrollHeight - p.clientHeight; });
+  if (cupsOver > 2) errors.push(`landscape: the cups scroll ${cupsOver}px on an iPhone SE on its side`);
+  await sp.screenshot({ path: `${out}landscape-se-cups.png` });
   await sp.tap(NEXT);
   await sp.waitForTimeout(250);
   const levels = await sp.evaluate(() => {
@@ -1262,32 +1279,84 @@ async function randomAndGrandPrix() {
   const after = await state();
   if (after.screen !== 'race' || after.track === before.track) errors.push(`gp: Random did not race a new track ${JSON.stringify({ before, after })}`);
   await page.evaluate(() => window.__game.toTitle());
-  await startMode(page, 'race', { tap: true, kind: 'gp' });
-  const tracks = await page.evaluate(() => window.__game.tracks.map((t) => t.id));
+  // the cup step on an upright phone and an iPhone SE: every cup in view, one checked
+  await openSetupTracks(page, 'race', true);
+  await page.tap('#setup [data-choice="all"]');
+  await page.tap(NEXT);
+  await page.waitForSelector('#setup [data-step="cup"]:not(.hidden)');
+  await axeScan(page, 'setup: cups');
+  await page.screenshot({ path: `${out}cups.png` });
+  for (const viewport of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(200);
+    const over = await page.evaluate(() => { const p = document.querySelector('#setup .panel'); return p.scrollHeight - p.clientHeight; });
+    if (over > 2) errors.push(`gp: the cups scroll ${over}px at ${viewport.width}x${viewport.height}`);
+    if (viewport.width === 320) await page.screenshot({ path: `${out}cups-se.png` });
+  }
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.focus('#setup-cups [aria-checked="true"]');
+  await page.keyboard.press('ArrowDown');
+  const picked = await page.$$eval('#setup-cups [aria-checked="true"]', (r) => r.map((b) => b.dataset.cup));
+  if (picked.join() !== 'coast') errors.push(`gp: ArrowDown on the cups picked ${picked}`);
+  // Back walks difficulty, cup, track
+  await page.tap(NEXT);
+  await page.tap(BACK);
+  if (await page.isHidden('#setup [data-step="cup"]')) errors.push('gp: Back from the difficulty did not return to the cups');
+  await page.tap(BACK);
+  if (await page.isHidden('#setup [data-step="track"]')) errors.push('gp: Back from the cups did not return to the tracks');
+  await page.tap(BACK);
+  // a Classic Cup race has a board under its points: the More pill leads there
+  await startMode(page, 'race', { tap: true, kind: 'gp', cup: 'classic' });
+  await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.showRaceResults(); g.ui.offerBoard('ask'); });
+  await pinnedButtons(page, 'classic cup');
+  await page.tap('#results-more').catch(() => errors.push('gp: no More pill to tap'));
+  await page.waitForTimeout(600);
+  if (!(await page.evaluate(() => document.querySelector('#results .panel').scrollTop > 20))) errors.push('gp: More did not scroll the results');
+  await page.evaluate(() => window.__game.toTitle());
+  const saved = await page.evaluate(() => window.__game.settings.trackId);
+  await startMode(page, 'race', { tap: true, kind: 'gp', cup: 'coast' });
+  const tracks = await page.evaluate(() => window.__game.gp.trackIds);
+  if (tracks[3] !== 'cup-shell-bay') errors.push(`gp: the Coast Cup races ${tracks}`);
   const seen = [];
   for (let i = 0; i < tracks.length; i++) {
     seen.push((await state()).track);
     // skip the driving: show this race's results as they stand
-    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.showRaceResults(); g.ui.offerBoard('ask'); });
+    await page.evaluate(() => { const g = window.__game; g.screen = 'finished'; g.resultsShown = true; [g.player, ...g.sim.racers.filter((r) => r !== g.player)].forEach((r, i) => { r.finishTime = 60 + i; r.race.lapTimes = [20000, 20000, 20000 + i * 900]; }); g.showRaceResults(); g.board.offerBoard(); });
     await pinnedButtons(page, 'gp');
-    if (i === 0) {
-      await page.tap('#results-more').catch(() => errors.push('gp: no More pill to tap'));
-      await page.waitForTimeout(600);
-      if (!(await page.evaluate(() => document.querySelector('#results .panel').scrollTop > 20))) errors.push('gp: More did not scroll the results');
-    }
+    if (await page.isVisible('#results-lb li')) errors.push('gp: a cup track shows a board');
     if (await page.isHidden('#results-gp')) errors.push('gp: no Grand Prix standings on the results');
     if (i === tracks.length - 1) {
       // the podium rises and fades in (~1 s): scanning mid-fade reads as low contrast
       await page.waitForTimeout(1200);
       await axeScan(page, 'grand prix results');
+      await page.screenshot({ path: `${out}cup-won.png` });
     }
     const label = await page.textContent('#results-again');
-    if (label !== (i === tracks.length - 1 ? 'New Grand Prix' : 'Next race')) errors.push(`gp: race ${i + 1} button reads ${label}`);
+    const place = await page.evaluate(() => window.__game.gp.standings().findIndex((r) => r.key === 'you') + 1);
+    if (label !== (i < tracks.length - 1 ? 'Next race' : place === 1 ? 'Next cup' : 'Try again')) errors.push(`gp: race ${i + 1} button reads ${label}`);
     if (i < tracks.length - 1) await page.tap('#results-again');
   }
   if (seen.join() !== tracks.join()) errors.push(`gp: tracks out of order ${seen.join()}`);
   const total = await page.evaluate(() => window.__game.gp.standings().reduce((a, r) => a + r.points, 0));
   if (total !== tracks.length * 58) errors.push(`gp: points total ${total}`);
+  // you finished 1st in all four (yours is put first above): gold, kept, and Next cup opens the cups on the next one
+  const trophy = await page.evaluate(() => [document.querySelector('#results-title').textContent, document.querySelector('#results-trophy').textContent, localStorage.getItem('kart-racer:trophies:v1')]);
+  if (trophy[0] !== 'You won the Coast Cup!' || trophy[1] !== 'Gold trophy' || trophy[2] !== '{"coast:easy":"gold"}') errors.push(`gp: the cup's result reads ${JSON.stringify(trophy)}`);
+  await page.tap('#results-again');
+  await page.waitForSelector('#setup [data-step="cup"]:not(.hidden)', { timeout: 5000 }).catch(() => errors.push('gp: Next cup did not open the cups'));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}cups-next.png` });
+  const next = await page.evaluate(() => ({
+    cup: document.querySelector('#setup-cups [aria-checked="true"]')?.dataset.cup,
+    gold: document.querySelectorAll('#setup-cups [data-cup="coast"] [data-medal="gold"]').length,
+    saved: window.__game.settings.trackId, world: window.__game.world.def.id,
+  }));
+  if (next.cup !== 'ember' || next.gold !== 1 || next.saved !== saved || next.world !== saved) errors.push(`gp: after the cup ${JSON.stringify(next)}, expected ember, one gold and ${saved}`);
+  await page.tap('#setup [data-cup="coast"]');
+  await page.tap(NEXT);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}cup-levels.png` });
+  await axeScan(page, 'setup: cup difficulty');
   console.log('grand prix', { random: `${before.track} -> ${after.track}`, tracks: seen, total });
   await browser.close();
 }

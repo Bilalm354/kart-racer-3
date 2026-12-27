@@ -9,7 +9,7 @@ export interface GpRow {
 }
 
 /**
- * A Grand Prix: every track in order, points for each finish. Racers are
+ * A Grand Prix: a cup's tracks in order, points for each finish. Racers are
  * keyed by a stable id ('you' or a rival's name). A race's order can be
  * previewed while rivals still finish, then committed once.
  */
@@ -19,7 +19,8 @@ export class GrandPrix {
   private totals = new Map<string, number>();
   private pending: string[] | null = null;
 
-  constructor(trackIds: readonly string[]) {
+  /** `cup`: which cup (track/cups.ts) this is, for its name and trophy */
+  constructor(trackIds: readonly string[], readonly cup = 'classic') {
     if (!trackIds.length) throw new Error('Grand Prix needs a track');
     this.trackIds = trackIds;
   }

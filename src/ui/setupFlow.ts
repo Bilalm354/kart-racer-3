@@ -1,6 +1,8 @@
 import { RIVAL_COUNT } from '../sim/rivals';
 import type { TrackDef } from '../track/tracks';
 import { dailyArchive, dailyDate, dailyId, dailyLabel, todayUtc } from '../track/daily';
+import { CUPS, cupById } from '../track/cups';
+import { buildCups, renderCups, renderLevelTrophies } from './cupPicker';
 import { UI, syncRovingTabindex, wireRadioGroup, miniMap } from './ui';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -9,8 +11,8 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 export type SetupMode = 'race' | 'timetrial';
 /** Quick race: one race or a Grand Prix. Time Trial: one track or all of them back to back. */
 export type SetupKind = 'single' | 'all';
-/** track: the 2x2 grid and tiles; difficulty: Quick race's last step; board: Time Trial's last step; rampage, school: those cards' only step. */
-export type SetupStep = 'track' | 'difficulty' | 'board' | 'rampage' | 'school';
+/** track: the 2x2 grid and tiles; cup: which Grand Prix cup; difficulty: Quick race's last step; board: Time Trial's last step; rampage, school: those cards' only step. */
+export type SetupStep = 'track' | 'cup' | 'difficulty' | 'board' | 'rampage' | 'school';
 /** What's selected on the track step: the highlighted track, Grand Prix / All tracks, a track drawn later, or a day's daily. */
 export type SetupChoice = 'track' | 'all' | 'random' | 'daily';
 
@@ -24,6 +26,9 @@ export interface SetupHost {
   trackName(id: string): string;
   kind(mode: SetupMode): SetupKind;
   setKind(mode: SetupMode, kind: SetupKind): void;
+  /** the Grand Prix cup picked last */
+  cup(): string;
+  setCup(id: string): void;
   /** fill the setup screen's board for the selected track */
   showBoard(): void;
   /** fill the Rampage step (Scrapyard map, facts, your best) */
@@ -40,7 +45,7 @@ const TEXT: Record<SetupMode, { trackNote: string; all: string; allNote: string;
   race: {
     trackNote: `You vs ${RIVAL_COUNT} CPU karts, 3 laps.`,
     all: 'Grand Prix',
-    allNote: 'Every track, most points',
+    allNote: `${CUPS.length} cups to win`,
     boardNotes: { single: '', all: '' },
   },
   timetrial: {
@@ -57,7 +62,7 @@ const TEXT: Record<SetupMode, { trackNote: string; all: string; allNote: string;
 /**
  * The screens between the title's mode cards and the race, one choice each:
  * track (2x2 grid, Grand Prix / All tracks, Random, and the Daily row with
- * its day arrows), then difficulty (Quick race) or the board and ghost (Time
+ * its day arrows), then the cup (Grand Prix only), then difficulty (Quick race) or the board and ghost (Time
  * Trial), whose Play starts. The kart is not a step: a Garage chip on the last
  * step opens it only when wanted. The title's Daily card
  * skips straight to that day's board. It remembers the last choices.
@@ -105,6 +110,11 @@ export class SetupFlow {
       }),
     );
     wireRadioGroup($('#setup .setup-course'));
+    buildCups((id) => {
+      host.click();
+      host.setCup(id);
+      renderCups(id);
+    });
   }
 
   /** The title's Quick race card. */
@@ -128,6 +138,15 @@ export class SetupFlow {
     this.choice = this.kind === 'all' ? 'all' : 'track';
     this.show('track');
     this.ui.overlay('setup', true);
+  }
+
+  /** After a cup: straight to the cup step, with this one picked. */
+  openCups(cup: string) {
+    this.open('race');
+    this.host.setKind('race', 'all');
+    this.host.setCup(cup);
+    this.choice = 'all';
+    this.show('cup');
   }
 
   close() {
@@ -154,17 +173,21 @@ export class SetupFlow {
     syncRovingTabindex(course);
   }
 
-  /** The track step's Next: difficulty (Quick race) or board (Time Trial). */
+  /** Next: from the track step the cup (Grand Prix), difficulty (Quick race) or board (Time Trial); from the cup, difficulty. */
   next() {
+    if (this.step === 'cup') {
+      this.show('difficulty');
+      return;
+    }
     if (this.step !== 'track') return;
     this.confirmTrack();
-    this.show(this.mode === 'race' ? 'difficulty' : 'board');
+    this.show(this.mode === 'race' ? (this.kind === 'all' ? 'cup' : 'difficulty') : 'board');
   }
 
   /** Back one step; from the first, close. */
   back() {
     if (this.step === 'track' || this.dailyOnly || this.rampageOnly || this.schoolOnly) this.close();
-    else this.show('track');
+    else this.show(this.step === 'difficulty' && this.kind === 'all' ? 'cup' : 'track');
   }
 
   /** The title's Daily card or a ?daily= link: Time Trial, straight to that day's board. */
@@ -268,7 +291,9 @@ export class SetupFlow {
     $('#setup-all-note').textContent = t.allNote;
     this.syncTrack(this.host.currentTrackId());
     // the Garage chip: on the last step only, never a step of its own
-    $('#setup .setup-garage').classList.toggle('hidden', step === 'track' || step === 'school');
+    $('#setup .setup-garage').classList.toggle('hidden', step === 'track' || step === 'cup' || step === 'school');
+    if (step === 'cup') renderCups(cupById(this.host.cup()).id);
+    if (step === 'difficulty') renderLevelTrophies(this.kind === 'all' ? cupById(this.host.cup()).id : null);
     if (step === 'rampage') this.host.showRampage();
     if (step === 'school') this.host.showSchool();
     if (step === 'board') this.host.showBoard();
@@ -293,9 +318,12 @@ export class SetupFlow {
     } else if (step === 'track') {
       title = 'Pick a track';
       note = t.trackNote;
+    } else if (step === 'cup') {
+      title = 'Grand Prix';
+      note = 'Four races, most points wins the trophy.';
     } else if (step === 'difficulty') {
       title = 'How fast?';
-      note = all ? `Grand Prix · every track vs ${RIVAL_COUNT} CPU karts.` : `${here} · you vs ${RIVAL_COUNT} CPU karts, 3 laps.`;
+      note = all ? `${cupById(this.host.cup()).name} · 4 races vs ${RIVAL_COUNT} CPU karts.` : `${here} · you vs ${RIVAL_COUNT} CPU karts, 3 laps.`;
     } else {
       title = here;
       note = t.boardNotes[all ? 'all' : 'single'];

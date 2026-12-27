@@ -1,9 +1,10 @@
 /**
  * Headless 8-kart races per level: who wins, by how much, and how each rival
- * drives. npx tsx scripts/race-lab.ts [races per cell, default 6] [level] [driver] [--daily]
+ * drives. npx tsx scripts/race-lab.ts [races per cell, default 6] [level] [driver] [--daily | --cups]
  */
 import { spawn } from 'node:child_process';
 import { dailyArchive, dailyDef, dailyId } from '../src/track/daily';
+import { CUPS } from '../src/track/cups';
 import { TrackPath } from '../src/track/trackPath';
 import { TRACKS } from '../src/track/tracks';
 import { DIFFICULTIES, habitOf } from '../src/sim/rivals';
@@ -13,7 +14,7 @@ const args = process.argv.slice(2);
 const races = Number(args.find((a) => /^\d+$/.test(a))) || 6;
 const levels = DIFFICULTIES.filter((d) => args.includes(d));
 const drivers = LAB_DRIVERS.filter((k) => args.includes(k));
-const tracks = args.includes('--daily') ? dailyArchive().slice(0, 5).map((d) => dailyDef(dailyId(d))!) : TRACKS;
+const tracks = args.includes('--daily') ? dailyArchive().slice(0, 5).map((d) => dailyDef(dailyId(d))!) : args.includes('--cups') ? CUPS.slice(1).flatMap((c) => c.tracks) : TRACKS;
 const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 
 // every level at once, each in its own process: a few times faster
