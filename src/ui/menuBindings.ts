@@ -28,7 +28,7 @@ import { loadSchoolBests, suggestedDrill, type SchoolGlue } from '../school/scho
 import { buildDrillGrid, renderDrills } from './schoolView';
 
 /** What the player is doing in a race (GameMode in game.ts). */
-export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice' | 'rampage' | 'school' | 'knockout';
+export type MenuMode = 'race' | 'timetrial' | 'challenge' | 'creator' | 'live' | 'practice' | 'rampage' | 'school' | 'climb';
 
 export interface MenuHost {
   tracks: TrackDef[];
@@ -102,8 +102,8 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
     if (host.screen() === 'race') host.setPaused(!host.paused());
   };
   input.onRestart = () => {
-    // a challenge try can't be restarted halfway, only quit
-    if (host.screen() === 'race' && host.gameMode() !== 'challenge' && host.gameMode() !== 'live') host.restart();
+    // a challenge try can't be restarted halfway, only quit; nor a Climb race (it would be a free retry)
+    if (host.screen() === 'race' && !['challenge', 'live', 'climb'].includes(host.gameMode())) host.restart();
   };
   input.onStartPress = () => host.pressStart();
 
@@ -168,7 +168,7 @@ export function bindMenus(ui: UI, host: MenuHost): MenuFlows {
   on('[data-action="quick"]', () => f.setup.openQuick());
   on('[data-action="trial"]', () => f.setup.openTrial());
   on('[data-action="daily"]', () => f.setup.openDaily(todayUtc()));
-  on('[data-action="knockout"]', () => host.startRace('knockout'));
+  on('[data-action="climb"], [data-action="climb-go"]', () => host.startRace('climb'));
   on('[data-action="rampage"]', () => f.setup.openRampage());
   buildDrillGrid((id) => {
     sound.click();

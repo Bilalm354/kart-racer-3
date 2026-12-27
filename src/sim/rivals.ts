@@ -113,7 +113,7 @@ function specsFrom(L: Level, trim: (r: (typeof RIVALS)[number]) => number, color
 
 /**
  * The seven rivals anywhere between two levels, for a ladder that climbs
- * smoothly (Knockout): 0 = Easy's karts, 1 = Medium's, 2 = Hard's, 3 = Expert's.
+ * on past Expert (Climb): 0 = Easy's karts, 1 = Medium's, 2 = Hard's, 3 = Expert's.
  * Past 3 they are Expert's with `extra` more top speed for every step, and
  * below 0 Easy's with that much less.
  */

@@ -11,7 +11,7 @@ import type { SteerMode } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'garage' | 'install' | 'name-entry' | 'none';
+export type ScreenId = 'loading' | 'title' | 'how' | 'setup' | 'pause' | 'settings' | 'results' | 'challenge' | 'live' | 'garage' | 'install' | 'name-entry' | 'climb' | 'none';
 
 /** How the results ask for the board name: see UI.offerBoard. */
 export type Naming = 'ask' | 'link' | 'named' | 'bot';
@@ -23,9 +23,9 @@ export interface GapInfo {
   s: number;
 }
 
-const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live', 'garage', 'install', 'name-entry'];
+const SCREENS: ScreenId[] = ['loading', 'title', 'how', 'setup', 'pause', 'settings', 'results', 'challenge', 'live', 'garage', 'install', 'name-entry', 'climb'];
 /** later ones open on top of earlier ones (Settings over Pause, How to play over Settings) */
-const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'garage', 'settings', 'how', 'install', 'name-entry'];
+const DIALOGS: ScreenId[] = ['setup', 'pause', 'results', 'challenge', 'live', 'garage', 'settings', 'how', 'install', 'name-entry', 'climb'];
 
 const SOUND_GROUPS: { key: SoundGroup; label: string }[] = [
   { key: 'music', label: 'Music' },
