@@ -134,11 +134,13 @@ export function discordWebhook(url: string, fetcher: typeof fetch = fetch): Noti
 /**
  * An ntfy.sh topic (https://ntfy.sh): a plain POST, shown as a phone push
  * that opens the challenge when tapped. The topic name is the only secret.
+ * Priority high: ntfy's Android app only pops up and buzzes strongly from
+ * there; default priority never pops up on screen, too late for a live race.
  */
 export function ntfyTopic(topic: string, server = 'https://ntfy.sh', fetcher: typeof fetch = fetch): Notify {
   return async (text, url) => {
     try {
-      const headers: Record<string, string> = { title: 'Kart Racer 3 challenge', tags: 'checkered_flag', markdown: 'yes' };
+      const headers: Record<string, string> = { title: 'Kart Racer 3 challenge', tags: 'checkered_flag', markdown: 'yes', priority: 'high' };
       if (url) headers.click = url;
       const res = await fetcher(`${server.replace(/\/+$/, '')}/${encodeURIComponent(topic)}`, {
         method: 'POST',

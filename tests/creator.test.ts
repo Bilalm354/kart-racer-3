@@ -245,6 +245,7 @@ describe('ntfy and test pings', () => {
     expect(got!.url).toBe('https://ntfy.sh/kr3-secret');
     expect(got!.init.body).toBe('Bo challenged you');
     expect((got!.init.headers as Record<string, string>).click).toBe('https://k/?c=BCDF');
+    expect((got!.init.headers as Record<string, string>).priority).toBe('high'); // or Android doesn't pop it up
     expect(allOf([])).toBeNull();
     const no = async () => false;
     const yes = async () => true;
