@@ -4,7 +4,7 @@ import { quantizeInput } from '../src/sim/replay';
 import type { KartInput } from '../src/sim/kartPhysics';
 import type { DriverHabits, Racer, RaceSim } from '../src/sim/raceSim';
 import { RaceSim as Sim, RACE_CHECKPOINTS } from '../src/sim/raceSim';
-import { KNOCKOUT, KnockoutRun } from '../src/sim/knockout';
+import { ClimbRun } from '../src/sim/climb';
 import { cpuRace, type Difficulty } from '../src/sim/rivals';
 import { placePads } from '../src/track/pads';
 import { TrackPath } from '../src/track/trackPath';
@@ -83,26 +83,20 @@ export function labRace(
   return { sim, you };
 }
 
-/** A whole Knockout run with a lab driver, until they're out (or `maxLaps` survived). */
-export function labKnockout(kind: LabDriver, seed = 1, maxLaps = 60): { survived: number; seconds: number; waits: number[]; places: number[] } {
-  const run = new KnockoutRun(`lab${seed}`);
-  const waits: number[] = [];
-  const places: number[] = [];
+/** A whole Climb run with a lab driver, until it ends (or `maxRaces` cleared). `races`: the level and place of each, retries included. */
+export function labClimb(kind: LabDriver, seed = 1, maxRaces = 15): { cleared: number; seconds: number; races: { race: number; place: number }[] } {
+  const run = new ClimbRun(`lab${seed}`);
+  const races: { race: number; place: number }[] = [];
   let seconds = 0;
-  while (!run.over && run.survived < maxLaps) {
+  while (!run.over && run.cleared < maxRaces) {
     const path = new TrackPath(run.track);
-    const sim = new Sim(path, computeWalls(path), placePads(path), run.specs({ name: 'You', color: 0, ai: null }), KnockoutRun.simOptions);
+    const { specs, opts } = run.setup({ name: 'You', color: 0, ai: null });
+    const sim = new Sim(path, computeWalls(path), placePads(path), specs, opts);
     const you = sim.racers[0]!;
-    const drive = labDriver(kind, sim, you, seed * 100 + run.survived);
-    for (;;) {
-      sim.step(1 / 60, you.finishTime === null ? drive() : null);
-      seconds += 1 / 60;
-      const lap = run.settle(sim, 1 / 60);
-      if (!lap) continue;
-      places.push(lap.place);
-      if (you.finishTime !== null) waits.push(you.race.phase === 'finished' ? sim.time - KNOCKOUT.countdown - you.finishTime : 0);
-      break;
-    }
+    const drive = labDriver(kind, sim, you, seed * 100 + races.length);
+    while (you.finishTime === null && sim.time < 600) sim.step(1 / 60, drive());
+    seconds += sim.time;
+    races.push(run.finish(sim));
   }
-  return { survived: run.survived, seconds, waits, places };
+  return { cleared: run.cleared, seconds, races };
 }

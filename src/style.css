@@ -1674,38 +1674,35 @@ body.school #drift-tip.high { top: 42%; }
   .mode-card .stars .star { width: 12px; height: 12px; }
 }
 
-/* ---------- Knockout (docs/knockout-plan.md): round + lap top left, the last-place warning, the card between laps ---------- */
-.hud-round { display: none; }
-body.knockout .hud-lap { display: none; }
-body.knockout .hud-round { display: block; font-size: 1.7rem; font-weight: 900; font-style: italic; line-height: 1; white-space: nowrap; }
-.hud-round .label { font-size: 0.55em; }
-body.knockout-last #frenzy-edge { opacity: 0.7; animation: frenzy-pulse 1s ease-in-out infinite; }
-#knockout-warn {
-  position: absolute; left: 50%; top: max(33%, 232px); transform: translateX(-50%); z-index: 11; pointer-events: none; display: none;
+/* ---------- Climb (docs/climb-plan.md): the race beside the lap, who to catch on the last lap, the ladder between races ---------- */
+.hud-race { display: none; }
+body.climb .hud-race { display: inline; }
+body.climb .hud-lap { font-size: 1.7rem; white-space: nowrap; }
+#climb-warn {
+  position: absolute; left: 50%; top: max(33%, 232px); transform: translateX(-50%); z-index: 11; pointer-events: none;
   padding: 6px 16px; border-radius: 999px; background: #c8232c; color: #fff; font-weight: 900; font-size: 1.05rem; white-space: nowrap;
 }
-body.knockout-last #hud:not(.hidden) ~ #knockout-warn { display: block; }
-body.knockout-last #drift-tip:not(.hidden) ~ #knockout-warn { display: none; }
-#knockout-card {
-  position: absolute; left: 50%; top: 24%; transform: translateX(-50%); z-index: 13; box-sizing: border-box; width: min(400px, calc(100vw - 32px)); cursor: pointer;
-  padding: 16px 18px; border-radius: 24px; background: var(--paper); color: var(--ink); text-align: center; animation: knockout-pop 0.25s ease-out;
+#climb-warn.hidden, #hud.hidden ~ #climb-warn, #drift-tip:not(.hidden) ~ #climb-warn { display: none; }
+#climb-note { margin: 0 0 14px; font-weight: 800; color: var(--ink-2); }
+.climb-ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.climb-ladder li { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 12px; background: #eef1f6; font-weight: 900; text-align: left; }
+.climb-ladder b { min-width: 1.3em; }
+.climb-ladder i { margin-left: auto; font-style: normal; font-weight: 800; color: var(--ink-2); }
+.climb-ladder .now { background: var(--sun); }
+.climb-ladder .now i { color: var(--ink); }
+.climb-ladder .later { background: none; box-shadow: inset 0 0 0 2px #e4e8f0; color: var(--ink-2); }
+@media (max-height: 600px) and (orientation: portrait) {
+  #climb-note { margin-bottom: 8px; }
+  .climb-ladder { gap: 5px; }
+  .climb-ladder li { padding: 6px 12px; }
 }
-#knockout-card.hidden { display: none; }
-@keyframes knockout-pop { from { transform: translateX(-50%) scale(0.85); opacity: 0; } }
-#knockout-card h2 { margin: 0; font-size: 1.9rem; font-weight: 900; font-style: italic; }
-#knockout-card p { margin: 4px 0 12px; font-weight: 800; color: var(--ink-2); }
-#knockout-card #knockout-next { margin: 22px 0 0; }
-/* staggered two by two, like the real grid; pole is top left */
-#knockout-grid { list-style: none; counter-reset: spot; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#knockout-grid li { counter-increment: spot; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 12px; background: #eef1f6; font-weight: 900; }
-#knockout-grid li::before { content: counter(spot); min-width: 0.7em; }
-#knockout-grid li::after { content: ''; order: -1; width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--ink); background: var(--kart); }
-#knockout-grid li:nth-child(even) { transform: translateY(8px); }
-#knockout-grid li.me { background: var(--sun); }
 @media (max-height: 500px) and (orientation: landscape) {
-  body.knockout .hud-round { font-size: 1.4rem; }
-  #knockout-warn { top: 33%; }
-  #knockout-card { top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 32px)); padding: 12px 18px; animation: none; }
-  #knockout-grid { display: flex; flex-wrap: wrap; justify-content: center; }
-  #knockout-grid li { box-sizing: border-box; width: calc(25% - 6px); }
+  body.climb .hud-lap { font-size: 1.4rem; }
+  #climb-warn { top: 33%; }
+  #climb .panel { width: min(760px, 100%); max-width: none; }
+  #app #climb .panel > .menu { padding-bottom: 12px; }
+  #climb-note { margin-bottom: 8px; }
+  /* two columns of three, read downwards */
+  .climb-ladder { grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .climb-ladder li { padding: 6px 12px; }
 }

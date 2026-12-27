@@ -2,7 +2,7 @@
 
 **▶ Play: [kart-racer-3.vercel.app](https://kart-racer-3.vercel.app)** (phone or desktop, nothing to install)
 
-A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat seven CPU rivals, or chase your own ghost in Time Trial. **Knockout** puts last place out every lap, then starts the winner from the back, on a fresh track every round. A **new track is generated every day** with its own leaderboard, and you can **race friends live** (2 to 4 players, by link or code) or challenge them to beat your time. Every race is 3 laps (the daily is 1), and its total goes on the global leaderboard by itself, tagged Time Trial, CPU or Online. Paint your kart in the Garage.
+A playful low-poly arcade kart racer that runs in the browser. Drift to charge boosts, grab boost boxes and fire them when you like, nail the rocket start and beat seven CPU rivals, or chase your own ghost in Time Trial. **Climb** is a run of races on fresh tracks against karts that get quicker every time: finish in the top 3 to go on. A **new track is generated every day** with its own leaderboard, and you can **race friends live** (2 to 4 players, by link or code) or challenge them to beat your time. Every race is 3 laps (the daily is 1), and its total goes on the global leaderboard by itself, tagged Time Trial, CPU or Online. Paint your kart in the Garage.
 
 <p align="center">
   <img src="docs/gameplay.webp" alt="A race on a phone: a pink double boost, then drifting through the corners past rivals on a snowy mountain track" width="320">

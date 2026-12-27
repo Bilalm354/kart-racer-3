@@ -1568,56 +1568,82 @@ async function rampageRun() {
   await browser.close();
 }
 
-/** Knockout (docs/knockout-plan.md): the title card, a lap, the card between laps, a smaller grid, knocked out, your best on the title. ?bot drives; laps are run fast. ~1 min. */
-async function knockoutRun() {
+/** Climb (docs/climb-plan.md): the title card, a race, the ladder, the next race, one retry, run over, your best on the title. ?bot drives; races are run fast. ~1 min. */
+async function climbRun() {
   const browser = await chromium.launch({ args: GL_ARGS });
   const ctx = await browser.newContext({ ...devices['iPhone 13'] });
   const page = await ctx.newPage();
-  const fail = (m) => errors.push(`knockout: ${m}`);
+  const fail = (m) => errors.push(`climb: ${m}`);
   page.on('pageerror', (e) => fail(e.message));
   page.on('console', (m) => { if (m.type() === 'error') fail(m.text()); });
   await page.route('**/api/scores**', (r) => r.fulfill({ json: { configured: false } }));
   await page.goto(`${base}?test&bot`);
   await page.waitForSelector('#title:not(.hidden)', { timeout: 60000 });
-  await page.tap('#title [data-action="knockout"]');
-  const until = (what, fn, timeout = 60000) => page.waitForFunction(fn, null, { timeout, polling: 50 }).catch(() => fail(what));
-  await until('the card did not start a race', () => window.__game.race?.phase === 'racing');
-  const at = () => page.evaluate(() => ({ karts: window.__game.racers.length, round: document.querySelector('#hud-round').textContent, lap: document.querySelector('#hud-round-lap').textContent, count: document.querySelector('#hud-count').textContent, track: window.__game.world.def.id }));
+  await page.tap('#title [data-action="climb"]');
+  const until = (what, fn, arg = null, timeout = 60000) => page.waitForFunction(fn, arg, { timeout, polling: 50 }).catch(() => fail(what));
+  const racing = (n) => until(`race ${n} did not start`, (n) => window.__game.race?.phase === 'racing' && window.__game.climb.run?.race === n && window.__game.screen === 'race', n);
+  const at = () => page.evaluate(() => ({ karts: window.__game.racers.length, hud: document.querySelector('.hud-lap').innerText.replace(/\s+/g, ' ').trim(), track: window.__game.world.def.id }));
+  await racing(1);
   const first = await at();
-  if (first.karts !== 8 || first.round !== '1' || first.lap !== '1' || first.count !== '8') fail(`the first lap reads ${JSON.stringify(first)}`);
-  if (!(await page.isVisible('.hud-round')) || (await page.isVisible('.hud-lap'))) fail('the HUD should show round and lap');
-  // six sim steps a frame, so a lap takes seconds
+  if (first.karts !== 8 || first.hud !== 'RACE 1 LAP 1/3') fail(`the first race reads ${JSON.stringify(first)}`);
+  await page.screenshot({ path: `${out}climb-race.png` });
+  // no restart mid-race: it would be a free retry
+  await page.evaluate(() => window.__game.setPaused(true));
+  if (await page.isVisible('#pause [data-action="restart"]')) fail('a Climb race can be restarted');
+  if (!/^Race 1 · Easy/.test(await page.textContent('#pause-info'))) fail(`pause reads ${await page.textContent('#pause-info')}`);
+  await page.evaluate(() => window.__game.setPaused(false));
+  // eight sim steps a frame, so a race takes seconds
   await page.evaluate(() => {
     const g = window.__game;
     const tick = g.tick.bind(g);
-    g.tick = (dt) => { tick(dt); for (let i = 0; i < 5 && g.screen === 'race'; i++) tick(dt); };
-    // the red edge and who to catch, whenever they show
-    window.__warned = [];
-    setInterval(() => { if (document.body.classList.contains('knockout-last')) window.__warned.push(document.querySelector('#knockout-warn').textContent); }, 100);
+    g.tick = (dt) => { tick(dt); for (let i = 0; i < 7 && g.screen === 'race'; i++) tick(dt); };
   });
-  await until('no card after lap 1', () => !document.querySelector('#knockout-card').classList.contains('hidden'), 90000);
-  const card = await page.evaluate(() => ({ title: document.querySelector('#knockout-title').textContent, grid: [...document.querySelectorAll('#knockout-grid li')].map((l) => l.textContent) }));
-  if (!/ is out!$/.test(card.title) || card.grid.length !== 7 || !card.grid.includes('You') || card.grid.some((n) => card.title.startsWith(`${n} `))) fail(`the card reads ${JSON.stringify(card)}`);
-  await page.screenshot({ path: `${out}knockout-card.png` });
-  await page.tap('#knockout-card').catch(() => {});
-  await until('the next lap did not start', () => window.__game.race?.phase === 'racing' && window.__game.racers.length === 7);
+  const ladder = () => page.waitForSelector('#climb:not(.hidden)', { timeout: 120000 }).catch(() => fail('no ladder after a race'));
+  await ladder();
+  const read = () => page.evaluate(() => ({ title: document.querySelector('#climb-title').textContent, now: document.querySelector('#climb-ladder .now')?.innerText.replace(/\s+/g, ' '), rows: document.querySelectorAll('#climb-ladder li').length, go: document.querySelector('#climb-go').textContent }));
+  let card = await read();
+  if (!/^(You won!|\d\w\w! You're through)$/.test(card.title) || card.now !== '2 Medium Next' || card.rows !== 6 || card.go !== 'Start race 2') fail(`the ladder reads ${JSON.stringify(card)}`);
+  await page.waitForTimeout(300);
+  await axeScan(page, 'climb ladder');
+  for (const [name, width, height] of [['up', 390, 664], ['se', 320, 568], ['side', 750, 342], ['sidese', 568, 320]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(250);
+    const over = await page.evaluate(() => { const p = document.querySelector('#climb .panel'); return Math.max(p.scrollHeight - p.clientHeight, p.getBoundingClientRect().bottom - innerHeight); });
+    if (over > 2) fail(`the ladder scrolls by ${over} on ${width}x${height}`);
+    await page.screenshot({ path: `${out}climb-ladder-${name}.png` });
+  }
+  await page.setViewportSize(devices['iPhone 13'].viewport);
+  // miss a race on purpose: every CPU kart is home already
+  const miss = async (n) => {
+    await racing(n);
+    await page.evaluate(() => { for (const r of window.__game.racers.slice(1)) { r.finishTime = 20; r.race.phase = 'finished'; } });
+  };
+  await page.tap('#climb-go');
+  await racing(2);
   const second = await at();
-  if (second.lap !== '2' || second.count !== '7' || second.track !== first.track) fail(`the second lap reads ${JSON.stringify(second)}`);
-  // everyone else home first: last place is you
-  await page.evaluate(() => { for (const r of window.__game.racers.slice(1)) { r.finishTime = 20; r.race.phase = 'finished'; } });
-  await page.waitForSelector('#results:not(.hidden)', { timeout: 20000 }).catch(() => fail('knocked out, but no results'));
-  await pinnedButtons(page, 'knockout');
-  if ((await page.textContent('#results-title')) !== 'Knocked out!' || (await page.textContent('#results-total')) !== 'Round 1, lap 2') fail(`results read ${await page.textContent('#results-title')} ${await page.textContent('#results-total')}`);
-  if (!(await page.isVisible('#results-badge'))) fail('a first lap survived is a new best');
-  if ((await page.evaluate(() => window.__warned)).some((t) => !/^LAST PLACE! Catch \w+$/.test(t))) fail('the last-place warning reads wrong');
-  await page.screenshot({ path: `${out}knockout-results.png` });
-  await axeScan(page, 'knockout results');
+  if (second.track === first.track || second.karts !== 8 || !second.hud.startsWith('RACE 2')) fail(`the second race reads ${JSON.stringify(second)}`);
+  await miss(2);
+  await until('no pill on the last lap outside the top 3', () => /^Top 3 goes through! Catch \w+$/.test(document.querySelector('#climb-warn:not(.hidden)')?.textContent ?? ''));
+  await ladder();
+  card = await read();
+  if (!/^\d\w\w\. One more try$/.test(card.title) || card.now !== '2 Medium Retry' || card.go !== 'Retry race 2') fail(`the retry reads ${JSON.stringify(card)}`);
+  await page.screenshot({ path: `${out}climb-retry.png` });
+  await page.tap('#climb-go');
+  await racing(2);
+  if ((await at()).track !== second.track) fail('a retry should be on the same track');
+  await miss(2);
+  await page.waitForSelector('#results:not(.hidden)', { timeout: 120000 }).catch(() => fail('the run is over, but no results'));
+  await pinnedButtons(page, 'climb');
+  if ((await page.textContent('#results-title')) !== 'Run over!' || (await page.textContent('#results-total')) !== 'Race 2') fail(`results read ${await page.textContent('#results-title')} ${await page.textContent('#results-total')}`);
+  if (!(await page.isVisible('#results-badge'))) fail('a first race cleared is a new best');
+  await page.screenshot({ path: `${out}climb-results.png` });
+  await axeScan(page, 'climb results');
   await page.tap('#results-again');
-  await until('Race again did not start a new run', () => window.__game.racers.length === 8 && window.__game.race?.phase === 'racing');
+  await racing(1);
   if ((await at()).track === first.track) fail('a new run should have a new track');
   await page.evaluate(() => window.__game.toTitle());
-  if ((await page.textContent('#title-knockout-note')) !== 'Your best: round 1, lap 2.') fail(`the title card reads ${await page.textContent('#title-knockout-note')}`);
-  if (await page.evaluate(() => document.body.classList.contains('knockout'))) fail('the Knockout HUD outlived the run');
+  if ((await page.textContent('#title-climb-note')) !== 'Your best: race 2, Medium.') fail(`the title card reads ${await page.textContent('#title-climb-note')}`);
+  if (await page.evaluate(() => document.body.classList.contains('climb'))) fail('the Climb HUD outlived the run');
   await browser.close();
 }
 
@@ -1685,7 +1711,7 @@ async function schoolRun() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily, rampage, knockout, school, landscape, controls or phone) runs just that part;
+// ONLY=live (or challenge, gp, daily, rampage, climb, school, landscape, controls or phone) runs just that part;
 // ONLY=menus (keyboard, axe, naming, PWA) and ONLY=drive (the desktop and phone races) are the rest of core, so parts can run side by side;
 // ONLY=core runs everything but the challenge and live parts
 const only = process.env.ONLY;
@@ -1704,7 +1730,7 @@ if (core) {
   await phoneControls();
   await landscapeMenus();
   await rampageRun();
-  await knockoutRun();
+  await climbRun();
   await schoolRun();
 }
 if (core || only === 'drive') {
@@ -1720,7 +1746,7 @@ if (only === 'landscape') await landscapeMenus();
 if (only === 'controls') await phoneControls();
 if (only === 'phone') await phoneDrive();
 if (only === 'rampage') await rampageRun();
-if (only === 'knockout') await knockoutRun();
+if (only === 'climb') await climbRun();
 if (only === 'school') await schoolRun();
 if (only === 'gp') {
   await randomAndGrandPrix();

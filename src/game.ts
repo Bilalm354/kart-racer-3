@@ -64,9 +64,7 @@ import { RAMPAGE_LAPS } from './sim/replay';
 import { SCRAPYARD } from './track/scrapyard';
 import { RAMPAGE_RUN_MS } from './shared/scoreRules';
 import { RAMPAGE_RULES } from './shared/trackRules';
-import { KnockoutGlue } from './knockoutGlue';
-import { KnockoutRun, type KnockoutLap } from './sim/knockout';
-import { showKnockoutResults } from './ui/knockoutView';
+import { ClimbGlue } from './climbGlue';
 import { SCHOOL } from './track/school';
 import { DRILLS } from './school/drills';
 import { loadSchoolBests, SchoolGlue } from './school/schoolGlue';
@@ -169,8 +167,8 @@ export class Game {
 
   /** the driving school: the drill on now, its coach, example ghost and demo */
   private readonly school: SchoolGlue;
-  /** a Knockout run: its laps, the card between them, the last-place warning */
-  private readonly knockout: KnockoutGlue;
+  /** a Climb run: the race on now, the ladder between races, your best */
+  private readonly climb: ClimbGlue;
 
   private screen: Screen = 'title';
   private gameMode: GameMode = 'race';
@@ -304,14 +302,7 @@ export class Game {
       },
     });
 
-    this.knockout = new KnockoutGlue({
-      sim: () => this.sim,
-      nextLap: () => {
-        this.startRace('knockout');
-        // put down between laps: wait for them
-        if (document.hidden) this.setPaused(true);
-      },
-    });
+    this.climb = new ClimbGlue({ ui: this.ui, sim: () => this.sim });
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -674,9 +665,8 @@ export class Game {
     this.startRace('school');
   }
 
-  /** Restart (R, or the pause menu): an All tracks run starts over from its first track, a Knockout from round 1. */
+  /** Restart (R, or the pause menu): an All tracks run starts over from its first track. */
   private restart() {
-    this.knockout.drop();
     if (this.series && this.gameMode === 'timetrial') this.startSeries();
     else this.startRace(this.gameMode);
   }
@@ -716,7 +706,7 @@ export class Game {
     this.liveGlue.stopWatching();
     this.rampage.begin(false);
     this.school.end();
-    this.knockout.drop();
+    this.climb.drop();
     schoolHud(null, false);
     this.ui.setRampageHud(false);
     this.rampageClock = undefined;
@@ -741,11 +731,11 @@ export class Game {
     // Rampage has its own track; not selectTrack: it isn't the saved track
     if (mode === 'rampage' && this.world.def.id !== SCRAPYARD.id) this.loadTrack(SCRAPYARD);
     if (mode === 'school' && this.world.def.id !== SCHOOL.id) this.loadTrack(SCHOOL);
-    const knockout = mode === 'knockout';
-    if (knockout) {
-      const def = this.knockout.prepare();
+    const climb = mode === 'climb';
+    if (climb) {
+      const def = this.climb.prepare();
       if (this.world.def.id !== def.id) this.loadTrack(def);
-    } else this.knockout.drop();
+    } else this.climb.drop();
     if (!this.settings.played) {
       this.settings.played = true;
       saveSettings(this.settings);
@@ -763,8 +753,9 @@ export class Game {
     const you: RacerSpec = { name: this.settings.name || 'You', color: colors[0]!, ai: null };
     const difficulty = this.settings.difficulty;
     const rampage = mode === 'rampage';
+    const climbing = climb ? this.climb.setup(you, colors.slice(1)) : null;
     const cpu = mode === 'race' ? cpuRace(you, difficulty, colors.slice(1)) : null;
-    let specs = cpu ? cpu.specs : rampage ? [you, ...rampageRivals(colors.slice(1))] : knockout ? this.knockout.specs(you, colors.slice(1)) : [you];
+    let specs = cpu ? cpu.specs : rampage ? [you, ...rampageRivals(colors.slice(1))] : climbing ? climbing.specs : [you];
     let looks: (KartLook | null)[] = [];
     if (liveStart) {
       // racer 0 is always this phone; the grid slots match the room's seats on every phone
@@ -794,7 +785,7 @@ export class Game {
     // a daily is 1 lap as a Time Trial; raced against CPU karts from Quick race it's 3, like every other track
     const laps = liveStart ? LIVE_LAPS : practice ? 999 : rampage ? RAMPAGE_LAPS : VERSUS.includes(mode) || (mode === 'race' && this.daily) ? CHALLENGE_LAPS : this.world.def.laps;
     const school = mode === 'school';
-    this.newSim(specs, school ? this.school.simOptions() : knockout ? KnockoutRun.simOptions : {
+    this.newSim(specs, school ? this.school.simOptions() : climbing ? climbing.opts : {
       laps,
       countdown: practice ? 0.01 : rampage ? RAMPAGE.countdown : RACE_COUNTDOWN_S,
       ...cpu?.rules,
@@ -812,7 +803,7 @@ export class Game {
     }
     this.ui.setRampageHud(rampage);
     this.rampageClock = undefined;
-    this.knockout.showHud(knockout);
+    this.climb.showHud(climb);
     if (school) this.school.begin();
     else this.school.end();
     schoolHud(school ? this.school.drill : null, school && this.school.demo);
@@ -830,10 +821,11 @@ export class Game {
     if (this.series && mode !== 'timetrial') this.series = null;
     if (this.series) this.ui.toast(`All tracks · ${this.series.index + 1}/${this.series.trackIds.length} · ${this.world.def.name}`, 2600);
     if (this.gp) this.ui.toast(`Grand Prix · Race ${this.gp.index + 1}/${this.gp.trackIds.length} · ${this.world.def.name}`, 2600);
+    if (climb) this.ui.toast(`${this.climb.label} · ${this.world.def.name}`, 2600);
     this.recorder.reset();
-    // every mode records (a race's total can go on the leaderboard too), except practice and the school
-    this.replay = practice || school || knockout ? null : new ReplayRecorder(this.world.def.id, this.world.ruleset);
-    $('#pause [data-action="restart"]').classList.toggle('hidden', mode === 'challenge' || mode === 'live');
+    // every mode records (a race's total can go on the leaderboard too), except practice, the school and Climb
+    this.replay = practice || school || climb ? null : new ReplayRecorder(this.world.def.id, this.world.ruleset);
+    $('#pause [data-action="restart"]').classList.toggle('hidden', mode === 'challenge' || mode === 'live' || climb);
     $('#pause [data-action="quit"]').textContent = school ? 'All drills' : 'Quit to menu';
     this.wrongWay = 0;
     this.chase.orbit = 0;
@@ -843,11 +835,11 @@ export class Game {
     this.ui.show('none');
     this.ui.setRacing(true, this.touch);
     const bestLabel = VERSUS.includes(mode) ? 'To beat' : mode === 'timetrial' && this.daily !== null && this.pb.totalMs === null ? 'Gold' : 'PB';
-    this.ui.setHudMode(mode === 'race' || mode === 'live' || knockout, specs.length, bestLabel);
+    this.ui.setHudMode(mode === 'race' || mode === 'live' || climb, specs.length, bestLabel);
     this.ui.resetPlace();
     this.ui.boostVignette(false);
     this.ui.warn(null);
-    this.ui.startHint(practice || (knockout && !this.knockout.firstLap) ? null : knockout ? 'Last place is out, every lap' : school ? this.school.drill.goal : this.touch ? 'Tap BOOST right on GO! for a rocket start' : 'Press Shift right on GO! for a rocket start');
+    this.ui.startHint(practice ? null : climb && this.climb.firstRace ? 'Finish in the top 3 to go on' : school ? this.school.drill.goal : this.touch ? 'Tap BOOST right on GO! for a rocket start' : 'Press Shift right on GO! for a rocket start');
     this.ui.startCue(school ? !!this.school.drill.rounds : !practice);
     this.ui.showHint(!this.input.touchActive);
     this.ui.compactHint(false);
@@ -858,8 +850,8 @@ export class Game {
     this.applyTrackMap();
     this.stripTimer = 0;
     this.boostIdle = 0;
-    // once a run, not every lap of it
-    if (!knockout || this.knockout.firstLap) {
+    // once a run, not every race of it
+    if (!climb || this.climb.firstRace) {
       this.comboTips.clear();
       this.itemHintShown = false;
     }
@@ -882,9 +874,8 @@ export class Game {
   private pauseInfo(): string {
     if (this.gameMode === 'practice') return `Practice · ${this.world.def.name}`;
     if (this.gameMode === 'rampage') return `Rampage · ${this.world.def.name} · ${this.rampageClock ?? clockText(RAMPAGE.seconds)} left`;
-    if (this.gameMode === 'knockout') return `Knockout · Round ${this.knockout.run?.round ?? 1} · Lap ${this.knockout.run?.lap ?? 1}`;
     if (this.gameMode === 'school') return `Driving school · ${this.school.drill.name}`;
-    const parts = [this.world.def.name];
+    const parts = [this.gameMode === 'climb' ? this.climb.label : this.world.def.name];
     const race = this.race;
     if (race) parts.push(`Lap ${Math.min(race.lap, race.config.laps)}/${race.config.laps}`);
     const n = this.racers.length;
@@ -987,8 +978,7 @@ export class Game {
         this.recorder.record(p.race.raceTime, { x: k.x, y: k.y, z: k.z, yaw: k.yaw, drift: k.driftDir });
       }
       if (over) this.finishDrill();
-      const lap = this.gameMode === 'knockout' ? this.knockout.tick(dt) : null;
-      if (lap) this.finishKnockoutLap(lap);
+      if (this.gameMode === 'climb' && this.screen === 'race') this.climb.tick(dt);
       if (this.screen === 'race' && p.race.phase === 'racing') this.checkWrongWay(dt);
       this.updateDriftTip(dt);
       // keep the results list fresh as rivals cross the line
@@ -1146,7 +1136,7 @@ export class Game {
       case 'race': return this.gp ? 'grand-prix' : 'quick-race';
       case 'timetrial': return this.series ? 'all-tracks' : this.daily ? 'daily' : 'time-trial';
       case 'rampage': return 'rampage';
-      case 'knockout': return 'knockout';
+      case 'climb': return 'climb';
       case 'live': return 'online';
       case 'challenge':
       case 'creator': return 'challenge';
@@ -1162,7 +1152,7 @@ export class Game {
   private onRaceEvent(e: RaceEvent) {
     const race = this.player.race;
     const tt = this.gameMode === 'timetrial';
-    const solo = this.gameMode !== 'race' && this.gameMode !== 'live';
+    const solo = this.gameMode !== 'race' && this.gameMode !== 'live' && this.gameMode !== 'climb';
     switch (e.type) {
       case 'countdown':
         this.ui.callout(String(e.value), 'big', 900);
@@ -1171,12 +1161,12 @@ export class Game {
       case 'go':
         this.ui.callout('GO!', 'big', 800);
         this.sound.countdown(true);
-        // a Knockout counts once, not every lap
-        if (this.gameMode !== 'knockout' || this.knockout.firstLap) this.trackRace('race-started');
+        // a Climb counts once, not every race
+        if (this.gameMode !== 'climb' || this.climb.firstRace) this.trackRace('race-started');
         break;
       case 'lap': {
         // a Rampage or a drill has no laps to speak of
-        if (this.gameMode === 'rampage' || this.gameMode === 'school' || this.gameMode === 'knockout') break;
+        if (this.gameMode === 'rampage' || this.gameMode === 'school') break;
         this.sound.lap(e.best);
         this.ui.compactHint(true);
         if (this.gameMode === 'practice') {
@@ -1198,14 +1188,8 @@ export class Game {
       case 'finish': {
         this.sound.finish();
         this.screen = 'finished';
-        if (this.gameMode === 'knockout') {
-          // home safe; finishKnockoutLap follows once last place is certain
-          this.ui.callout(`${UI.ordinal(this.player.place)}!`, 'big', 1200);
-          this.ui.warn(null);
-          this.ui.setDriftTip(null);
-          this.ui.setBoost(0);
-          this.ui.boostVignette(false);
-          this.chase.orbit = 0.25;
+        if (this.gameMode === 'climb') {
+          this.finishClimbRace();
           break;
         }
         this.lastResult = { totalMs: e.totalMs, lapTimes: e.lapTimes, replay: this.replay?.finish(), board: this.board.boardRun() ?? undefined, kind: this.raceKind() ?? undefined };
@@ -1320,32 +1304,27 @@ export class Game {
     }, 1100);
   }
 
-  /** A Knockout lap is settled: the next grid, or your run is over. */
-  private finishKnockoutLap(lap: KnockoutLap) {
-    this.screen = 'finished';
+  /** Home in a Climb race: your place is final, so straight to the ladder, or the run's results. */
+  private finishClimbRace() {
+    const result = this.climb.finish();
+    this.lastResult = null;
+    this.replay = null;
+    if (this.climb.run!.over) this.trackRace('race-finished');
+    this.ui.callout(result.place === 1 ? 'YOU WIN!' : `${UI.ordinal(result.place)}!`, 'big', 1400);
+    if (result.through) this.celebrate = result.place === 1 ? 3 : 1.5;
     this.ui.warn(null);
     this.ui.setDriftTip(null);
     this.ui.showHint(false);
     this.ui.setBoost(0);
-    this.ui.boostVignette(false);
-    if (!lap.youOut) {
-      if (lap.roundWon) this.celebrate = 3;
-      this.ui.setRacing(false, this.touch);
-      this.knockout.showCard(lap, this.colorOrder().slice(1));
-      return;
-    }
-    this.sound.stall();
-    this.trackRace('race-finished');
-    this.lastResult = null;
-    this.ui.callout('KNOCKED OUT!', 'big', 1300);
     this.chase.orbit = 0.25;
     window.clearTimeout(this.finishTimer);
     this.finishTimer = window.setTimeout(() => {
       if (this.screen !== 'finished') return;
       this.ui.setRacing(false, this.touch);
+      this.ui.boostVignette(false);
       this.resultsShown = true;
-      showKnockoutResults(this.ui, this.knockout.result(lap));
-    }, 1300);
+      this.climb.show(result);
+    }, 1500);
   }
 
   /** A driving school drill is over: its stars, then the result. After a demo it's straight your turn. */
@@ -1537,7 +1516,7 @@ export class Game {
         driftLevel: k.driftDir !== 0 ? k.driftLevel : 0,
         clock: this.rampageClock,
       });
-      if (this.gameMode === 'race' || this.gameMode === 'live' || this.gameMode === 'knockout') this.ui.setPlace(p.place);
+      if (this.gameMode === 'race' || this.gameMode === 'live' || this.gameMode === 'climb') this.ui.setPlace(p.place);
       this.ui.setItems(p.items);
       const level = k.boostTime > 0 && k.boostStrength > 1.3 ? 3 : k.boostTime > 0 && k.boostStrength > 1.1 ? 2 : 1;
       const next = p.comboTimer > 0 && p.items > 0 && p.comboLevel < 3 ? p.comboLevel + 1 : 0;
@@ -1565,7 +1544,7 @@ export class Game {
     const p = this.player;
     if (this.mapOn && this.settings.trackMap) this.trackMap.update(sim.racers.map((r) => r.kart), p.proj.s);
     this.stripTimer -= dt;
-    if (this.stripTimer > 0 || (this.gameMode !== 'race' && this.gameMode !== 'live' && this.gameMode !== 'knockout')) return;
+    if (this.stripTimer > 0 || (this.gameMode !== 'race' && this.gameMode !== 'live' && this.gameMode !== 'climb')) return;
     this.stripTimer = 0.25; // gaps update a few times a second so they're readable
     const order = sim.standings();
     const i = order.indexOf(p);
@@ -1586,7 +1565,7 @@ export class Game {
     // a challenge races the leader's ghost, racing the creator theirs; a time trial, your PB run and a board time
     const g = this.chasedRun();
     const on = !!race && this.settings.ghost && this.screen === 'race' && this.gameMode !== 'race' && this.gameMode !== 'live'
-      && this.gameMode !== 'practice' && this.gameMode !== 'rampage' && this.gameMode !== 'knockout' && race.phase === 'racing';
+      && this.gameMode !== 'practice' && this.gameMode !== 'rampage' && this.gameMode !== 'climb' && race.phase === 'racing';
     // ghosts are whole runs: they play from GO
     const t = race?.raceTime ?? 0;
     this.ownGhost.update(g, t, on, dt, this.time);
