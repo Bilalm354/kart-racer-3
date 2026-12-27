@@ -84,7 +84,10 @@ const NO_COLORS: readonly number[] = RIVALS.map((_, i) => i + 1);
 export const habitOf = (name: string): Habit | undefined => RIVALS.find((r) => r.name === name)?.habit;
 
 export function rivalSpecs(difficulty: Difficulty, colors: readonly number[] = NO_COLORS): RacerSpec[] {
-  const L = LEVELS[difficulty];
+  return specsFrom(LEVELS[difficulty], (r) => r.speed[difficulty], colors);
+}
+
+function specsFrom(L: Level, trim: (r: (typeof RIVALS)[number]) => number, colors: readonly number[]): RacerSpec[] {
   return RIVALS.map((r, i) => {
     const style = r.style(L);
     return {
@@ -100,13 +103,34 @@ export function rivalSpecs(difficulty: Difficulty, colors: readonly number[] = N
         drift: true,
         pass: true,
         ...style,
-        speed: L.speed + r.speed[difficulty],
+        speed: L.speed + trim(r),
         // the drifter slides at every level; the others by how good the level is
         driftBelowRadius: r.habit === 'drifter' ? style.driftBelowRadius : (style.driftBelowRadius ?? 70) * L.drift,
       },
     };
   });
 }
+
+/**
+ * The seven rivals anywhere between two levels, for a ladder that climbs
+ * smoothly (Knockout): 0 = Easy's karts, 1 = Medium's, 2 = Hard's, 3 = Expert's.
+ * Past 3 they are Expert's with `extra` more top speed for every step, and
+ * below 0 Easy's with that much less.
+ */
+export function rivalSpecsAt(level: number, extra: number, colors: readonly number[] = NO_COLORS): RacerSpec[] {
+  const at = Math.max(0, Math.min(DIFFICULTIES.length - 1, level));
+  const i = Math.min(DIFFICULTIES.length - 2, Math.floor(at));
+  const lo = DIFFICULTIES[i]!;
+  const hi = DIFFICULTIES[i + 1]!;
+  const mix = (a: number, b: number) => a + (b - a) * (at - i);
+  const L = { ...LEVELS[lo] };
+  for (const k of Object.keys(L) as (keyof Level)[]) L[k] = mix(LEVELS[lo][k], LEVELS[hi][k]);
+  L.speed += (level - at) * extra;
+  return specsFrom(L, (r) => mix(r.speed[lo], r.speed[hi]), colors);
+}
+
+/** Seconds a taken box takes to come back with a full CPU grid. */
+export const cpuBoxRespawn = CPU_BOX_RESPAWN;
 
 /**
  * A race against the CPU at this level: everyone on the grid (you are racer 0,

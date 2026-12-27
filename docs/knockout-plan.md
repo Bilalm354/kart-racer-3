@@ -2,7 +2,7 @@
 
 Goal: something to play for hours alone. The daily is over in 30 s, four tracks run out, and there are few players online, so both modes are solo against CPU karts on generated tracks.
 
-Status: planned, mockups made, **not approved or built yet**.
+Status: Knockout built (27 Dec 2026). Ranked Cups not started.
 
 ## 1. Knockout (first)
 
@@ -15,13 +15,11 @@ Agreed with the owner (27 Dec 2026):
 
 A round is 7 laps of about 30 s, so about 4 minutes with the restarts.
 
-Open (ask the owner):
+Decided from the mockups:
 
-- **Coasting:** a reverse grid rewards finishing second to last (safe, and a front start next lap). Suggested: score a point per kart beaten each lap, so winning laps is what climbs the board.
-- **Title card:** a seventh card changes the title screen, a locked look (DESIGN.md).
-- Whether everyone gets the same tracks in the same order (a fair board) or fresh ones each run.
-
-To check when building: tracks come from `generateDaily` (`track/daily.ts`) with its own seeds, never through `SAVED_DAILIES`; the time to build a track between rounds on a phone; `cpuRace` levels need a scale past Expert; a board needs the server to re-run a whole run.
+- **Coasting** (finishing second to last is safe and starts you near the front) is left in as a fair tactic. The score is laps survived.
+- **Fresh tracks every run**, so no shared board: just your best on this device.
+- **Title:** Knockout first in the grid, Driving school shrinks to a card called School. No red or orange cards: all white with a small picture, only Daily yellow.
 
 ## 2. Ranked Cups (after)
 

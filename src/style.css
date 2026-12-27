@@ -251,10 +251,8 @@ body.winner #results .panel { animation: pop 0.5s ease; }
 .mode-card span { font-size: 0.9rem; font-weight: 700; color: var(--ink-2); line-height: 1.25; }
 .mode-card.primary { background: var(--sun); box-shadow: 0 5px 0 #d69e00, 0 10px 20px rgba(0, 0, 0, 0.15); }
 .mode-card.primary span { color: var(--ink); }
-/* Rampage: rust orange, the Scrapyard's colour */
-.mode-card.rampage-card { background: #ef7d3c; box-shadow: 0 5px 0 #b4521c, 0 10px 20px rgba(0, 0, 0, 0.15); }
-.mode-card.rampage-card span { color: var(--ink); }
-.mode-card.rampage-card:active { box-shadow: 0 1px 0 #b4521c; }
+/* each mode's small picture, top right; Daily has its track */
+.mode-card .mode-icon { position: absolute; right: 12px; top: 11px; width: 24px; height: 24px; fill: none; }
 /* narrow upright phones (an SE): a wider, tighter 2x2 so the title still fits */
 @media (orientation: portrait) and (max-width: 380px) {
   .mode-cards { width: 92vw; gap: 10px; }
@@ -1540,11 +1538,9 @@ body.reduce-motion #td-callout.pop { animation: callout-fade 1s linear forwards 
 .star { width: 18px; height: 18px; fill: #e3e6ee; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
 .star.on { fill: var(--sun); }
 /* the title's slim card along the bottom, with your stars */
-.mode-card.wide { grid-column: 1 / -1; }
-.mode-card.wide.school-card { padding-right: 96px; }
-.mode-card .stars { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; font-style: normal; font-weight: 900; font-size: 1.05rem; }
-.mode-card .stars .star { width: 20px; height: 20px; }
-/* six cards on an upright phone: everything a touch tighter so the logo keeps clear of the corner buttons */
+.mode-card .stars { position: absolute; right: 12px; top: 13px; display: flex; align-items: center; gap: 4px; font-style: normal; font-weight: 900; font-size: 0.95rem; }
+.mode-card .stars .star { width: 18px; height: 18px; }
+/* seven cards on an upright phone: everything a touch tighter so the logo keeps clear of the corner buttons */
 @media (orientation: portrait) and (max-height: 760px) {
   #title { padding-top: calc(66px + var(--safe-top)); }
   .title-card { gap: 12px; }
@@ -1562,7 +1558,7 @@ body.reduce-motion #td-callout.pop { animation: callout-fade 1s linear forwards 
   #title .logo { font-size: 42px; white-space: nowrap; }
 }
 @media (orientation: portrait) and (max-height: 620px) {
-  #title .mode-card:not(.daily-card):not(.wide) > span { display: none; }
+  #title .mode-card:not(.daily-card) > span { display: none; }
 }
 
 /* the nine drills: name and stars, 3 x 3 (5 to a row on a phone on its side) */
@@ -1664,4 +1660,52 @@ body.school #drift-tip.high { top: 42%; }
   #results .panel { padding-top: 16px; }
   #results .panel h2 { margin-bottom: 4px; }
   #results .result-total { font-size: 2.2rem; line-height: 1.1; }
+}
+
+/* a phone on its side shows only the names: pictures centred beside them */
+@media (max-height: 500px) and (orientation: landscape) {
+  .mode-card .mode-icon { top: 50%; width: 20px; height: 20px; transform: translateY(-50%); }
+  .mode-card .stars { top: 50%; transform: translateY(-50%); }
+}
+/* no room beside the names on the narrowest phones */
+@media (max-width: 380px), (max-height: 380px) and (max-width: 640px) and (orientation: landscape) {
+  .mode-card .mode-icon { display: none; }
+  .mode-card .stars { right: 9px; font-size: 0.72rem; gap: 2px; }
+  .mode-card .stars .star { width: 12px; height: 12px; }
+}
+
+/* ---------- Knockout (docs/knockout-plan.md): round + lap top left, the last-place warning, the card between laps ---------- */
+.hud-round { display: none; }
+body.knockout .hud-lap { display: none; }
+body.knockout .hud-round { display: block; font-size: 1.7rem; font-weight: 900; font-style: italic; line-height: 1; white-space: nowrap; }
+.hud-round .label { font-size: 0.55em; }
+body.knockout-last #frenzy-edge { opacity: 0.7; animation: frenzy-pulse 1s ease-in-out infinite; }
+#knockout-warn {
+  position: absolute; left: 50%; top: max(33%, 232px); transform: translateX(-50%); z-index: 11; pointer-events: none; display: none;
+  padding: 6px 16px; border-radius: 999px; background: #c8232c; color: #fff; font-weight: 900; font-size: 1.05rem; white-space: nowrap;
+}
+body.knockout-last #hud:not(.hidden) ~ #knockout-warn { display: block; }
+body.knockout-last #drift-tip:not(.hidden) ~ #knockout-warn { display: none; }
+#knockout-card {
+  position: absolute; left: 50%; top: 24%; transform: translateX(-50%); z-index: 13; box-sizing: border-box; width: min(400px, calc(100vw - 32px)); cursor: pointer;
+  padding: 16px 18px; border-radius: 24px; background: var(--paper); color: var(--ink); text-align: center; animation: knockout-pop 0.25s ease-out;
+}
+#knockout-card.hidden { display: none; }
+@keyframes knockout-pop { from { transform: translateX(-50%) scale(0.85); opacity: 0; } }
+#knockout-card h2 { margin: 0; font-size: 1.9rem; font-weight: 900; font-style: italic; }
+#knockout-card p { margin: 4px 0 12px; font-weight: 800; color: var(--ink-2); }
+#knockout-card #knockout-next { margin: 22px 0 0; }
+/* staggered two by two, like the real grid; pole is top left */
+#knockout-grid { list-style: none; counter-reset: spot; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#knockout-grid li { counter-increment: spot; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 12px; background: #eef1f6; font-weight: 900; }
+#knockout-grid li::before { content: counter(spot); min-width: 0.7em; }
+#knockout-grid li::after { content: ''; order: -1; width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--ink); background: var(--kart); }
+#knockout-grid li:nth-child(even) { transform: translateY(8px); }
+#knockout-grid li.me { background: var(--sun); }
+@media (max-height: 500px) and (orientation: landscape) {
+  body.knockout .hud-round { font-size: 1.4rem; }
+  #knockout-warn { top: 33%; }
+  #knockout-card { top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 32px)); padding: 12px 18px; animation: none; }
+  #knockout-grid { display: flex; flex-wrap: wrap; justify-content: center; }
+  #knockout-grid li { box-sizing: border-box; width: calc(25% - 6px); }
 }

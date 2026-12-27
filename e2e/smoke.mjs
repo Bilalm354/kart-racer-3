@@ -1568,6 +1568,59 @@ async function rampageRun() {
   await browser.close();
 }
 
+/** Knockout (docs/knockout-plan.md): the title card, a lap, the card between laps, a smaller grid, knocked out, your best on the title. ?bot drives; laps are run fast. ~1 min. */
+async function knockoutRun() {
+  const browser = await chromium.launch({ args: GL_ARGS });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const page = await ctx.newPage();
+  const fail = (m) => errors.push(`knockout: ${m}`);
+  page.on('pageerror', (e) => fail(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') fail(m.text()); });
+  await page.route('**/api/scores**', (r) => r.fulfill({ json: { configured: false } }));
+  await page.goto(`${base}?test&bot`);
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 60000 });
+  await page.tap('#title [data-action="knockout"]');
+  const until = (what, fn, timeout = 60000) => page.waitForFunction(fn, null, { timeout, polling: 50 }).catch(() => fail(what));
+  await until('the card did not start a race', () => window.__game.race?.phase === 'racing');
+  const at = () => page.evaluate(() => ({ karts: window.__game.racers.length, round: document.querySelector('#hud-round').textContent, lap: document.querySelector('#hud-round-lap').textContent, count: document.querySelector('#hud-count').textContent, track: window.__game.world.def.id }));
+  const first = await at();
+  if (first.karts !== 8 || first.round !== '1' || first.lap !== '1' || first.count !== '8') fail(`the first lap reads ${JSON.stringify(first)}`);
+  if (!(await page.isVisible('.hud-round')) || (await page.isVisible('.hud-lap'))) fail('the HUD should show round and lap');
+  // six sim steps a frame, so a lap takes seconds
+  await page.evaluate(() => {
+    const g = window.__game;
+    const tick = g.tick.bind(g);
+    g.tick = (dt) => { tick(dt); for (let i = 0; i < 5 && g.screen === 'race'; i++) tick(dt); };
+    // the red edge and who to catch, whenever they show
+    window.__warned = [];
+    setInterval(() => { if (document.body.classList.contains('knockout-last')) window.__warned.push(document.querySelector('#knockout-warn').textContent); }, 100);
+  });
+  await until('no card after lap 1', () => !document.querySelector('#knockout-card').classList.contains('hidden'), 90000);
+  const card = await page.evaluate(() => ({ title: document.querySelector('#knockout-title').textContent, grid: [...document.querySelectorAll('#knockout-grid li')].map((l) => l.textContent) }));
+  if (!/ is out!$/.test(card.title) || card.grid.length !== 7 || !card.grid.includes('You') || card.grid.some((n) => card.title.startsWith(`${n} `))) fail(`the card reads ${JSON.stringify(card)}`);
+  await page.screenshot({ path: `${out}knockout-card.png` });
+  await page.tap('#knockout-card').catch(() => {});
+  await until('the next lap did not start', () => window.__game.race?.phase === 'racing' && window.__game.racers.length === 7);
+  const second = await at();
+  if (second.lap !== '2' || second.count !== '7' || second.track !== first.track) fail(`the second lap reads ${JSON.stringify(second)}`);
+  // everyone else home first: last place is you
+  await page.evaluate(() => { for (const r of window.__game.racers.slice(1)) { r.finishTime = 20; r.race.phase = 'finished'; } });
+  await page.waitForSelector('#results:not(.hidden)', { timeout: 20000 }).catch(() => fail('knocked out, but no results'));
+  await pinnedButtons(page, 'knockout');
+  if ((await page.textContent('#results-title')) !== 'Knocked out!' || (await page.textContent('#results-total')) !== 'Round 1, lap 2') fail(`results read ${await page.textContent('#results-title')} ${await page.textContent('#results-total')}`);
+  if (!(await page.isVisible('#results-badge'))) fail('a first lap survived is a new best');
+  if ((await page.evaluate(() => window.__warned)).some((t) => !/^LAST PLACE! Catch \w+$/.test(t))) fail('the last-place warning reads wrong');
+  await page.screenshot({ path: `${out}knockout-results.png` });
+  await axeScan(page, 'knockout results');
+  await page.tap('#results-again');
+  await until('Race again did not start a new run', () => window.__game.racers.length === 8 && window.__game.race?.phase === 'racing');
+  if ((await at()).track === first.track) fail('a new run should have a new track');
+  await page.evaluate(() => window.__game.toTitle());
+  if ((await page.textContent('#title-knockout-note')) !== 'Your best: round 1, lap 2.') fail(`the title card reads ${await page.textContent('#title-knockout-note')}`);
+  if (await page.evaluate(() => document.body.classList.contains('knockout'))) fail('the Knockout HUD outlived the run');
+  await browser.close();
+}
+
 /** Driving school (docs/rivals-school-plan.md, B): the title card, the drills, Watch then your turn, the coach, a drill to three stars (?bot: the example driver). ~1 min. */
 async function schoolRun() {
   const browser = await chromium.launch({ args: GL_ARGS });
@@ -1632,7 +1685,7 @@ async function schoolRun() {
   await browser.close();
 }
 
-// ONLY=live (or challenge, gp, daily, rampage, school, landscape, controls or phone) runs just that part;
+// ONLY=live (or challenge, gp, daily, rampage, knockout, school, landscape, controls or phone) runs just that part;
 // ONLY=menus (keyboard, axe, naming, PWA) and ONLY=drive (the desktop and phone races) are the rest of core, so parts can run side by side;
 // ONLY=core runs everything but the challenge and live parts
 const only = process.env.ONLY;
@@ -1651,6 +1704,7 @@ if (core) {
   await phoneControls();
   await landscapeMenus();
   await rampageRun();
+  await knockoutRun();
   await schoolRun();
 }
 if (core || only === 'drive') {
@@ -1666,6 +1720,7 @@ if (only === 'landscape') await landscapeMenus();
 if (only === 'controls') await phoneControls();
 if (only === 'phone') await phoneDrive();
 if (only === 'rampage') await rampageRun();
+if (only === 'knockout') await knockoutRun();
 if (only === 'school') await schoolRun();
 if (only === 'gp') {
   await randomAndGrandPrix();
