@@ -245,6 +245,11 @@ export class Game {
       series: () => this.series,
       toTitle: () => this.toTitle(),
       click: () => this.sound.click(),
+      ghostsOn: () => {
+        this.settings.ghost = true;
+        this.ui.setToggle('ghost', true);
+        saveSettings(this.settings);
+      },
       challengeFromTrial: (...args) => this.challenge.fromTimeTrial(...args),
     });
     this.liveGlue = new LiveRaceGlue(this.ui, {

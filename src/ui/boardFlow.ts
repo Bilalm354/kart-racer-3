@@ -51,6 +51,8 @@ export interface Rung {
   name: string;
   totalMs: number;
   lap: GhostLap | null;
+  /** the download failed (after a retry): the board says so, and a tap tries again */
+  failed?: boolean;
 }
 
 export interface BoardHost {
@@ -75,6 +77,8 @@ export interface BoardHost {
   series(): TrialSeries | null;
   toTitle(): void;
   click(): void;
+  /** the Settings "Ghost" toggle, turned on by picking a ghost to race */
+  ghostsOn(): void;
   challengeFromTrial(trackId: string, lapTimes: number[], replay: Replay | undefined, name: string, ready: () => void): Promise<string | null>;
 }
 
@@ -388,36 +392,42 @@ export class BoardFlow {
 
   /** The setup screen's board, with a Ghost button on every time that has one. */
   private renderBoard() {
-    const rung = this.rung;
+    // ghosts off in Settings: none is raced, so none may look picked
+    const rung = this.host.settings().ghost ? this.rung : null;
+    const picked = rung && !rung.failed ? rung.id : null;
     this.ui.renderLeaderboard('#lb-list', this.boardEntries, undefined, {
-      picked: rung?.id ?? null,
-      onPick: (e) => {
-        this.host.click();
-        const off = this.rung?.id === e.id;
-        this.rungPick = off ? null : e.id!;
-        this.setRung(off ? null : e);
-        this.renderBoard();
-      },
+      picked,
+      onPick: (e) => this.pickGhost(e),
     });
     // friends' runs from online races, kept on this device (ids below 0)
     const saved = this.savedEntries();
     $('#lb-saved-wrap').classList.toggle('hidden', !saved.length);
     if (saved.length) {
       this.ui.renderLeaderboard('#lb-saved', saved, undefined, {
-        picked: rung?.id ?? null,
-        onPick: (e) => {
-          this.host.click();
-          const off = this.rung?.id === e.id;
-          this.rungPick = off ? null : e.id!;
-          this.setRung(off ? null : e);
-          this.renderBoard();
-        },
+        picked,
+        onPick: (e) => this.pickGhost(e),
       });
     }
     const raceable = this.boardEntries.some((e) => e.id !== undefined) || saved.length > 0;
-    $('#lb-ghost-note').textContent = rung
-      ? `Racing ${rung.name}'s ghost${this.rungPick === 'auto' ? ', the next time above yours' : ''}. Tap Ghost to change.`
-      : raceable ? 'Tap Ghost on a time to race it.' : '';
+    $('#lb-ghost-note').textContent = rung?.failed
+      ? `Couldn't load ${rung.name}'s ghost. Tap Ghost to try again.`
+      : rung
+        ? `Racing ${rung.name}'s ghost${this.rungPick === 'auto' ? ', the next time above yours. Tap Ghost to change.' : '. Tap it again for none.'}`
+        : raceable ? 'Tap Ghost on a time to race it.' : '';
+  }
+
+  /**
+   * A tap on Ghost. It only means "none" on a ghost you picked yourself: on the
+   * one picked for you it keeps it, or tapping the ghost you want would lose it.
+   */
+  private pickGhost(e: ScoreEntry) {
+    this.host.click();
+    const { ghost } = this.host.settings();
+    const off = ghost && this.rung?.id === e.id && !this.rung?.failed && this.rungPick === e.id;
+    if (!ghost) this.host.ghostsOn();
+    this.rungPick = off ? null : e.id!;
+    this.setRung(off ? null : e);
+    this.renderBoard();
   }
 
   /** This track's saved ghosts as board rows: their total, ids -1, -2, ... */
@@ -433,19 +443,27 @@ export class BoardFlow {
       this.rung = null;
       return;
     }
-    if (this.rung?.id === e.id && this.rung.trackId === trackId) return;
+    if (this.rung?.id === e.id && this.rung.trackId === trackId && !this.rung.failed) return;
     if (e.id < 0) {
       // a saved ghost: already here
       const g = loadSavedGhosts(trackId, this.host.ruleset())[-1 - e.id];
       this.rung = g ? { trackId, id: e.id, name: e.name, totalMs: g.lap.lapMs, lap: g.lap } : null;
       return;
     }
-    const rung = { trackId, id: e.id, name: e.name, totalMs: e.totalMs, lap: null as GhostLap | null };
+    const rung: Rung = { trackId, id: e.id, name: e.name, totalMs: e.totalMs, lap: null };
     this.rung = rung;
     // it may land after GO: the ghost joins as soon as it's here
-    void this.leaderboard.ghost(trackId, this.host.ruleset(), e.id).then((lap) => {
-      rung.lap = lap;
-    });
+    void this.loadGhost(rung, this.host.ruleset());
+  }
+
+  /** Download a rung's run, once more if it fails; still nothing: say so instead of racing no one. */
+  private async loadGhost(rung: Rung, ruleset: string) {
+    rung.lap = await this.leaderboard.ghost(rung.trackId, ruleset, rung.id) ?? await this.leaderboard.ghost(rung.trackId, ruleset, rung.id);
+    if (rung.lap || this.rung !== rung) return;
+    rung.failed = true;
+    if (this.host.screen() === 'race') {
+      if (this.host.gameMode() === 'timetrial' && this.host.settings().ghost) this.ui.toast(`Couldn't load ${rung.name}'s ghost`, 2500);
+    } else if (this.host.trackId() === rung.trackId && this.host.setupKind() !== 'all') this.renderBoard();
   }
 
   /** Time Trial results → Share, with this run. */

@@ -926,6 +926,24 @@ async function challenge() {
   await dee.waitForSelector('#setup .ghost-pick[aria-pressed="true"]', { timeout: 10000 }).catch(() => fail('Time Trial board did not pick a ghost to race'));
   if (!/Rival bot/.test(await dee.textContent('#lb-ghost-note'))) fail(`ghost note: "${await dee.textContent('#lb-ghost-note')}"`);
   await axeScan(dee, 'setup: time trial with ghosts');
+  // tapping the ghost picked for you keeps it; tapping your own pick again means none
+  const ghostPicked = () => dee.getAttribute('#lb-list .ghost-pick', 'aria-pressed');
+  await dee.tap('#lb-list .ghost-pick');
+  if ((await ghostPicked()) !== 'true') fail('tapping the preselected ghost turned it off');
+  await dee.tap('#lb-list .ghost-pick');
+  if ((await ghostPicked()) !== 'false') fail('tapping a picked ghost again did not turn it off');
+  // ghosts off in Settings: picking one turns them back on
+  await dee.evaluate(() => { window.__game.settings.ghost = false; });
+  await dee.tap('#lb-list .ghost-pick');
+  if (!(await dee.evaluate(() => window.__game.settings.ghost))) fail('picking a ghost left ghosts off in Settings');
+  // a download that fails says so, and a tap tries again
+  await dee.tap('#lb-list .ghost-pick');
+  await dee.route('**/api/scores?run=*', (r) => r.fulfill({ json: {} }));
+  await dee.tap('#lb-list .ghost-pick');
+  await dee.waitForFunction(() => /Couldn't load/.test(document.querySelector('#lb-ghost-note').textContent), null, { timeout: 10000 }).catch(() => fail('a failed ghost download says nothing'));
+  await dee.unroute('**/api/scores?run=*');
+  await dee.tap('#lb-list .ghost-pick');
+  await dee.waitForFunction(() => window.__game.board.rung?.lap, null, { timeout: 10000 }).catch(() => fail('a failed ghost did not load on a second tap'));
   await dee.screenshot({ path: `${out}tt-board.png` });
   await dee.tap(GO);
   await dee.waitForFunction(() => window.__game.race?.phase === 'racing', null, { timeout: 15000 });
